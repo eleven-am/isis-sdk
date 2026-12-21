@@ -372,3 +372,9 @@ For `standard` profiles the fake adds options and minting helpers:
     npm run test:integration
 
 Without `ISIS_SDK_IT_ISSUER` the tests skip. `npm test` never runs them. The suite takes about two minutes because sign-ins wait for the next TOTP window.
+
+Release checklist: run the suite under Bun as well, with the same `ISIS_SDK_IT_*` variables and stack, from this directory:
+
+    bun --bun x vitest run --project integration
+
+Prerequisites: Docker with the isis image pulled, Go 1.26+, Bun, and free ports 18080, 18443, 18090 and 18091. Expect 14 passing tests.

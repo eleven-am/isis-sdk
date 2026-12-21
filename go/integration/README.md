@@ -26,6 +26,10 @@ These tests run the SDK against a real isis (postgres, isis, Envoy) and seed eve
 
 Envoy forwards to the test process on `host.docker.internal:18090`; the tests open that listener, and a second one on `127.0.0.1:18091` for the application callback and back-channel logout. The suite takes about two minutes because sign-ins wait for the next TOTP window.
 
+The TypeScript suite also runs under Bun (checked with 1.4.5) against the same stack and variables, from `../../ts`:
+
+    bun --bun x vitest run --project integration
+
 ## itstack for other languages
 
 `itstack` owns everything that is not SDK-specific: the admin API client, TOTP sign-in, seeding the world, and the browser that follows redirects and approves consent. Other language SDKs reuse it through `cmd/itstack` instead of reimplementing it. The TypeScript suite in `../../ts/integration` does this: `npm run test:integration` builds `cmd/itstack`, seeds once, and runs the same scenarios as the Go tests against this stack. Both commands read only the `ISIS_SDK_IT_*` variables above and are built with `-tags integration`:
