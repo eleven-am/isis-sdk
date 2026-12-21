@@ -1,5 +1,5 @@
 import * as oauth from 'oauth4webapi';
-import { callerFromClaims, hasConfirmation } from './caller.js';
+import { callerFromClaims, confirmationOf } from './caller.js';
 import type { Caller } from './caller.js';
 import type { ClientAuth } from './clientauth.js';
 import { IntrospectionUnavailableError, InvalidTokenError, IsisError } from './errors.js';
@@ -9,6 +9,11 @@ import { requestOptions } from './oauth.js';
 export interface Introspection {
   readonly clientId: string;
   readonly auth: ClientAuth;
+}
+
+export interface Introspected {
+  readonly caller: Caller;
+  readonly thumbprint: string | undefined;
 }
 
 export class Introspector {
@@ -30,7 +35,7 @@ export class Introspector {
     this.#resourceUri = resourceUri;
   }
 
-  async introspect(token: string): Promise<Caller> {
+  async introspect(token: string): Promise<Introspected> {
     const response = await this.#request(token);
     if (!response.active) {
       throw new InvalidTokenError('inactive');
@@ -42,10 +47,9 @@ export class Introspector {
     if (!audiences.includes(this.#resourceUri)) {
       throw new InvalidTokenError('wrong_aud');
     }
-    if (hasConfirmation(response)) {
-      throw new InvalidTokenError('sender_constrained');
-    }
-    return callerFromClaims(response, 'oauth');
+    const thumbprint = confirmationOf(response);
+    requireMatchingTokenType(response.token_type, thumbprint);
+    return { caller: callerFromClaims(response, 'oauth'), thumbprint };
   }
 
   async #request(token: string): Promise<oauth.IntrospectionResponse> {
@@ -72,5 +76,12 @@ export class Introspector {
         { cause: failure },
       );
     }
+  }
+}
+
+function requireMatchingTokenType(tokenType: string | undefined, thumbprint: string | undefined) {
+  const declaredBound = tokenType?.toLowerCase() === 'dpop';
+  if (declaredBound !== (thumbprint !== undefined)) {
+    throw new InvalidTokenError('malformed', 'introspection token_type and cnf disagree');
   }
 }

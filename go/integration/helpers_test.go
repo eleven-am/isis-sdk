@@ -4,6 +4,7 @@ package integration
 
 import (
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -55,6 +56,15 @@ func listen(t *testing.T, address string, handler http.Handler) {
 	server.Listener = listener
 	server.Start()
 	t.Cleanup(server.Close)
+}
+
+func requireStatus(t *testing.T, reply *http.Response, want int) {
+	t.Helper()
+	body, _ := io.ReadAll(io.LimitReader(reply.Body, 4096))
+	reply.Body.Close()
+	if reply.StatusCode != want {
+		t.Fatalf("status %d, want %d, body %q", reply.StatusCode, want, body)
+	}
 }
 
 type observed struct {

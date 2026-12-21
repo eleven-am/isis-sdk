@@ -30,6 +30,8 @@ export interface Caller {
   readonly actor?: string;
   readonly tokenId?: string;
   readonly expiresAt?: Date;
+  readonly authTime?: Date;
+  readonly acr?: string;
 }
 
 export function hasScope(caller: Caller, scope: string): boolean {
@@ -100,8 +102,16 @@ function objectClaim(claims: Claims, name: string): Claims | undefined {
   return value as Claims;
 }
 
-export function hasConfirmation(claims: Claims): boolean {
-  return objectClaim(claims, 'cnf') !== undefined;
+export function confirmationOf(claims: Claims): string | undefined {
+  const confirmation = objectClaim(claims, 'cnf');
+  if (confirmation === undefined) {
+    return undefined;
+  }
+  const thumbprint = textClaim(confirmation, 'jkt');
+  if (thumbprint === undefined) {
+    throw malformed('cnf must carry a jkt');
+  }
+  return thumbprint;
 }
 
 export function callerFromClaims(claims: Claims, defaultCredential?: Credential): Caller {
@@ -120,7 +130,9 @@ export function callerFromClaims(claims: Claims, defaultCredential?: Credential)
     ...optional('clientId', textClaim(claims, 'client_id')),
     ...optional('actor', actorOf(claims)),
     ...optional('tokenId', textClaim(claims, 'jti')),
-    ...optional('expiresAt', expiryOf(claims)),
+    ...optional('expiresAt', timeOf(claims, 'exp')),
+    ...optional('authTime', timeOf(claims, 'auth_time')),
+    ...optional('acr', textClaim(claims, 'acr')),
   };
   if (kind === 'service') {
     return { ...base, service: serviceOf(claims) };
@@ -138,8 +150,8 @@ function actorOf(claims: Claims): string | undefined {
   return actor === undefined ? undefined : textClaim(actor, 'sub');
 }
 
-function expiryOf(claims: Claims): Date | undefined {
-  const seconds = numberClaim(claims, 'exp');
+function timeOf(claims: Claims, name: string): Date | undefined {
+  const seconds = numberClaim(claims, name);
   return seconds === undefined || seconds === 0 ? undefined : new Date(seconds * 1000);
 }
 

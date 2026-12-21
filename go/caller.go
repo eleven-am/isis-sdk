@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 type SubjectKind string
@@ -50,6 +52,8 @@ type Caller struct {
 	Actor      string
 	TokenID    string
 	Expires    time.Time
+	AuthTime   time.Time
+	ACR        string
 }
 
 func (caller Caller) HasScope(scope string) bool {
@@ -94,7 +98,16 @@ type callerClaims struct {
 	Actor         *actorClaim        `json:"act"`
 	Confirmation  *confirmationClaim `json:"cnf"`
 	TokenID       string             `json:"jti"`
-	Expiry        int64              `json:"exp"`
+	Expiry        jwt.NumericDate    `json:"exp"`
+	AuthTime      jwt.NumericDate    `json:"auth_time"`
+	ACR           string             `json:"acr"`
+}
+
+func (claims callerClaims) thumbprint() string {
+	if claims.Confirmation == nil {
+		return ""
+	}
+	return claims.Confirmation.Thumbprint
 }
 
 func (claims callerClaims) caller(defaultCredential Credential) (Caller, error) {
@@ -122,13 +135,17 @@ func (claims callerClaims) caller(defaultCredential Credential) (Caller, error) 
 		caller.Actor = claims.Actor.Subject
 	}
 	if claims.Expiry != 0 {
-		caller.Expires = time.Unix(claims.Expiry, 0)
+		caller.Expires = claims.Expiry.Time()
 	}
 	if kind == SubjectService {
 		caller.Service = &Service{Name: claims.ServiceName, Slug: claims.ServiceSlug, OwnerID: claims.OwnerID}
 		return caller, nil
 	}
 	caller.Person = claims.person()
+	caller.ACR = claims.ACR
+	if claims.AuthTime != 0 {
+		caller.AuthTime = claims.AuthTime.Time()
+	}
 	return caller, nil
 }
 

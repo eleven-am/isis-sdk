@@ -5,6 +5,7 @@ import type { FetchLike } from './transport.js';
 
 export const DEFAULT_KEY_MAX_AGE_MS = 5 * 60_000;
 export const DEFAULT_KEY_REFETCH_INTERVAL_MS = 30_000;
+export const DEFAULT_KEY_EXPIRY_MS = 10 * 60_000;
 
 class KeySnapshot {
   readonly fetchedAt = performance.now();
@@ -76,6 +77,7 @@ export interface KeySetSettings {
   readonly uri: string;
   readonly transport: FetchLike;
   readonly maxAgeMs: number;
+  readonly expiryMs: number;
   readonly refetchIntervalMs: number;
 }
 
@@ -114,6 +116,9 @@ export class KeySet {
     const outcome = await this.#fetch(current?.version ?? 0);
     if (outcome.snapshot === undefined) {
       throw outcome.failure ?? new KeysUnavailableError('no key set has been fetched');
+    }
+    if (!outcome.snapshot.isFresh(this.#settings.expiryMs)) {
+      throw outcome.failure ?? new KeysUnavailableError('the held key set has expired');
     }
     return outcome.snapshot;
   }

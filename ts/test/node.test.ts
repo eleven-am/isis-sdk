@@ -5,8 +5,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { requireScope } from '../src/index.js';
 import { callerOf, gateMiddleware, resourceMiddleware, toNodeHandler } from '../src/node.js';
 import type { NodeMiddleware } from '../src/node.js';
-import { FakeIssuer } from '../src/testing/index.js';
-import { oauthCaller, ORIGIN, RESOURCE_URI, userCaller, WANT_METADATA } from './helpers.js';
+import { proofThumbprint, FakeIssuer, signDPoPProof } from '../src/testing/index.js';
+import { generateKeyPair } from 'jose';
+import { ANONYMOUS_CHALLENGE, oauthCaller, ORIGIN, RESOURCE_URI, userCaller } from './helpers.js';
 
 const servers: Server[] = [];
 
@@ -135,8 +136,36 @@ describe('node resource middleware', () => {
     const { base, reached } = await newResource();
     const response = await fetch(base);
     expect(response.status).toBe(401);
-    expect(response.headers.get('www-authenticate')).toBe(`Bearer ${WANT_METADATA}`);
+    expect(response.headers.get('www-authenticate')).toBe(ANONYMOUS_CHALLENGE);
     expect(reached).toEqual([]);
+  });
+
+  test('admits a DPoP-bound token with a proof for the public address', async () => {
+    const { fake, base, reached } = await newResource();
+    const key = await generateKeyPair('ES256', { extractable: true });
+    const token = await fake.accessToken({
+      resource: RESOURCE_URI,
+      caller: oauthCaller(),
+      thumbprint: await proofThumbprint(key),
+    });
+    const proof = await signDPoPProof({
+      key,
+      method: 'POST',
+      url: 'https://api.example.com/orders',
+      accessToken: token,
+    });
+    const response = await fetch(`${base}/orders?draft=1`, {
+      method: 'POST',
+      headers: { authorization: `DPoP ${token}`, dpop: proof },
+    });
+    expect(response.status).toBe(200);
+    expect(reached).toEqual(['user-1']);
+    const replay = await fetch(`${base}/orders?draft=1`, {
+      method: 'POST',
+      headers: { authorization: `DPoP ${token}`, dpop: proof },
+    });
+    expect(replay.status).toBe(401);
+    expect(replay.headers.get('www-authenticate')).toContain('error="invalid_dpop_proof"');
   });
 
   test('admits a token carrying the required scope', async () => {

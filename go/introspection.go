@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 )
 
 type Introspection struct {
@@ -16,9 +17,10 @@ type Introspection struct {
 }
 
 type introspectionResponse struct {
-	Active   bool     `json:"active"`
-	Issuer   string   `json:"iss"`
-	Audience []string `json:"aud"`
+	Active    bool     `json:"active"`
+	Issuer    string   `json:"iss"`
+	Audience  []string `json:"aud"`
+	TokenType string   `json:"token_type"`
 	callerClaims
 }
 
@@ -35,29 +37,33 @@ func (issuer *Issuer) introspectionEndpoint(config Introspection) (*endpoint, er
 	return &endpoint{issuer: issuer, url: issuer.metadata.IntrospectionEndpoint, clientID: config.ClientID, auth: config.Auth}, nil
 }
 
-func (resource *Resource) introspect(ctx context.Context, token string) (Caller, error) {
+func (resource *Resource) introspect(ctx context.Context, token string) (callerClaims, error) {
 	response, err := resource.introspection.post(ctx, url.Values{"token": {token}, "token_type_hint": {"access_token"}})
 	if err != nil {
-		return Caller{}, fmt.Errorf("%w: %v", ErrIntrospectionUnavailable, err)
+		return callerClaims{}, fmt.Errorf("%w: %v", ErrIntrospectionUnavailable, err)
 	}
 	if response.status != http.StatusOK {
-		return Caller{}, fmt.Errorf("%w: %v", ErrIntrospectionUnavailable, response.failure())
+		return callerClaims{}, fmt.Errorf("%w: %v", ErrIntrospectionUnavailable, response.failure())
 	}
 	var decoded introspectionResponse
 	if err := json.Unmarshal(response.body, &decoded); err != nil {
-		return Caller{}, fmt.Errorf("%w: unreadable response", ErrIntrospectionUnavailable)
+		return callerClaims{}, fmt.Errorf("%w: unreadable response", ErrIntrospectionUnavailable)
 	}
 	if !decoded.Active {
-		return Caller{}, fmt.Errorf("%w: token is not active", ErrInvalidToken)
+		return callerClaims{}, fmt.Errorf("%w: token is not active", ErrInvalidToken)
 	}
 	if decoded.Issuer != resource.issuer.url {
-		return Caller{}, errTokenIssuer
+		return callerClaims{}, errTokenIssuer
 	}
 	if !slices.Contains(decoded.Audience, resource.uri) {
-		return Caller{}, ErrAudience
+		return callerClaims{}, ErrAudience
 	}
-	if decoded.Confirmation != nil {
-		return Caller{}, ErrSenderConstrained
+	if decoded.declaresDPoP() != (decoded.thumbprint() != "") {
+		return callerClaims{}, errBindingDisagrees
 	}
-	return decoded.callerClaims.caller(CredentialOAuth)
+	return decoded.callerClaims, nil
+}
+
+func (response introspectionResponse) declaresDPoP() bool {
+	return strings.EqualFold(response.TokenType, schemeDPoP)
 }

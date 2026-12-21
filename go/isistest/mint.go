@@ -60,6 +60,8 @@ type AccessToken struct {
 	Caller     isis.Caller
 	Lifetime   time.Duration
 	Thumbprint string
+	AuthTime   time.Time
+	ACR        string
 }
 
 func (server *Server) AccessToken(spec AccessToken) string {
@@ -72,6 +74,10 @@ func (server *Server) AccessToken(spec AccessToken) string {
 	delete(claims, "credential")
 	claims["client_id"], claims["scope"] = spec.Caller.ClientID, strings.Join(slices.Sorted(slices.Values(spec.Caller.Scopes)), " ")
 	claims["groups"] = nonNil(spec.Caller.Groups)
+	if !spec.AuthTime.IsZero() {
+		claims["auth_time"] = spec.AuthTime.Unix()
+	}
+	setUnlessEmpty(claims, "acr", spec.ACR)
 	if spec.Thumbprint != "" {
 		claims["cnf"] = map[string]any{"jkt": spec.Thumbprint}
 	}

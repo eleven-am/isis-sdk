@@ -139,10 +139,7 @@ func TestDPoPBoundTokenReachesTheGateThroughEnvoy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply.Body.Close()
-	if reply.StatusCode != http.StatusOK {
-		t.Fatalf("status %d", reply.StatusCode)
-	}
+	requireStatus(t, reply, http.StatusOK)
 	if caller := awaitObserved(t, seen).caller; caller.Kind != isis.SubjectService || caller.ClientID != world.Services.Secret.ClientID {
 		t.Fatalf("unexpected caller %+v", caller)
 	}
@@ -162,10 +159,7 @@ func TestServiceCallsAPasskeyProtectedHostedAPIThroughEnvoy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply.Body.Close()
-	if reply.StatusCode != http.StatusOK {
-		t.Fatalf("status %d", reply.StatusCode)
-	}
+	requireStatus(t, reply, http.StatusOK)
 	caller := awaitObserved(t, seen).caller
 	if caller.Kind != isis.SubjectService || caller.Credential != isis.CredentialOAuth || caller.Service == nil || !strings.HasPrefix(caller.Service.Slug, "secret-service") {
 		t.Fatalf("unexpected caller %+v", caller)
@@ -180,8 +174,9 @@ func TestEnvoyChallengesAnAnonymousCallerOfAHostedAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply.Body.Close()
-	if reply.StatusCode != http.StatusUnauthorized || !strings.Contains(reply.Header.Get("WWW-Authenticate"), "resource_metadata=") {
-		t.Fatalf("status %d challenge %q", reply.StatusCode, reply.Header.Get("WWW-Authenticate"))
+	challenge := reply.Header.Get("WWW-Authenticate")
+	requireStatus(t, reply, http.StatusUnauthorized)
+	if !strings.Contains(challenge, "resource_metadata=") {
+		t.Fatalf("challenge %q", challenge)
 	}
 }

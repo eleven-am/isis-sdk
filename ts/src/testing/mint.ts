@@ -154,6 +154,10 @@ function callerClaims(caller: Caller): Record<string, unknown> {
     setUnlessEmpty(claims, 'family_name', caller.person.familyName);
     setUnlessEmpty(claims, 'picture', caller.person.picture);
   }
+  if (caller.authTime !== undefined) {
+    claims.auth_time = Math.floor(caller.authTime.getTime() / 1000);
+  }
+  setUnlessEmpty(claims, 'acr', caller.acr);
   setUnlessEmpty(claims, 'service_name', caller.service?.name);
   setUnlessEmpty(claims, 'service_slug', caller.service?.slug);
   setUnlessEmpty(claims, 'owner_id', caller.service?.ownerId);

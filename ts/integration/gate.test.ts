@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { issuerFor, send, sendThroughEnvoy, stackAvailable, stackOf, Upstream } from './harness.js';
+import {
+  expectStatus,
+  issuerFor,
+  send,
+  sendThroughEnvoy,
+  stackAvailable,
+  stackOf,
+  Upstream,
+} from './harness.js';
 import { ADMIN_EMAIL } from './world.js';
 
 describe.skipIf(!stackAvailable)('gate through Envoy', () => {
@@ -16,7 +24,7 @@ describe.skipIf(!stackAvailable)('gate through Envoy', () => {
     const reply = await sendThroughEnvoy(world, world.applications.plain.host, '/photos', {
       authorization: `Bearer ${world.admin.user_key}`,
     });
-    expect(reply.status).toBe(200);
+    await expectStatus(reply, 200);
     const { caller } = await upstream.next();
     expect(caller).toMatchObject({
       kind: 'user',
@@ -28,7 +36,7 @@ describe.skipIf(!stackAvailable)('gate through Envoy', () => {
   test('Envoy refuses an anonymous request', async () => {
     const { world } = stackOf();
     const reply = await sendThroughEnvoy(world, world.applications.plain.host, '/photos');
-    expect(reply.status).toBe(401);
+    await expectStatus(reply, 401);
   });
 
   test('the upstream refuses forged headers that bypass the proxy', async () => {
@@ -43,7 +51,7 @@ describe.skipIf(!stackAvailable)('gate through Envoy', () => {
         'x-isis-scopes': 'admin',
       },
     );
-    expect(reply.status).toBe(401);
+    await expectStatus(reply, 401);
     expect(upstream.count()).toBe(0);
   });
 });

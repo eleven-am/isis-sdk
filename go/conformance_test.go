@@ -138,6 +138,10 @@ func expectedCaller(claims map[string]any, fallback isis.Credential) isis.Caller
 		caller.Service = &isis.Service{Name: text(claims, "service_name"), Slug: text(claims, "service_slug"), OwnerID: text(claims, "owner_id")}
 		return caller
 	}
+	caller.ACR = text(claims, "acr")
+	if authTime, present := claims["auth_time"].(float64); present {
+		caller.AuthTime = time.Unix(int64(authTime), 0)
+	}
 	verified, _ := claims["email_verified"].(bool)
 	person := isis.Person{Email: text(claims, "email"), EmailVerified: verified, Name: text(claims, "name"), GivenName: text(claims, "given_name"), FamilyName: text(claims, "family_name"), Picture: text(claims, "picture")}
 	if person != (isis.Person{}) {

@@ -5,7 +5,7 @@ import type { Caller } from './caller.js';
 import { admit } from './admission.js';
 import type { Admitting, Authorize } from './admission.js';
 import type { Gate } from './gate.js';
-import type { Refusal } from './http.js';
+import type { Refusal, ResourceRequest } from './http.js';
 import type { Requirement, Resource } from './resource.js';
 
 export type NodeMiddleware = (
@@ -28,14 +28,20 @@ export function callerOf(request: IncomingMessage): Caller | undefined {
 }
 
 export function gateMiddleware(gate: Gate): NodeMiddleware {
-  return middleware(gate);
+  return middleware(gate, (request) => request.headers);
 }
 
 export function resourceMiddleware(
   resource: Resource,
   ...requirements: Requirement[]
 ): NodeMiddleware {
-  return middleware(resource, (caller) => resource.authorize(caller, requirements));
+  return middleware(resource, resourceRequest, (caller, request) =>
+    resource.authorize(caller, requirements, request),
+  );
+}
+
+function resourceRequest(request: IncomingMessage): ResourceRequest {
+  return { headers: request.headers, method: request.method ?? 'GET', url: request.url ?? '/' };
 }
 
 export function toNodeHandler(handler: WebHandler, options: NodeHandlerOptions = {}): NodeHandler {
@@ -46,9 +52,13 @@ export function toNodeHandler(handler: WebHandler, options: NodeHandlerOptions =
   };
 }
 
-function middleware(subject: Admitting, authorize?: Authorize): NodeMiddleware {
+function middleware<Source>(
+  subject: Admitting<Source>,
+  sourceOf: (request: IncomingMessage) => Source,
+  authorize?: Authorize<Source>,
+): NodeMiddleware {
   return (request, response, next) => {
-    void admitNode(subject, authorize, request, response).then(
+    void admitNode(subject, sourceOf(request), authorize, request, response).then(
       (admitted) => {
         if (admitted) {
           next();
@@ -61,13 +71,14 @@ function middleware(subject: Admitting, authorize?: Authorize): NodeMiddleware {
   };
 }
 
-async function admitNode(
-  subject: Admitting,
-  authorize: Authorize | undefined,
+async function admitNode<Source>(
+  subject: Admitting<Source>,
+  source: Source,
+  authorize: Authorize<Source> | undefined,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<boolean> {
-  const admission = await admit(subject, request.headers, authorize);
+  const admission = await admit(subject, source, authorize);
   if ('refusal' in admission) {
     writeRefusal(response, admission.refusal);
     return false;

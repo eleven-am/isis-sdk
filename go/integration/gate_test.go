@@ -21,10 +21,7 @@ func TestEnvoyDeliversAVerifiableAssertionForAPerson(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply.Body.Close()
-	if reply.StatusCode != http.StatusOK {
-		t.Fatalf("status %d", reply.StatusCode)
-	}
+	requireStatus(t, reply, http.StatusOK)
 	caller := awaitObserved(t, seen).caller
 	if caller.Kind != isis.SubjectUser || caller.Credential != isis.CredentialUserKey || caller.Person == nil || caller.Person.Email != itstack.AdminEmail || !caller.Person.EmailVerified {
 		t.Fatalf("unexpected caller %+v", caller)
@@ -39,10 +36,7 @@ func TestEnvoyRefusesPlainHeadersAndMissingCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply.Body.Close()
-	if reply.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("an anonymous request answered %d", reply.StatusCode)
-	}
+	requireStatus(t, reply, http.StatusUnauthorized)
 }
 
 func TestUpstreamRefusesForgedHeadersThatBypassTheProxy(t *testing.T) {
@@ -58,8 +52,8 @@ func TestUpstreamRefusesForgedHeadersThatBypassTheProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply.Body.Close()
-	if reply.StatusCode != http.StatusUnauthorized || len(seen) != 0 {
-		t.Fatalf("status %d", reply.StatusCode)
+	requireStatus(t, reply, http.StatusUnauthorized)
+	if len(seen) != 0 {
+		t.Fatal("the upstream observed a forged request")
 	}
 }

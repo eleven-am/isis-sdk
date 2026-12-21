@@ -15,6 +15,7 @@ import (
 const (
 	defaultKeyMaxAge          = 5 * time.Minute
 	defaultKeyRefetchInterval = 30 * time.Second
+	defaultKeyExpiry          = 10 * time.Minute
 	maxKeySetBytes            = 1 << 20
 )
 
@@ -35,6 +36,7 @@ type keySet struct {
 	client      *http.Client
 	maxAge      time.Duration
 	minInterval time.Duration
+	expiry      time.Duration
 
 	mu          sync.Mutex
 	snapshot    keySnapshot
@@ -43,8 +45,8 @@ type keySet struct {
 	inflight    *keyFetch
 }
 
-func newKeySet(uri string, client *http.Client, maxAge time.Duration, minInterval time.Duration) *keySet {
-	return &keySet{uri: uri, client: client, maxAge: maxAge, minInterval: minInterval}
+func newKeySet(uri string, client *http.Client, maxAge time.Duration, minInterval time.Duration, expiry time.Duration) *keySet {
+	return &keySet{uri: uri, client: client, maxAge: maxAge, minInterval: minInterval, expiry: expiry}
 }
 
 func (set *keySet) VerifySignature(ctx context.Context, raw string) ([]byte, error) {
@@ -98,11 +100,13 @@ func (set *keySet) held(ctx context.Context) (keySnapshot, error) {
 		return current, nil
 	}
 	refreshed, err := set.fetch(ctx, current)
-	if current.version == 0 && err != nil {
+	switch {
+	case refreshed.version == 0 && err != nil:
 		return keySnapshot{}, err
-	}
-	if refreshed.version == 0 {
+	case refreshed.version == 0:
 		return keySnapshot{}, fmt.Errorf("%w: no key set has been fetched", ErrKeysUnavailable)
+	case time.Since(refreshed.fetchedAt) >= set.expiry:
+		return keySnapshot{}, fmt.Errorf("%w: the key set was last fetched %s ago, past its expiry of %s", ErrKeysUnavailable, time.Since(refreshed.fetchedAt).Round(time.Second), set.expiry)
 	}
 	return refreshed, nil
 }

@@ -4,7 +4,12 @@ import { App } from './app.js';
 import type { AppConfig } from './app.js';
 import { Gate } from './gate.js';
 import { IsisError } from './errors.js';
-import { KeySet, DEFAULT_KEY_MAX_AGE_MS, DEFAULT_KEY_REFETCH_INTERVAL_MS } from './keyset.js';
+import {
+  DEFAULT_KEY_EXPIRY_MS,
+  DEFAULT_KEY_MAX_AGE_MS,
+  DEFAULT_KEY_REFETCH_INTERVAL_MS,
+  KeySet,
+} from './keyset.js';
 import { requestOptions } from './oauth.js';
 import { Resource } from './resource.js';
 import { ServiceClient } from './service.js';
@@ -16,14 +21,27 @@ import { TYPE_ASSERTION } from './jwt.js';
 import { TypedVerifier } from './jwt.js';
 import type { VerifierContext } from './jwt.js';
 
-export interface DiscoverOptions {
+export interface IssuerOptions {
   readonly fetch?: FetchLike;
   readonly timeoutMs?: number;
   readonly leewaySeconds?: number;
   readonly now?: () => Date;
   readonly keyMaxAgeMs?: number;
+  readonly keyExpiryMs?: number;
   readonly keyRefetchIntervalMs?: number;
   readonly allowInsecureRequests?: boolean;
+}
+
+export type DiscoverOptions = IssuerOptions;
+
+export interface IssuerMetadata {
+  readonly issuer: string;
+  readonly jwksUri: string;
+  readonly tokenEndpoint: string;
+  readonly introspectionEndpoint?: string;
+  readonly authorizationEndpoint?: string;
+  readonly endSessionEndpoint?: string;
+  readonly issuerParameter?: boolean;
 }
 
 const DEFAULT_LEEWAY_SECONDS = 30;
@@ -79,23 +97,26 @@ export class Issuer implements VerifierContext {
   }
 }
 
-export async function discover(issuerUrl: string, options: DiscoverOptions = {}): Promise<Issuer> {
+export function createIssuer(metadata: IssuerMetadata, options: IssuerOptions = {}): Issuer {
   const settings = resolveSettings(options);
-  const url = issuerUrl.replace(/\/+$/, '');
+  const url = metadata.issuer.replace(/\/+$/, '');
+  requireValue(url, 'issuer');
+  requireValue(metadata.jwksUri, 'jwksUri');
+  requireValue(metadata.tokenEndpoint, 'tokenEndpoint');
   requireSecure(url, settings.allowInsecureRequests, 'the issuer URL');
+  requireSecure(metadata.jwksUri, settings.allowInsecureRequests, 'jwksUri');
+  requireSecure(metadata.tokenEndpoint, settings.allowInsecureRequests, 'tokenEndpoint');
   const transport = createTransport({ fetch: settings.fetch, timeoutMs: settings.timeoutMs });
-  const metadata = await readMetadata(url, transport, settings.allowInsecureRequests);
-  requireSecure(metadata.jwks_uri, settings.allowInsecureRequests, 'jwks_uri');
-  requireSecure(metadata.token_endpoint, settings.allowInsecureRequests, 'token_endpoint');
   return new Issuer({
     url,
-    metadata,
+    metadata: authorizationServer(url, metadata),
     transport,
     fetch: settings.fetch,
     keys: new KeySet({
-      uri: metadata.jwks_uri ?? '',
+      uri: metadata.jwksUri,
       transport,
       maxAgeMs: settings.keyMaxAgeMs,
+      expiryMs: settings.keyExpiryMs,
       refetchIntervalMs: settings.keyRefetchIntervalMs,
     }),
     leewaySeconds: settings.leewaySeconds,
@@ -104,19 +125,67 @@ export async function discover(issuerUrl: string, options: DiscoverOptions = {})
   });
 }
 
-function resolveSettings(options: DiscoverOptions) {
+export async function discover(issuerUrl: string, options: DiscoverOptions = {}): Promise<Issuer> {
+  const settings = resolveSettings(options);
+  const url = issuerUrl.replace(/\/+$/, '');
+  requireSecure(url, settings.allowInsecureRequests, 'the issuer URL');
+  const transport = createTransport({ fetch: settings.fetch, timeoutMs: settings.timeoutMs });
+  const document = await readMetadata(url, transport, settings.allowInsecureRequests);
+  return createIssuer(
+    {
+      issuer: url,
+      jwksUri: document.jwks_uri ?? '',
+      tokenEndpoint: document.token_endpoint ?? '',
+      ...optional('introspectionEndpoint', document.introspection_endpoint),
+      ...optional('authorizationEndpoint', document.authorization_endpoint),
+      ...optional('endSessionEndpoint', document.end_session_endpoint),
+      ...optional('issuerParameter', document.authorization_response_iss_parameter_supported),
+    },
+    options,
+  );
+}
+
+function authorizationServer(url: string, metadata: IssuerMetadata): oauth.AuthorizationServer {
+  return {
+    issuer: url,
+    jwks_uri: metadata.jwksUri,
+    token_endpoint: metadata.tokenEndpoint,
+    ...optional('introspection_endpoint', metadata.introspectionEndpoint),
+    ...optional('authorization_endpoint', metadata.authorizationEndpoint),
+    ...optional('end_session_endpoint', metadata.endSessionEndpoint),
+    ...optional('authorization_response_iss_parameter_supported', metadata.issuerParameter),
+  };
+}
+
+function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
+  return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
+}
+
+function requireValue(value: string, name: string): void {
+  if (value === '') {
+    throw new IsisError(`isis: issuer metadata needs ${name}`);
+  }
+}
+
+function resolveSettings(options: IssuerOptions) {
   const settings = {
     fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     leewaySeconds: options.leewaySeconds ?? DEFAULT_LEEWAY_SECONDS,
     now: options.now ?? (() => new Date()),
     keyMaxAgeMs: options.keyMaxAgeMs ?? DEFAULT_KEY_MAX_AGE_MS,
+    keyExpiryMs: options.keyExpiryMs ?? DEFAULT_KEY_EXPIRY_MS,
     keyRefetchIntervalMs: options.keyRefetchIntervalMs ?? DEFAULT_KEY_REFETCH_INTERVAL_MS,
     allowInsecureRequests: options.allowInsecureRequests ?? false,
   };
   if (settings.keyMaxAgeMs < settings.keyRefetchIntervalMs) {
     throw new IsisError(
       `isis: the key max age ${settings.keyMaxAgeMs}ms is shorter than the key refetch interval ${settings.keyRefetchIntervalMs}ms`,
+    );
+  }
+  if (settings.keyExpiryMs < settings.keyMaxAgeMs) {
+    throw new IsisError(
+      `isis: the key expiry ${settings.keyExpiryMs}ms is shorter than the key max age ${settings.keyMaxAgeMs}ms`,
     );
   }
   return settings;

@@ -1,5 +1,6 @@
+import { generateKeyPair } from 'jose';
 import { describe, expect, test } from 'vitest';
-import { FakeIssuer } from '../src/testing/index.js';
+import { proofThumbprint, FakeIssuer, signDPoPProof } from '../src/testing/index.js';
 import {
   clientSecret,
   IntrospectionUnavailableError,
@@ -8,6 +9,7 @@ import {
 } from '../src/index.js';
 import type { Resource } from '../src/index.js';
 import {
+  ANONYMOUS_CHALLENGE,
   bearerRequest,
   gateRequest,
   oauthCaller,
@@ -56,7 +58,7 @@ describe('resource', () => {
     const response = await resource.protect(probe.handler)(bearerRequest(''));
     expect(response.status).toBe(401);
     expect(probe.called()).toBe(false);
-    expect(response.headers.get('www-authenticate')).toBe(`Bearer ${WANT_METADATA}`);
+    expect(response.headers.get('www-authenticate')).toBe(ANONYMOUS_CHALLENGE);
   });
 
   test('rejects invalid tokens with an invalid_token challenge', async () => {
@@ -115,20 +117,20 @@ describe('resource', () => {
     expect((seen as unknown as { expiresAt?: Date }).expiresAt).toBeInstanceOf(Date);
   });
 
-  test('refuses sender-constrained tokens it cannot prove', async () => {
+  test('admits a DPoP-bound token presented with a valid proof', async () => {
     const { fake, resource } = await newResource();
-    const bound = await fake.accessToken({
+    const key = await generateKeyPair('ES256', { extractable: true });
+    const token = await fake.accessToken({
       resource: RESOURCE_URI,
       caller: oauthCaller(),
-      thumbprint: 'thumbprint',
+      thumbprint: await proofThumbprint(key),
     });
-    await expect(resource.verify(bearerRequest(bound))).rejects.toMatchObject({
-      reason: 'sender_constrained',
+    const url = `${RESOURCE_URI}/things`;
+    const proof = await signDPoPProof({ key, method: 'GET', url, accessToken: token });
+    const request = new Request(url, {
+      headers: { authorization: `DPoP ${token}`, dpop: proof },
     });
-    const dpop = new Request(`${RESOURCE_URI}/things`, {
-      headers: { authorization: `DPoP ${bound}` },
-    });
-    await expect(resource.verify(dpop)).rejects.toMatchObject({ reason: 'sender_constrained' });
+    await expect(resource.verify(request)).resolves.toMatchObject({ subject: 'user-1' });
   });
 
   test('introspection runs on every request and inactive means unauthorized', async () => {

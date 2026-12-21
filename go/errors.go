@@ -15,7 +15,8 @@ var (
 	ErrExpired                  = fmt.Errorf("%w: expired", ErrInvalidToken)
 	ErrNotYetValid              = fmt.Errorf("%w: not yet valid", ErrInvalidToken)
 	ErrAudience                 = fmt.Errorf("%w: wrong audience", ErrInvalidToken)
-	ErrSenderConstrained        = fmt.Errorf("%w: sender-constrained tokens are not accepted by this resource", ErrInvalidToken)
+	ErrSenderConstrained        = fmt.Errorf("%w: a sender-constrained token must be presented with the DPoP scheme and a proof", ErrInvalidToken)
+	ErrDPoPProof                = fmt.Errorf("%w: invalid DPoP proof", ErrInvalidToken)
 	ErrSignature                = fmt.Errorf("%w: signature not verified", ErrInvalidToken)
 	ErrStateMismatch            = errors.New("isis: state does not match the sign-in in progress")
 	ErrNonceMismatch            = errors.New("isis: nonce does not match the sign-in in progress")
@@ -23,6 +24,11 @@ var (
 	ErrKeysUnavailable          = errors.New("isis: issuer signing keys unavailable")
 	ErrIntrospectionUnavailable = errors.New("isis: token introspection unavailable")
 	ErrInvalidReturnTo          = errors.New("isis: return path must be a local absolute path")
+)
+
+var (
+	errUnboundDPoP      = fmt.Errorf("%w: the DPoP scheme was used with a token that is not bound to a key", ErrInvalidToken)
+	errBindingDisagrees = fmt.Errorf("%w: the token binding disagrees with the introspection result", ErrSenderConstrained)
 )
 
 var errTokenIssuer = fmt.Errorf("%w: %w", ErrInvalidToken, ErrIssuerMismatch)
@@ -48,3 +54,34 @@ func (failure *OAuthError) Error() string {
 	}
 	return message.String()
 }
+
+type ProofReason string
+
+const (
+	ProofMalformed           ProofReason = "malformed"
+	ProofDisallowedAlgorithm ProofReason = "disallowed_alg"
+	ProofWrongType           ProofReason = "wrong_typ"
+	ProofBadKey              ProofReason = "invalid_jwk"
+	ProofWeakKey             ProofReason = "weak_key"
+	ProofBadSignature        ProofReason = "bad_signature"
+	ProofMissingID           ProofReason = "missing_jti"
+	ProofWrongMethod         ProofReason = "wrong_htm"
+	ProofWrongURL            ProofReason = "wrong_htu"
+	ProofNotFresh            ProofReason = "wrong_iat"
+	ProofWrongToken          ProofReason = "wrong_ath"
+	ProofWrongKey            ProofReason = "wrong_jkt"
+	ProofReplayed            ProofReason = "replayed"
+	ProofMissing             ProofReason = "missing_proof"
+	ProofTooMany             ProofReason = "multiple_proofs"
+)
+
+type DPoPProofError struct {
+	ProofReason ProofReason
+	Detail      string
+}
+
+func (failure *DPoPProofError) Error() string {
+	return fmt.Sprintf("%s: %s", ErrDPoPProof, failure.Detail)
+}
+
+func (failure *DPoPProofError) Unwrap() error { return ErrDPoPProof }

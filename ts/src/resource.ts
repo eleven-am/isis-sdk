@@ -2,10 +2,12 @@ import { protectRequests } from './admission.js';
 import type { CallerHandler } from './admission.js';
 import { parseAddress } from './address.js';
 import type { Caller } from './caller.js';
-import { callerFromClaims, hasConfirmation, hasScope } from './caller.js';
+import { callerFromClaims, confirmationOf, hasScope } from './caller.js';
 import { formatChallenge, SCHEME_BEARER, SCHEME_DPOP } from './challenge.js';
 import type { ChallengeParameter } from './challenge.js';
+import { DPoPVerifier, PROOF_ALGORITHMS } from './dpop.js';
 import {
+  DPoPProofError,
   InvalidTokenError,
   IntrospectionUnavailableError,
   IsisError,
@@ -13,7 +15,7 @@ import {
   NoCredentialError,
 } from './errors.js';
 import { readHeader, statusRefusal } from './http.js';
-import type { HeaderSource, Refusal } from './http.js';
+import type { Refusal, ResourceRequest } from './http.js';
 import { Introspector } from './introspection.js';
 import type { Introspection } from './introspection.js';
 import type { Issuer } from './issuer.js';
@@ -24,6 +26,12 @@ export const METADATA_ROOT = '/.well-known/oauth-protected-resource';
 export interface ResourceConfig {
   readonly uri: string;
   readonly introspection?: Introspection;
+  readonly publicUrl?: (request: ResourceRequest) => URL | string;
+}
+
+interface PresentedCredential {
+  readonly scheme: string;
+  readonly token: string;
 }
 
 export class Requirement {
@@ -47,7 +55,10 @@ export type ResourceHandler = CallerHandler;
 export class Resource {
   readonly uri: string;
   readonly metadataUrl: string;
+  readonly #origin: string;
+  readonly #publicUrl: ((request: ResourceRequest) => URL | string) | undefined;
   readonly #verifier: TypedVerifier;
+  readonly #proofs: DPoPVerifier;
   readonly #introspector: Introspector | undefined;
 
   constructor(issuer: Issuer, config: ResourceConfig) {
@@ -57,26 +68,32 @@ export class Resource {
     }
     this.uri = address.canonical;
     this.metadataUrl = `${address.origin}${METADATA_ROOT}${address.path.replace(/\/+$/, '')}`;
+    this.#origin = address.origin;
+    this.#publicUrl = config.publicUrl;
     this.#verifier = new TypedVerifier(issuer, TYPE_ACCESS_TOKEN, this.uri);
+    this.#proofs = new DPoPVerifier(() => issuer.now());
     this.#introspector =
       config.introspection === undefined
         ? undefined
         : new Introspector(issuer, config.introspection, this.uri);
   }
 
-  async verify(source: HeaderSource): Promise<Caller> {
-    const token = bearerToken(readHeader(source, 'authorization'));
-    const claims = await this.#verifier.verify(token);
-    if (hasConfirmation(claims)) {
-      throw new InvalidTokenError('sender_constrained');
+  async verify(request: ResourceRequest): Promise<Caller> {
+    const credential = presentedCredential(readHeader(request.headers, 'authorization'));
+    const claims = await this.#verifier.verify(credential.token);
+    const thumbprint = confirmationOf(claims);
+    await this.#proveBinding(request, credential, thumbprint);
+    if (this.#introspector === undefined) {
+      return callerFromClaims(claims, 'oauth');
     }
-    if (this.#introspector !== undefined) {
-      return this.#introspector.introspect(token);
+    const introspected = await this.#introspector.introspect(credential.token);
+    if (introspected.thumbprint !== thumbprint) {
+      throw new InvalidTokenError('sender_constrained', 'introspection disagrees on the binding');
     }
-    return callerFromClaims(claims, 'oauth');
+    return introspected.caller;
   }
 
-  refusal(failure: unknown): Refusal {
+  refusal(failure: unknown, request?: ResourceRequest): Refusal {
     if (
       failure instanceof KeysUnavailableError ||
       failure instanceof IntrospectionUnavailableError
@@ -84,19 +101,33 @@ export class Resource {
       return statusRefusal(503);
     }
     if (failure instanceof NoCredentialError) {
-      return this.#challenge(401, []);
+      return this.#challenges(401, [SCHEME_BEARER, SCHEME_DPOP], []);
     }
-    return this.#challenge(401, [{ name: 'error', value: 'invalid_token' }]);
+    if (failure instanceof DPoPProofError) {
+      return this.#challenges(401, [SCHEME_DPOP], [{ name: 'error', value: 'invalid_dpop_proof' }]);
+    }
+    const boundToDPoP =
+      failure instanceof InvalidTokenError && failure.reason === 'sender_constrained';
+    const scheme = boundToDPoP ? SCHEME_DPOP : this.#presentedScheme(request);
+    return this.#challenges(401, [scheme], [{ name: 'error', value: 'invalid_token' }]);
   }
 
-  authorize(caller: Caller, requirements: readonly Requirement[]): Refusal | undefined {
+  authorize(
+    caller: Caller,
+    requirements: readonly Requirement[],
+    request?: ResourceRequest,
+  ): Refusal | undefined {
     for (const requirement of requirements) {
       const missing = requirement.missingFrom(caller);
       if (missing.length > 0) {
-        return this.#challenge(403, [
-          { name: 'error', value: 'insufficient_scope' },
-          { name: 'scope', value: missing.join(' ') },
-        ]);
+        return this.#challenges(
+          403,
+          [this.#presentedScheme(request)],
+          [
+            { name: 'error', value: 'insufficient_scope' },
+            { name: 'scope', value: missing.join(' ') },
+          ],
+        );
       }
     }
     return undefined;
@@ -106,34 +137,84 @@ export class Resource {
     handler: ResourceHandler,
     ...requirements: Requirement[]
   ): (request: Request) => Promise<Response> {
-    return protectRequests(this, handler, (caller) => this.authorize(caller, requirements));
+    return protectRequests(this, handler, (caller, request) =>
+      this.authorize(caller, requirements, request),
+    );
   }
 
-  #challenge(status: number, parameters: ChallengeParameter[]): Refusal {
-    const challenge = formatChallenge(SCHEME_BEARER, [
-      ...parameters,
-      { name: 'resource_metadata', value: this.metadataUrl },
-    ]);
-    return statusRefusal(status, { 'www-authenticate': challenge });
+  async #proveBinding(
+    request: ResourceRequest,
+    credential: PresentedCredential,
+    thumbprint: string | undefined,
+  ): Promise<void> {
+    const presentedAsDPoP = credential.scheme === SCHEME_DPOP;
+    if (thumbprint === undefined) {
+      if (presentedAsDPoP) {
+        throw new InvalidTokenError('sender_constrained', 'the token is not DPoP-bound');
+      }
+      return;
+    }
+    if (!presentedAsDPoP) {
+      throw new InvalidTokenError('sender_constrained', 'a DPoP-bound token needs the DPoP scheme');
+    }
+    await this.#proofs.verify({
+      proof: readHeader(request.headers, 'dpop'),
+      method: request.method,
+      url: this.#publicUrlOf(request),
+      accessToken: credential.token,
+      thumbprint,
+    });
+  }
+
+  #publicUrlOf(request: ResourceRequest): string {
+    if (this.#publicUrl !== undefined) {
+      return String(this.#publicUrl(request));
+    }
+    return `${this.#origin}${requestPath(request.url)}`;
+  }
+
+  #presentedScheme(request: ResourceRequest | undefined): string {
+    const authorization =
+      request === undefined ? undefined : readHeader(request.headers, 'authorization');
+    return schemeOf(authorization) === SCHEME_DPOP.toLowerCase() ? SCHEME_DPOP : SCHEME_BEARER;
+  }
+
+  #challenges(
+    status: number,
+    schemes: readonly string[],
+    parameters: ChallengeParameter[],
+  ): Refusal {
+    const lines = schemes.map((scheme) =>
+      formatChallenge(scheme, [
+        ...parameters,
+        ...(scheme === SCHEME_DPOP ? [{ name: 'algs', value: PROOF_ALGORITHMS.join(' ') }] : []),
+        { name: 'resource_metadata', value: this.metadataUrl },
+      ]),
+    );
+    return statusRefusal(status, { 'www-authenticate': lines });
   }
 }
 
-function bearerToken(authorization: string | undefined): string {
+function schemeOf(authorization: string | undefined): string {
   const trimmed = (authorization ?? '').trim();
-  if (trimmed === '') {
-    throw new NoCredentialError();
-  }
   const separator = trimmed.indexOf(' ');
-  const scheme = separator === -1 ? trimmed : trimmed.slice(0, separator);
+  return (separator === -1 ? trimmed : trimmed.slice(0, separator)).toLowerCase();
+}
+
+function presentedCredential(authorization: string | undefined): PresentedCredential {
+  const trimmed = (authorization ?? '').trim();
+  const separator = trimmed.indexOf(' ');
   const token = separator === -1 ? '' : trimmed.slice(separator + 1).trim();
-  if (scheme.toLowerCase() === SCHEME_DPOP.toLowerCase()) {
-    throw new InvalidTokenError(
-      'sender_constrained',
-      'DPoP-bound tokens are not accepted by this resource',
-    );
-  }
-  if (scheme.toLowerCase() !== SCHEME_BEARER.toLowerCase() || token === '') {
+  const scheme = [SCHEME_BEARER, SCHEME_DPOP].find(
+    (known) => known.toLowerCase() === schemeOf(trimmed),
+  );
+  if (scheme === undefined || token === '') {
     throw new NoCredentialError();
   }
-  return token;
+  return { scheme, token };
+}
+
+function requestPath(url: string): string {
+  const target = url.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*/, '');
+  return target.replace(/[?#].*$/s, '');
 }

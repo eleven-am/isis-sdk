@@ -95,13 +95,33 @@ export async function openBrowser(stack: Stack): Promise<Browser> {
 export interface Reply {
   readonly status: number;
   readonly headers: IncomingHttpHeaders;
+  readonly body: string;
+}
+
+export async function expectStatus(reply: Reply | Response, want: number): Promise<void> {
+  const received = reply instanceof Response;
+  if (reply.status === want) {
+    if (received) await reply.body?.cancel();
+    return;
+  }
+  const body = received ? await reply.text() : reply.body;
+  throw new Error(
+    `status ${reply.status}, want ${want}, body ${JSON.stringify(body.slice(0, 4096))}`,
+  );
 }
 
 export function send(url: string, headers: Record<string, string>): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const outgoing = httpRequest(url, { method: 'GET', headers }, (reply) => {
-      reply.resume();
-      resolve({ status: reply.statusCode ?? 0, headers: reply.headers });
+      const chunks: Buffer[] = [];
+      reply.on('data', (chunk: Buffer) => chunks.push(chunk));
+      reply.on('end', () => {
+        resolve({
+          status: reply.statusCode ?? 0,
+          headers: reply.headers,
+          body: Buffer.concat(chunks).toString('utf8'),
+        });
+      });
     });
     outgoing.on('error', reject);
     outgoing.end();

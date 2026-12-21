@@ -23,6 +23,7 @@ type options struct {
 
 	keyMaxAge          time.Duration
 	keyRefetchInterval time.Duration
+	keyExpiry          time.Duration
 }
 
 type Option func(*options)
@@ -47,63 +48,103 @@ func WithKeyRefetchInterval(interval time.Duration) Option {
 	return func(settings *options) { settings.keyRefetchInterval = interval }
 }
 
-type metadata struct {
-	AuthorizationEndpoint string `json:"authorization_endpoint"`
+func WithKeyExpiry(expiry time.Duration) Option {
+	return func(settings *options) { settings.keyExpiry = expiry }
+}
+
+type IssuerMetadata struct {
+	Issuer                string `json:"issuer"`
+	JWKSURI               string `json:"jwks_uri"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	IntrospectionEndpoint string `json:"introspection_endpoint"`
+	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	EndSessionEndpoint    string `json:"end_session_endpoint"`
-	JWKSURI               string `json:"jwks_uri"`
 	IssuerParameter       bool   `json:"authorization_response_iss_parameter_supported"`
 }
 
 type Issuer struct {
 	url      string
-	metadata metadata
+	metadata IssuerMetadata
 	client   *http.Client
 	leeway   time.Duration
 	clock    func() time.Time
 	keys     *keySet
+	proofs   *dpopVerifier
 }
 
 func Discover(ctx context.Context, issuerURL string, settings ...Option) (*Issuer, error) {
-	configured := options{leeway: defaultLeeway, clock: time.Now, keyMaxAge: defaultKeyMaxAge, keyRefetchInterval: defaultKeyRefetchInterval}
-	for _, apply := range settings {
-		apply(&configured)
-	}
-	if configured.client == nil {
-		configured.client = &http.Client{Timeout: defaultTimeout}
-	}
-	if configured.keyMaxAge < configured.keyRefetchInterval {
-		return nil, fmt.Errorf("isis: the key max age %s is shorter than the key refetch interval %s", configured.keyMaxAge, configured.keyRefetchInterval)
+	configured, err := resolveOptions(settings)
+	if err != nil {
+		return nil, err
 	}
 	issuerURL = strings.TrimRight(issuerURL, "/")
 	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, configured.client), issuerURL)
 	if err != nil {
 		return nil, fmt.Errorf("isis: discovery of %s failed: %w", issuerURL, err)
 	}
-	var document metadata
+	var document IssuerMetadata
 	if err := provider.Claims(&document); err != nil {
 		return nil, fmt.Errorf("isis: discovery document unreadable: %w", err)
 	}
+	document.Issuer = issuerURL
+	return newIssuer(document, configured)
+}
+
+func NewIssuer(metadata IssuerMetadata, settings ...Option) (*Issuer, error) {
+	configured, err := resolveOptions(settings)
+	if err != nil {
+		return nil, err
+	}
+	return newIssuer(metadata, configured)
+}
+
+func resolveOptions(settings []Option) (options, error) {
+	configured := options{
+		leeway:             defaultLeeway,
+		clock:              time.Now,
+		keyMaxAge:          defaultKeyMaxAge,
+		keyRefetchInterval: defaultKeyRefetchInterval,
+		keyExpiry:          defaultKeyExpiry,
+	}
+	for _, apply := range settings {
+		apply(&configured)
+	}
+	if configured.client == nil {
+		configured.client = &http.Client{Timeout: defaultTimeout}
+	}
+	switch {
+	case configured.keyMaxAge < configured.keyRefetchInterval:
+		return options{}, fmt.Errorf("isis: the key max age %s is shorter than the key refetch interval %s", configured.keyMaxAge, configured.keyRefetchInterval)
+	case configured.keyExpiry < configured.keyMaxAge:
+		return options{}, fmt.Errorf("isis: the key expiry %s is shorter than the key max age %s; raise it with WithKeyExpiry", configured.keyExpiry, configured.keyMaxAge)
+	}
+	return configured, nil
+}
+
+func newIssuer(document IssuerMetadata, configured options) (*Issuer, error) {
+	document.Issuer = strings.TrimRight(document.Issuer, "/")
 	if err := document.require(); err != nil {
 		return nil, err
 	}
 	return &Issuer{
-		url:      issuerURL,
+		url:      document.Issuer,
 		metadata: document,
 		client:   configured.client,
 		leeway:   configured.leeway,
 		clock:    configured.clock,
-		keys:     newKeySet(document.JWKSURI, configured.client, configured.keyMaxAge, configured.keyRefetchInterval),
+		proofs:   newDPoPVerifier(configured.clock, processReplays),
+		keys:     newKeySet(document.JWKSURI, configured.client, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
 	}, nil
 }
 
-func (document metadata) require() error {
+func (document IssuerMetadata) require() error {
 	switch {
+	case document.Issuer == "":
+		return errors.New("isis: the issuer metadata has no issuer")
 	case document.JWKSURI == "":
-		return errors.New("isis: discovery document has no jwks_uri")
+		return errors.New("isis: the issuer metadata has no jwks_uri")
 	case document.TokenEndpoint == "":
-		return errors.New("isis: discovery document has no token_endpoint")
+		return errors.New("isis: the issuer metadata has no token_endpoint")
 	}
 	return nil
 }

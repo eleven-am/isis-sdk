@@ -22,6 +22,7 @@ export type InvalidTokenReason =
   | 'not_yet_valid'
   | 'malformed'
   | 'sender_constrained'
+  | 'dpop_proof'
   | 'inactive';
 
 export class InvalidTokenError extends IsisError {
@@ -35,6 +36,32 @@ export class InvalidTokenError extends IsisError {
       options,
     );
     this.reason = reason;
+  }
+}
+
+export type ProofReason =
+  | 'malformed'
+  | 'disallowed_alg'
+  | 'wrong_typ'
+  | 'invalid_jwk'
+  | 'weak_key'
+  | 'bad_signature'
+  | 'missing_jti'
+  | 'wrong_htm'
+  | 'wrong_htu'
+  | 'wrong_iat'
+  | 'wrong_ath'
+  | 'wrong_jkt'
+  | 'replayed'
+  | 'missing_proof'
+  | 'multiple_proofs';
+
+export class DPoPProofError extends InvalidTokenError {
+  readonly proofReason: ProofReason;
+
+  constructor(proofReason: ProofReason, detail: string, options?: ErrorOptions) {
+    super('dpop_proof', detail, options);
+    this.proofReason = proofReason;
   }
 }
 

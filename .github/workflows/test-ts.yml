@@ -1,0 +1,40 @@
+name: Test TypeScript SDK
+
+on:
+  push:
+    branches: [main, develop]
+    paths: ["ts/**", ".github/workflows/test-ts.yml"]
+  pull_request:
+    paths: ["ts/**", ".github/workflows/test-ts.yml"]
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: ts
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  bun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun --bun x vitest run --project unit

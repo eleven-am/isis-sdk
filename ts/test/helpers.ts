@@ -7,6 +7,9 @@ export const RESOURCE_URI = 'https://api.example.com/v1';
 export const WANT_METADATA =
   'resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/v1"';
 
+export const WANT_DPOP_ALGS = 'algs="ES256 RS256 EdDSA"';
+export const ANONYMOUS_CHALLENGE = `Bearer ${WANT_METADATA}, DPoP ${WANT_DPOP_ALGS}, ${WANT_METADATA}`;
+
 export async function forgedToken(
   issuer: FakeIssuer,
   audience: string,

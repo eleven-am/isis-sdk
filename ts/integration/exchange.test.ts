@@ -49,9 +49,11 @@ describe.skipIf(!stackAvailable)('token exchange', () => {
           auth: clientSecret(world.resources.target.client_secret),
         },
       });
-      const caller = await target.verify(
-        new Headers({ authorization: `Bearer ${exchanged.accessToken}` }),
-      );
+      const caller = await target.verify({
+        headers: new Headers({ authorization: `Bearer ${exchanged.accessToken}` }),
+        method: 'GET',
+        url: '/things',
+      });
       expect(caller).toMatchObject({
         subject: signedIn.caller.subject,
         kind: 'user',

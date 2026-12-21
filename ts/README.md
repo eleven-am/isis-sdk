@@ -124,7 +124,46 @@ const handler = resource.protect(
 );
 ```
 
-DPoP-bound tokens are refused by resources that do not implement sender constraint.
+### DPoP-bound tokens
+
+A resource accepts `Authorization: DPoP <token>` with a `DPoP` proof header as well as `Authorization: Bearer <token>`. A token carrying `cnf.jkt` must come with a proof that satisfies RFC 9449: the proof is signed with the key the token is bound to, names the request method and public URL, carries the SHA-256 hash of the token (`ath`), is at most 60 seconds old, and has not been seen before. Accepted proof algorithms are `ES256`, `RS256` and `EdDSA`; RSA keys need 2048 bits. A bound token presented as `Bearer`, and an unbound token presented as `DPoP`, are refused.
+
+The proof names the URL the client called, which behind a proxy is not the URL your process sees. The SDK therefore never reads `Host` or `X-Forwarded-*`: the public URL is the origin of the resource `uri` plus the request path (query and fragment are ignored). Set `publicUrl` when the client calls an address other than the resource `uri`:
+
+```ts
+const resource = issuer.resource({
+  uri: 'https://api.example.com',
+  publicUrl: (request) => `https://edge.example.com${new URL(request.url).pathname}`,
+});
+```
+
+With introspection configured, the introspection response decides the binding: it must report `cnf.jkt` with `token_type` `DPoP`, and agree with the token. Proofs are remembered in memory, once per process, for two minutes; a deployment with several processes behind one address accepts a replay that reaches a different process.
+
+Refusals follow RFC 9449 and RFC 6750: a request without credentials gets both a `Bearer` and a `DPoP` challenge; an invalid token gets `error="invalid_token"` under the scheme presented; a bound token presented as `Bearer`, or a bad proof, gets `DPoP` with `error="invalid_token"` or `error="invalid_dpop_proof"` and the accepted `algs`. Every challenge carries `resource_metadata`.
+
+### Caller authentication facts
+
+For people, `caller.authTime` and `caller.acr` report when and how isis last authenticated them (from the access token or the introspection response). Both are empty for services and for callers verified by the gate.
+
+### Startup without network access
+
+`discover` fetches the discovery document. To build an `Issuer` without any request at construction, pass the metadata yourself:
+
+```ts
+import { createIssuer } from '@eleven-am/isis-sdk';
+
+const issuer = createIssuer({
+  issuer: 'https://isis.example.com',
+  jwksUri: 'https://isis.example.com/.well-known/jwks.json',
+  tokenEndpoint: 'https://isis.example.com/oauth2/token',
+});
+```
+
+`introspectionEndpoint`, `authorizationEndpoint`, `endSessionEndpoint` and `issuerParameter` are optional and needed only by the roles that use them.
+
+### Signing keys and outages
+
+Keys are cached for `keyMaxAgeMs` (5 minutes) and refetched at most once per `keyRefetchIntervalMs` (30 seconds) when a token names an unknown key or its signature does not verify. If isis cannot be reached, verification continues with the last fetched keys, but only until `keyExpiryMs` (10 minutes by default) after the last successful fetch. Past that, every verification fails with `KeysUnavailableError` and `refusal()` answers 503. `keyExpiryMs` must not be shorter than `keyMaxAgeMs`.
 
 ## Node adapters: `@eleven-am/isis-sdk/node`
 
@@ -168,18 +207,18 @@ export const GET = gate.protect((_request, caller) => Response.json({ subject: c
 
 ### Custom framework integration
 
-`resource.authorize(caller, requirements)` checks an already verified `Caller` against `requireScope(...)` requirements. It returns a `Refusal` (status and headers to send) or `undefined` when the caller may proceed. Use it with `resource.verify(headers)` and `resource.refusal(failure)` when no adapter fits your framework:
+`resource.authorize(caller, requirements, request)` checks an already verified `Caller` against `requireScope(...)` requirements. It returns a `Refusal` (status and headers to send) or `undefined` when the caller may proceed. `request` is a `Request` or any `{ headers, method, url }`; `url` may be a path. Use it with `resource.verify(request)` and `resource.refusal(failure)` when no adapter fits your framework:
 
 ```ts
 try {
-  const caller = await resource.verify(request.headers);
-  const refusal = resource.authorize(caller, [requireScope('things.read')]);
+  const caller = await resource.verify(request);
+  const refusal = resource.authorize(caller, [requireScope('things.read')], request);
   if (refusal !== undefined) {
     return send(refusal);
   }
   return handle(caller);
 } catch (failure) {
-  return send(resource.refusal(failure));
+  return send(resource.refusal(failure, request));
 }
 ```
 
@@ -189,7 +228,7 @@ Every failure extends `IsisError`: `InvalidTokenError` (with a `reason`), `NoCre
 
 ## Testing: `@eleven-am/isis-sdk/testing`
 
-`FakeIssuer` is an in-process issuer for your own tests. It signs assertions, access tokens and logout tokens, serves discovery, JWKS, token and introspection endpoints, and records token requests.
+`FakeIssuer` is an in-process issuer for your own tests. It signs assertions, access tokens and logout tokens, serves discovery, JWKS, token and introspection endpoints, and records token requests. `signDPoPProof` and `proofThumbprint` build DPoP proofs and bindings for resource tests; give `fake.accessToken` the `thumbprint` to mint a bound token.
 
 ```ts
 import { FakeIssuer } from '@eleven-am/isis-sdk/testing';

@@ -88,7 +88,7 @@ func TestResourceAdmitsValidTokenAndExposesCaller(t *testing.T) {
 	}
 }
 
-func TestResourceRefusesSenderConstrainedTokensItCannotProve(t *testing.T) {
+func TestResourceRefusesSenderConstrainedTokensWithoutAProof(t *testing.T) {
 	w := newWorld(t)
 	bound := w.fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: oauthCaller(), Thumbprint: "thumbprint"})
 	resource := newResource(t, w)
@@ -97,8 +97,8 @@ func TestResourceRefusesSenderConstrainedTokensItCannotProve(t *testing.T) {
 	}
 	request := bearerRequest("")
 	request.Header.Set("Authorization", "DPoP "+bound)
-	if _, err := resource.Verify(request); !errors.Is(err, isis.ErrSenderConstrained) {
-		t.Fatalf("DPoP scheme accepted without proof checking: %v", err)
+	if _, err := resource.Verify(request); !errors.Is(err, isis.ErrDPoPProof) {
+		t.Fatalf("DPoP scheme accepted without a proof: %v", err)
 	}
 }
 

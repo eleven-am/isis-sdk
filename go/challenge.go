@@ -12,6 +12,7 @@ const (
 	schemeDPoP   = "DPoP"
 
 	codeInvalidToken         = "invalid_token"
+	codeInvalidDPoPProof     = "invalid_dpop_proof"
 	codeInsufficientScope    = "insufficient_scope"
 	codeInsufficientUserAuth = "insufficient_user_authentication"
 	codeUseDPoPNonce         = "use_dpop_nonce"

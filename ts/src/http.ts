@@ -25,10 +25,18 @@ function headersOf(source: HeaderSource): Headers | HeaderMap {
   return source as HeaderMap;
 }
 
+export type ResponseHeaders = Readonly<Record<string, string | string[]>>;
+
 export interface Refusal {
   readonly status: number;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: ResponseHeaders;
   readonly body: string;
+}
+
+export interface ResourceRequest {
+  readonly headers: Headers | HeaderMap;
+  readonly method: string;
+  readonly url: string;
 }
 
 const STATUS_TEXT: Readonly<Record<number, string>> = {
@@ -37,7 +45,7 @@ const STATUS_TEXT: Readonly<Record<number, string>> = {
   503: 'Service Unavailable',
 };
 
-export function statusRefusal(status: number, headers: Record<string, string> = {}): Refusal {
+export function statusRefusal(status: number, headers: ResponseHeaders = {}): Refusal {
   return {
     status,
     headers: {
@@ -50,5 +58,11 @@ export function statusRefusal(status: number, headers: Record<string, string> = 
 }
 
 export function refusalResponse(refusal: Refusal): Response {
-  return new Response(refusal.body, { status: refusal.status, headers: refusal.headers });
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(refusal.headers)) {
+    for (const line of Array.isArray(value) ? value : [value]) {
+      headers.append(name, line);
+    }
+  }
+  return new Response(refusal.body, { status: refusal.status, headers });
 }

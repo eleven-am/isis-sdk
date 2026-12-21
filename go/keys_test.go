@@ -73,7 +73,7 @@ func TestRotatedOutKeyStopsVerifyingOnceTheCacheExpires(t *testing.T) {
 }
 
 func TestForgedTokensCauseOneKeySetFetchPerInterval(t *testing.T) {
-	w, resource := verifyingResource(t, isis.WithKeyRefetchInterval(300*time.Millisecond), isis.WithKeyMaxAge(time.Hour))
+	w, resource := verifyingResource(t, isis.WithKeyRefetchInterval(300*time.Millisecond), isis.WithKeyMaxAge(time.Hour), isis.WithKeyExpiry(2*time.Hour))
 	if _, err := resource.Verify(bearerRequest(freshToken(w))); err != nil {
 		t.Fatal(err)
 	}
@@ -82,14 +82,17 @@ func TestForgedTokensCauseOneKeySetFetchPerInterval(t *testing.T) {
 		forged = append(forged, forgedAccessToken(t, w.fake, "forged"))
 	}
 	time.Sleep(350 * time.Millisecond)
+	const interval = 300 * time.Millisecond
 	before := w.fake.JWKSFetches()
+	started := time.Now()
 	for _, token := range forged {
 		if _, err := resource.Verify(bearerRequest(token)); !errors.Is(err, isis.ErrSignature) {
 			t.Fatalf("forged token: %v", err)
 		}
 	}
-	if fetched := w.fake.JWKSFetches() - before; fetched > 1 {
-		t.Fatalf("20 forged tokens caused %d key set fetches", fetched)
+	allowed := 1 + int(time.Since(started)/interval)
+	if fetched := w.fake.JWKSFetches() - before; fetched > allowed {
+		t.Fatalf("20 forged tokens caused %d key set fetches, at most %d are allowed in the time they took", fetched, allowed)
 	}
 }
 
@@ -108,7 +111,7 @@ func TestFrozenClaimClockDoesNotFreezeTheKeyCache(t *testing.T) {
 }
 
 func TestKeySetIsNotRefetchedInsideItsMaxAge(t *testing.T) {
-	w, resource := verifyingResource(t, isis.WithKeyMaxAge(time.Hour))
+	w, resource := verifyingResource(t, isis.WithKeyMaxAge(time.Hour), isis.WithKeyExpiry(2*time.Hour))
 	token := freshToken(w)
 	for range 3 {
 		if _, err := resource.Verify(bearerRequest(token)); err != nil {
@@ -145,6 +148,23 @@ func TestOutageKeepsVerifyingWithTheLastFetchedKeys(t *testing.T) {
 	time.Sleep(shortKeyMaxAge + shortKeyInterval)
 	if _, err := resource.Verify(bearerRequest(token)); err != nil {
 		t.Fatalf("an outage after a successful fetch stopped verification: %v", err)
+	}
+}
+
+func TestOutageRefusesOnceTheKeySetPassesItsExpiry(t *testing.T) {
+	w, resource := verifyingResource(t, isis.WithKeyMaxAge(shortKeyMaxAge), isis.WithKeyRefetchInterval(shortKeyInterval), isis.WithKeyExpiry(2*shortKeyMaxAge))
+	token := freshToken(w)
+	if _, err := resource.Verify(bearerRequest(token)); err != nil {
+		t.Fatal(err)
+	}
+	w.fake.Close()
+	time.Sleep(shortKeyMaxAge + shortKeyInterval)
+	if _, err := resource.Verify(bearerRequest(token)); err != nil {
+		t.Fatalf("an outage inside the key expiry stopped verification: %v", err)
+	}
+	time.Sleep(shortKeyMaxAge + shortKeyInterval)
+	if _, err := resource.Verify(bearerRequest(token)); !errors.Is(err, isis.ErrKeysUnavailable) {
+		t.Fatalf("keys past their expiry still verify during an outage: %v", err)
 	}
 }
 
@@ -206,5 +226,13 @@ func TestDiscoverRefusesAMaxAgeShorterThanTheRefetchInterval(t *testing.T) {
 	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithKeyMaxAge(10*time.Second), isis.WithKeyRefetchInterval(time.Minute))
 	if err == nil {
 		t.Fatal("a key max age below the refetch interval was accepted")
+	}
+}
+
+func TestIssuerRefusesAKeyExpiryShorterThanTheKeyMaxAge(t *testing.T) {
+	fake := isistest.NewServer(t)
+	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithKeyMaxAge(time.Hour), isis.WithKeyExpiry(time.Minute))
+	if err == nil {
+		t.Fatal("a key expiry below the key max age was accepted")
 	}
 }

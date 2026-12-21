@@ -9,11 +9,13 @@ Requires Go 1.26. Dependencies: `go-oidc/v3`, `go-jose/v4`, `x/oauth2`.
     issuer, err := isis.Discover(ctx, "https://isis.example.com",
         isis.WithHTTPClient(client), isis.WithLeeway(30*time.Second))
 
-Create one `Issuer` per process. It fetches discovery once and shares one signing-key cache. Defaults: 10 second HTTP timeout, 30 second leeway. `isis.WithClock` replaces the clock for tests.
+Create one `Issuer` per process. It fetches discovery once and shares one signing-key cache. The DPoP replay store is one per process. Defaults: 10 second HTTP timeout, 30 second leeway. `isis.WithClock` replaces the clock for tests.
 
-The signing-key cache is measured with the real clock, not `isis.WithClock`, which only drives claim validation. It is refreshed when it is older than `isis.WithKeyMaxAge` (default 5 minutes) and, on an unknown `kid` or a signature that does not verify, refetched at most once per `isis.WithKeyRefetchInterval` (default 30 seconds). `Discover` refuses a max age shorter than the refetch interval. A successful fetch replaces the key set, so a key that isis removed stops verifying as soon as isis is reachable. Because the last keys are kept during an outage, anyone able to block the app's JWKS fetches keeps a key isis removed in an emergency working for as long as the block lasts.
+`isis.NewIssuer(isis.IssuerMetadata{...}, opts...)` builds the same `Issuer` without any network call, from endpoints you already know. `Issuer`, `JWKSURI` and `TokenEndpoint` are required; `IntrospectionEndpoint`, `AuthorizationEndpoint`, `EndSessionEndpoint` and `IssuerParameter` are optional and the roles that need them refuse to start without them. `Discover` fetches the discovery document and then calls the same constructor.
 
-If isis cannot be reached or answers with an error, the SDK keeps verifying with the last key set it fetched successfully and tries again after each interval. `ErrKeysUnavailable` is returned only when no key set has ever been fetched, or when a token needs a key the held set does not contain and the key set cannot be refetched.
+The signing-key cache is measured with the real clock, not `isis.WithClock`, which only drives claim validation. It is refreshed when it is older than `isis.WithKeyMaxAge` (default 5 minutes) and, on an unknown `kid` or a signature that does not verify, refetched at most once per `isis.WithKeyRefetchInterval` (default 30 seconds). `Discover` and `NewIssuer` refuse a max age shorter than the refetch interval. A successful fetch replaces the key set, so a key that isis removed stops verifying as soon as isis is reachable.
+
+If isis cannot be reached or answers with an error, the SDK keeps verifying with the last key set it fetched successfully and tries again after each interval, but only until `isis.WithKeyExpiry` (default 10 minutes, measured from the last successful fetch) has passed. After that every verification returns `ErrKeysUnavailable` (503 from `Middleware`) until a fetch succeeds, so a blocked JWKS fetch can keep a key that isis removed in an emergency working for at most the expiry. `ErrKeysUnavailable` is also returned when no key set has ever been fetched, or when a token needs a key the held set does not contain and the key set cannot be refetched. The expiry must not be shorter than the max age: if you raise `WithKeyMaxAge` above 10 minutes, raise `WithKeyExpiry` with it.
 
 After any fetch, including the first, there is a refetch window (30 seconds by default) in which a key that was published and used in the same instant is refused. Scheduled isis rotation publishes keys 24 hours ahead, so only an emergency rotation is affected.
 
@@ -33,7 +35,11 @@ Every role yields an `isis.Caller`:
         Actor      string        // delegation (act.sub)
         TokenID    string
         Expires    time.Time
+        AuthTime   time.Time     // when the user signed in; zero when absent
+        ACR        string        // authentication context the sign-in satisfied
     }
+
+`AuthTime` and `ACR` come from the access token or the introspection response of a person calling a `Resource`. They are empty for services and for callers verified by `Gate`.
 
 Handlers read it with `isis.CallerFrom(r.Context())`.
 
@@ -94,19 +100,28 @@ A resource may answer 401 or 403 with `insufficient_user_authentication`. `isis.
 `examples/resource`.
 
     resource, err := issuer.Resource(isis.ResourceConfig{URI: "https://api.example.com/v1"})
-
-The resource URI is canonicalised like isis does: scheme and host lower-cased, the default port dropped, the path kept as written (a trailing slash is significant). `Gate` canonicalises its public origin the same way and ignores a trailing slash.
     mux.Handle("/things", resource.Middleware(handler, isis.RequireScope("read")))
 
-- No token: 401 `Bearer resource_metadata="..."` (RFC 9728).
-- Invalid token: 401 `invalid_token`. Missing scope: 403 `insufficient_scope`.
-- Signing keys or introspection unavailable: 503.
-- With `Introspection: &isis.Introspection{ClientID, Auth}` every request is introspected (no cache) and the introspection response is authoritative for scopes and groups.
-- Sender-constrained (DPoP) tokens are refused: this SDK does not check proofs on the receiving side yet.
+The resource URI is canonicalised like isis does: scheme and host lower-cased, the default port dropped, the path kept as written (a trailing slash is significant). `Gate` canonicalises its public origin the same way and ignores a trailing slash.
+
+- No credential: 401 with two challenges, `Bearer resource_metadata="..."` (RFC 9728) and `DPoP algs="ES256 RS256 EdDSA", resource_metadata="..."`.
+- Invalid token: 401 `invalid_token` under the scheme the caller used. Missing scope: 403 `insufficient_scope`.
+- Signing keys or introspection unavailable: 503, no challenge.
+- With `Introspection: &isis.Introspection{ClientID, Auth}` every request is introspected (no cache) and the introspection response is authoritative for scopes, groups and the key binding.
+
+### DPoP-bound tokens
+
+A token bound to a key (`cnf.jkt`) must arrive as `Authorization: DPoP <token>` with exactly one `DPoP` proof header (RFC 9449). The proof must be a `dpop+jwt` signed with ES256, RS256 (key of 2048 bits or more) or EdDSA, carry its public key, and match the request method, the public URL (query and fragment ignored), the token (`ath`) and the token's `cnf.jkt`; its `iat` must be within 60 seconds of now. A proof header value over 8192 bytes, or a proof header or claims JSON nested deeper than 16 levels, with duplicate members, a lone surrogate, invalid UTF-8 or a number that overflows, is malformed. A proof is accepted once: the replay store lives in memory, one per process, shared by every `Issuer`, holds at most 65536 proofs and evicts expired then oldest proofs. Run one process per resource or keep proofs sticky if you scale out, because replay state is not shared. Server-issued DPoP nonces are not required.
+
+- A bound token sent as `Bearer` is refused with `ErrSenderConstrained` (401 `DPoP invalid_token`). The `DPoP` scheme with a token that is not bound is `invalid_token`.
+- A bad, missing or replayed proof is `ErrDPoPProof` (401 `DPoP invalid_dpop_proof`); both errors wrap `ErrInvalidToken`.
+- With introspection, the token's binding and the introspection result (`cnf.jkt` and `token_type` of `DPoP`) must agree, otherwise the request is refused.
+
+The proof is checked against the public URL, which defaults to the scheme and host of the resource URI plus the request's escaped path; `Host` and `X-Forwarded-*` are never read. Behind a proxy that rewrites the path, set `ResourceConfig.PublicURL` to a function returning the URL the client called.
 
 ## Errors
 
-`ErrNoCredential`; `ErrInvalidToken` wrapped by `ErrMalformed`, `ErrWrongType`, `ErrExpired`, `ErrNotYetValid`, `ErrAudience`, `ErrSignature`, `ErrSenderConstrained`; `ErrIssuerMismatch`; `ErrStateMismatch`; `ErrNonceMismatch`; `ErrKeysUnavailable`; `ErrIntrospectionUnavailable`; `ErrInvalidReturnTo`; `*OAuthError{Code, Description, Status, MaxAge, ACRValues}`.
+`ErrNoCredential`; `ErrInvalidToken` wrapped by `ErrMalformed`, `ErrWrongType`, `ErrExpired`, `ErrNotYetValid`, `ErrAudience`, `ErrSignature`, `ErrSenderConstrained`, `ErrDPoPProof`; `ErrIssuerMismatch`; `ErrStateMismatch`; `ErrNonceMismatch`; `ErrKeysUnavailable`; `ErrIntrospectionUnavailable`; `ErrInvalidReturnTo`; `*OAuthError{Code, Description, Status, MaxAge, ACRValues}`.
 
 ## Testing your app
 

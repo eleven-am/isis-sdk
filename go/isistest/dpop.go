@@ -2,13 +2,19 @@ package isistest
 
 import (
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"testing"
+	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 type DPoPProof struct {
@@ -62,4 +68,59 @@ func ProofOf(request *http.Request) (DPoPProof, error) {
 func AccessTokenHash(token string) string {
 	digest := sha256.Sum256([]byte(token))
 	return base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
+type ProofSpec struct {
+	Key         crypto.Signer
+	Method      string
+	URL         string
+	AccessToken string
+	IssuedAt    time.Time
+}
+
+func SignDPoPProof(t testing.TB, spec ProofSpec) string {
+	t.Helper()
+	signer, err := jose.NewSigner(
+		jose.SigningKey{Algorithm: proofAlgorithm(t, spec.Key), Key: spec.Key},
+		(&jose.SignerOptions{EmbedJWK: true}).WithType("dpop+jwt"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuedAt := spec.IssuedAt
+	if issuedAt.IsZero() {
+		issuedAt = time.Now()
+	}
+	claims := map[string]any{"jti": randomID(), "htm": spec.Method, "htu": spec.URL, "iat": issuedAt.Unix()}
+	if spec.AccessToken != "" {
+		claims["ath"] = AccessTokenHash(spec.AccessToken)
+	}
+	proof, err := jwt.Signed(signer).Claims(claims).Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return proof
+}
+
+func ProofThumbprint(t testing.TB, key crypto.Signer) string {
+	t.Helper()
+	digest, err := (&jose.JSONWebKey{Key: key.Public()}).Thumbprint(crypto.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(digest)
+}
+
+func proofAlgorithm(t testing.TB, key crypto.Signer) jose.SignatureAlgorithm {
+	t.Helper()
+	switch key.(type) {
+	case *ecdsa.PrivateKey:
+		return jose.ES256
+	case *rsa.PrivateKey:
+		return jose.RS256
+	case ed25519.PrivateKey:
+		return jose.EdDSA
+	}
+	t.Fatalf("unsupported proof key type %T", key)
+	return ""
 }

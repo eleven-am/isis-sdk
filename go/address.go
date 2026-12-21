@@ -6,6 +6,10 @@ import (
 )
 
 func canonicalAddress(location *url.URL) string {
+	return strings.ToLower(location.Scheme) + "://" + canonicalAuthority(location) + location.EscapedPath()
+}
+
+func canonicalAuthority(location *url.URL) string {
 	host := strings.ToLower(location.Hostname())
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
@@ -13,7 +17,7 @@ func canonicalAddress(location *url.URL) string {
 	if port := location.Port(); port != "" && port != defaultPort(location.Scheme) {
 		host += ":" + port
 	}
-	return strings.ToLower(location.Scheme) + "://" + host + location.EscapedPath()
+	return host
 }
 
 func defaultPort(scheme string) string {

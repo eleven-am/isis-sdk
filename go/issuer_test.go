@@ -9,6 +9,7 @@ import (
 	"time"
 
 	isis "github.com/eleven-am/isis-sdk/go"
+	"github.com/eleven-am/isis-sdk/go/isistest"
 )
 
 func TestDiscoverRejectsAnIssuerThatDoesNotMatchItsDocument(t *testing.T) {
@@ -55,6 +56,49 @@ func TestInjectedClockDecidesExpiry(t *testing.T) {
 func TestGateToleratesATrailingSlashOnThePublicOrigin(t *testing.T) {
 	w := newWorld(t)
 	if _, err := w.issuer.Gate(origin + "/").Verify(gateRequest(w.fake.AssertionFor(origin, userCaller()))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewIssuerNeedsNoNetworkAndVerifiesWithTheGivenEndpoints(t *testing.T) {
+	fake := isistest.NewServer(t)
+	issuer, err := isis.NewIssuer(isis.IssuerMetadata{
+		Issuer:        fake.URL(),
+		JWKSURI:       fake.URL() + "/.well-known/jwks.json",
+		TokenEndpoint: fake.URL() + "/oauth2/token",
+	}, isis.WithHTTPClient(fake.HTTPClient()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fetched := fake.JWKSFetches(); fetched != 0 || len(fake.Requests()) != 0 {
+		t.Fatalf("constructing an issuer touched the network: %d key set fetches", fetched)
+	}
+	resource, err := issuer.Resource(isis.ResourceConfig{URI: resourceURI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: oauthCaller()})
+	if _, err := resource.Verify(bearerRequest(token)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewIssuerRefusesMetadataWithoutItsRequiredEndpoints(t *testing.T) {
+	complete := isis.IssuerMetadata{Issuer: "https://auth.example.test", JWKSURI: "https://auth.example.test/jwks", TokenEndpoint: "https://auth.example.test/token"}
+	for name, change := range map[string]func(*isis.IssuerMetadata){
+		"issuer":         func(metadata *isis.IssuerMetadata) { metadata.Issuer = "" },
+		"jwks uri":       func(metadata *isis.IssuerMetadata) { metadata.JWKSURI = "" },
+		"token endpoint": func(metadata *isis.IssuerMetadata) { metadata.TokenEndpoint = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			metadata := complete
+			change(&metadata)
+			if _, err := isis.NewIssuer(metadata); err == nil {
+				t.Fatalf("metadata without %s was accepted", name)
+			}
+		})
+	}
+	if _, err := isis.NewIssuer(complete); err != nil {
 		t.Fatal(err)
 	}
 }

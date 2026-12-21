@@ -1,0 +1,860 @@
+[
+  {
+    "name": "es256",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.YmE_HzZe6V6pJqszQBXwUdFJ4MmkZQOEtAvRTDk3K3_JYvAtmM4zyL2Hov7Caq4ji80BNj1ULjQZ3Pue9ILjCA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "rs256",
+    "proof": "eyJhbGciOiJSUzI1NiIsImp3ayI6eyJrdHkiOiJSU0EiLCJuIjoieWFoT3JPV01XQnFfWHJJM2pkYTRDMERmWldpQWZwLTVxSFRnbVd0MUZ6ZXNBNkFqaktRNVpIQ3dUZWhrbXhQc1dxaldDM25SeFEyYnZGYkhFT0dMeTZ5Z0VITVJqdy1vSWhVOFkyNDJQZFBqTU95VWQ4WjJQZHFGTmkxVDdVcnZIUmxFSEJuTlRBdzFseXRyY1J4Z05WVC1fLVBoenh4NkdmcXJQME9VbzhrVXlJQXhIVWtKajlBeTRPZnNmcnhYcmN5RW51TnJxODhjTjdRX09fSDZGZnIzRXBrU3JZWk56OHB1ejhFZVo4M2dXMmZ5ZllSZ1BuNXFHX1N5MHZxYzRoOU1JRFNUaEo5dGF3bzhFLWE3dUkzMEo1OG53QWY3RWc2WGhqQ2xaZ284VlFuR2pfaC1oSGtjYWlzVHlDSzRoODNYakNOakZ6akhXenBQTllRRVJRIiwiZSI6IkFRQUIifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.NjmjA69Ht0vCbrx_tBRsnP8iPGpbocO4Zu7wD7t5CA7paxtDPZgZsZ2K3GVYEkH1UYLjRKACbbRVmXlfuCvqH5m_OXZxJJduRWkTpk71heZm17N8PkMd38h2btJBIAa2v0pY7822gjRySRBHgcGJQpLYiEb7r38AUxZ0tf690WVPVVm0Zq6-qJ-IE5iMuzGIkpin4CRZnJJrmsZwOFu5oP6zD14quwhYr_LbH2UM_5Rx5fnZqzYWc2qB5t4FKBAv5Y3dEMKy14dDdb_vFOlMYwoxhMqba_iFDtSNSJ5Ye83U1d_TN9BElR1Y7ju54ZWjGwupHZ9UIIFr2rQv2c11Mw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "r367m-QS0zhaQetgFfoV7aUw2DtRzQ9jW9i1698QZ54",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "eddsa",
+    "proof": "eyJhbGciOiJFZERTQSIsImp3ayI6eyJrdHkiOiJPS1AiLCJjcnYiOiJFZDI1NTE5IiwieCI6ImhYQ1BPdzNvSWdMUVdMWld0ako5Q1pxNXdTRmdTZWZkVThrWTFTZDBzZlUifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.dgAaM4vbIBFbeTs9h7C05wi9M9aQUF5JcT84tFYxgusGBt4ARNuk5pB3H31DJLjP4FiKqvuvXomfMEbkFdcXAA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "vntrXnwEjKifi3HDUrflRb0BFftLtMSEHi8YDdddPMg",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "query_ignored",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncz9wYWdlPTIjdG9wIiwiaWF0IjoxNzk3ODU0NDAwLCJqdGkiOiJ2ZWN0b3ItcHJvb2YifQ.OLLj3Aijz8rBF5oaft9SiZ8P3yJEQLjXqs6GRNq9Gw3IQH2w8wnt58ZHxTPXmZ1HwP9VYLS0qGSXcvh30FowHg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "htu_default_port",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0OjQ0My92MS90aGluZ3MiLCJpYXQiOjE3OTc4NTQ0MDAsImp0aSI6InZlY3Rvci1wcm9vZiJ9.3-qHGzLcAvzMwQYVJU0iyghgUdhUKdE6pi1FAzAguumKyXw_NFVfi_hzRLqGzD5VhH04QFBQZVeUk61BhkwSuA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "htu_empty_path",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0LyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.SurFZpp268zmisTUEZ6L9A7uPM4RfNR7iWEjvP3HkmxYbDJNBfbuoFhYv1ETo6cIMbnebtxS9z4WDHb1ACDSug",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "htu_dot_segments",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxLy4vb3RoZXIvLi4vdGhpbmdzIiwiaWF0IjoxNzk3ODU0NDAwLCJqdGkiOiJ2ZWN0b3ItcHJvb2YifQ.gpPDx29Pa6ql7iUtjkqL5nKtaaLZGGfn7REsl1S7M8JHBHGKxlKdm3cioCAxwdUo289oMGY6durMOPUg7TOG-g",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "htu_case_host",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiSFRUUFM6Ly9BUEkuRXhhbXBsZS5URVNUL3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.OM_61zQKcK2thnPlWM-rh92arHNiCckAQmfu7eiAltvNDAqlBP_sZK9G85ELeG1Llfrjljd6XIXiCcuLm4ANoQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "htu_percent_encoding",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YlMzEvJTc0aGluZ3MiLCJpYXQiOjE3OTc4NTQ0MDAsImp0aSI6InZlY3Rvci1wcm9vZiJ9.ESF-32nchgZcUfQ7TVeVjq8ptKooCKLYsSRTz0gTUb6WXIjCFzS1Q948vjT6pbxJ7EP4u6yPIXStmP8AyG77ew",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "htu_reserved_escape",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L2ElMkZiL8OpIiwiaWF0IjoxNzk3ODU0NDAwLCJqdGkiOiJ2ZWN0b3ItcHJvb2YifQ.rvaa0Of3rkanuE6qmr82S7Lrc2DNnPWMR0LrubbQZRr9NUgVsGX-xkGENGP2oDgeOZQRSFFEagTc3LytZygVzg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/a%2Fb/%C3%A9",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "htu_reserved_escape_decoded",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L2ElMkZiL8OpIiwiaWF0IjoxNzk3ODU0NDAwLCJqdGkiOiJ2ZWN0b3ItcHJvb2YifQ.zEL3Ze84tans5J2GvnSoiQmqLaAVCr197P_otgN3u9wvfU94hQAW-MONmYLSCVRod1lgKuBhdwBjx0ARFljAkQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/a/b/%C3%A9",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_htu"
+  },
+  {
+    "name": "htu_invalid_escape",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoJXp6aW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.ruNS3C46fUdKUgu3HQUMbmjpKEjbrT57n5PLJm1xDXdTwR23EeJikOaXQZwAgB238DAGf0YyF7boMRwy898EKg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_htu"
+  },
+  {
+    "name": "htu_non_ascii_host",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9iw7xjaGVyLmV4YW1wbGUudGVzdC92MS90aGluZ3MiLCJpYXQiOjE3OTc4NTQ0MDAsImp0aSI6InZlY3Rvci1wcm9vZiJ9.5RUbsKii1S7Ge4zAZfj0YWPPknYu9f7hjoC8gia_GF_FhGuj7h4MfBfcnkbUvkvpBTl5kUdmePCrTwZUoN1gVQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://bücher.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_htu"
+  },
+  {
+    "name": "htu_ipv6_zone",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9bZmU4MDo6MSUyNWV0aDBdL3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.YSKW73BPGPzHCCa5r34rq6gMhdVRjjw2X7zTmdBsSTpUF8iUJKWbnC7JNNNqCHeVD110mT-RjrkR47kMjQ1BSQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://[fe80::1%25eth0]/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_htu"
+  },
+  {
+    "name": "htu_backslash",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxXFx0aGluZ3MiLCJpYXQiOjE3OTc4NTQ0MDAsImp0aSI6InZlY3Rvci1wcm9vZiJ9.SxP3VMPy_xXKy1VS8BmLtCHuATI63r7vooyeZMMGMdUGnDpHAVW5QscV9okbhXSw6i1xxH7nf3DJBtQ4R9nBRg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_htu"
+  },
+  {
+    "name": "wrong_typ",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJKV1QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.raywllbKZMc31GXdY2S3ve3L_rxkE1DyUGGfyhv0f38Sxl_hrVtKFhmLeqOR9KOvHMtabu-Zu556BxTV3f-zQg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_typ"
+  },
+  {
+    "name": "alg_none",
+    "proof": "eyJhbGciOiJub25lIiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "disallowed_alg"
+  },
+  {
+    "name": "hs256",
+    "proof": "eyJhbGciOiJIUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "disallowed_alg"
+  },
+  {
+    "name": "private_jwk",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCIsImQiOiJWVjlKM3BQMW9tMGJkNEJHam5jZ0lpQjZDcG5yanZoenRSUnlITm54UHNBIn0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.z9kE96FeNPmWEJx9yDeBAJpmPcKQtHNhvd6WSkFY25Vc2n9tQo5vrpU8UBvZwXqTU_8e7iyIkXmzI2lysHhzSg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "wrong_typ_before_private_jwk",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCIsImQiOiJWVjlKM3BQMW9tMGJkNEJHam5jZ0lpQjZDcG5yanZoenRSUnlITm54UHNBIn0sInR5cCI6IkpXVCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.teN87pHxumjq7CFd-4FaWGAcwqC_rumC0dJvAasP5Smf8QoHXdI1Ldz9FqJWpQrxi92YFkknGsE3HJpzOsx09g",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_typ"
+  },
+  {
+    "name": "jwk_with_use_sig_and_matching_alg",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJhbGciOiJFUzI1NiIsImNydiI6IlAtMjU2IiwiZXh0Ijp0cnVlLCJrZXlfb3BzIjpbInZlcmlmeSJdLCJrdHkiOiJFQyIsInVzZSI6InNpZyIsIngiOiIzcHNHN0tZbi03a2VVYlF2N0d2MzJueFA2bXZXUW5xbTQyQm1ENWtVTmlJIiwieSI6ImhLQy0zM3ZtQjdQSWdDYUV5cl8zUTlNWE1rX3h2Sll0NEEwMHE2SEJndzQifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.voEwc7oR1t0BvIRGGy3IKw0S8soj3r-5OZrCJcIZL01FR0jD_k4a9z5VKsJpfL2ZT-YiLLio2z5RR_9JoTjgeA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "jwk_use_enc",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwidXNlIjoiZW5jIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.PzWYb5l94mH0WmxJXjWBa2-0HnSau5DrtEWcUU6hdERuvtUM_WyZd-Sn_yTW80hx6CBhghoNgOIIMOqZLBrv7Q",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_alg_mismatch",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJhbGciOiJSUzI1NiIsImNydiI6IlAtMjU2Iiwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.zgl-qjuSXJ8iBEazqqUJdIhQYpw8LS7yT3dZ1lahUR-jPL5Lv-6ysSQNM-Bp1y8VJSwgQ2EipUml6zhOyZS9vA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_key_ops_without_verify",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImtleV9vcHMiOlsic2lnbiJdLCJrdHkiOiJFQyIsIngiOiIzcHNHN0tZbi03a2VVYlF2N0d2MzJueFA2bXZXUW5xbTQyQm1ENWtVTmlJIiwieSI6ImhLQy0zM3ZtQjdQSWdDYUV5cl8zUTlNWE1rX3h2Sll0NEEwMHE2SEJndzQifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.Fgb4nLRKP2-T4TByJaaELmduPbPohWGEg9SVRsVCjY86EmViZUYy5fVxoRBOsQcVyQp8IXPXHyHdFLee4CrvPA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_ext_not_boolean",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImV4dCI6InRydWUiLCJrdHkiOiJFQyIsIngiOiIzcHNHN0tZbi03a2VVYlF2N0d2MzJueFA2bXZXUW5xbTQyQm1ENWtVTmlJIiwieSI6ImhLQy0zM3ZtQjdQSWdDYUV5cl8zUTlNWE1rX3h2Sll0NEEwMHE2SEJndzQifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.zDXArzz4II3P2vVKpBQ75VMsCSnoQFlvopYxxVG4WmOFCwS8hfYqAAh3yMj0fuYVa6mSj576HDuaBaTVf8ANww",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_ext_null",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImV4dCI6bnVsbCwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.o_FvZR1gq1IP8HHuaKZjBgUdrPTe5G7b0awHG1wqCHStWNQhUJLNd_PNrkoirCQ79BTNbVah2mN42RUiXtou_A",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_key_ops_null_element",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImtleV9vcHMiOlsidmVyaWZ5IixudWxsXSwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.i7LK7JYuTeJBPj4kF16keDwIzz9EldM_ytHts5L2cI1Df3D2HthmRlmGW6AR65Fkj2fp1CA04tTVpKS-eVk2rA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_kid_number",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImtpZCI6NSwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.K2LJ2u76w5-cNvRN5maJevATv-Yu7Axj7E2-HwwH6rKMT-_-IMd7HplcLWLbtZiYIyGRte7myvqvH7Wh4Z62TA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_x5c_member",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ4NWMiOlsiQUFBQSJdLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.vnTw2RDeUKtlNOS6jMTnVHQTukajnWMrknujHxEwU0_-Cy3OU42YjPSTQOh2rU3UaF2MMF3pasvCrfbEa1Kb6A",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_x5t_member",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ4NXQiOiJBQUFBIiwieSI6ImhLQy0zM3ZtQjdQSWdDYUV5cl8zUTlNWE1rX3h2Sll0NEEwMHE2SEJndzQifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.jZBr_tqSrWM8weWbqhw47d2cfYB5bOpcv8nSmBxACb6bp4pBfd6v0a_I9HdF5-8-8hWBB9xoToOeyczmWGS0ww",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_unknown_member",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImZvbyI6MSwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.ofbPMlOYea9i108Lt6bZaUSUt6dymACJpgJt33nuhpKhFk5u4UrOQU1HX79X3dvNuueZiLvmoQHgq_q88K-8gQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_with_kid_string",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImtpZCI6ImtleS0xIiwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.8QLdXlbj03kIDGfglr2U-SwxfGf5NkkH3DE3RfWdH7p9pBBPWUReEi3f9EgPev1oFtj_EQaLBZbNcv6Wc1I4QA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": ""
+  },
+  {
+    "name": "header_x5c",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCIsIng1YyI6WyJBQUFBIl19.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.AKKIzPAo_AMlat3AeGbwCE4kDdOwNJZcdxwe0ogtSo0T0wqkAq1K6nDc6cVDREVm5__pH8AXqhtgOd8zxta_0g",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "empty_proof",
+    "proof": "",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "missing_proof"
+  },
+  {
+    "name": "unknown_kty",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJYWVoifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "two_segment_jws",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "payload_not_base64",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.!!!.dFnK9ITN2OwahI33bmUlUkjDB07so3goZIgozxCzEHmIlMw4fN8Nv7EHwSMh_8OmxkYP7cVUm8UgSnq6ZWENkw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "multiple_proofs_in_one_value",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.jT6-mS5D1lJamKmg89R4tOIzSH0wwfByc1Xx9WSYH32lUwSl22gwRxZ6O_FySpvTnWxaTpUDBAqbRgQRf3T6fw,eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.mpeC6SxZIEuF5c7YhwEuTllxdf7LBWCiEDpBdvZYoXCSHXcE7LwuOLUSEN7Zh71WHzjBJq7CuEh8H5b07IWnkQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "multiple_proofs"
+  },
+  {
+    "name": "weak_rsa",
+    "proof": "eyJhbGciOiJSUzI1NiIsImp3ayI6eyJrdHkiOiJSU0EiLCJuIjoicUFodEdZOXJpNU5PZDBhRnIxUW9TYWw2dWhVWWx4SWZESGR3b2t1Q3NXWDBvTFMwX2JLWXdHdGVhbGFMVkxrSmFOdXFrMjhLbDJyMWlJVW5HbmZDSGM1MWtBRkZsZFZNRExOVUZpOVVIUVM2elBWS1lQT1BEeE8zeWIzV0p2U3ZFZVVLaGIzN1dGWmhzYll6VWVHZlNlSGR4dTY2MU4weHBIVW1EMWFPTDcwIiwiZSI6IkFRQUIifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.a4zt-K3WkMLMC4NLLZpiOpRonZP0_3iGMVQAAalF7H1bZI_LTpWCT7Y_anoIrwV4pS8kV8nJ0MNJiL91tNsvzQIrBAIP_EZ-bzqQYDaIGuwAtkElSZHxKw-IJ4oVnmwy71ynQIaWKIy1HAn77MFBcFdF7gDh68MimAE2aUWl86g",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "YvSWy3KXFO1iWda1bRCkRWCntdX1_LwAWoKH9S7CHes",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "weak_key"
+  },
+  {
+    "name": "bad_signature",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.AReisGhG5CBwcXWrnSUP1ZOI_KYf_adE8ZTlm84adTWLDtIhAUE-2_6EfvmamGuhvaX9i3ihsL9pHrRae1OowQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "bad_signature"
+  },
+  {
+    "name": "missing_jti",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMH0.UU80XJBE-PZya2A0dmLMSnOTNAwp4_QDtVo-C82cNwzMxpRLzQ_iYAAo3o4_nd4cFij326FfpSxhwVpDTuyNBQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "missing_jti"
+  },
+  {
+    "name": "wrong_htm",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiUE9TVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS90aGluZ3MiLCJpYXQiOjE3OTc4NTQ0MDAsImp0aSI6InZlY3Rvci1wcm9vZiJ9.96JolSjbXF-SS8sGIb7C23CK6_mdQw29qsNYQSsZIMUkIh8mZnM6yM7ZZZkQq5PQvwQCNlBymazfRXvtFbe8EA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_htm"
+  },
+  {
+    "name": "wrong_htu",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL290aGVyIiwiaWF0IjoxNzk3ODU0NDAwLCJqdGkiOiJ2ZWN0b3ItcHJvb2YifQ.vydyw4UtnVpBwtE3EWauwoodSHtsNQ5JpIE-4pgRxrq_YtWAnAcLHSvEyeytfqW1cZ-seY0gP6iNpOX5w0JSCA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_htu"
+  },
+  {
+    "name": "stale_iat",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDI4MCwianRpIjoidmVjdG9yLXByb29mIn0.T7oXHtCPnPCI-QohePmeBRkRdsE5ZoJ38WX2HI48kjTCT1NEBen0LnOts2RD20Si9ZBX9ObELPcSjcR2XEnWzw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_iat"
+  },
+  {
+    "name": "future_iat",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDUyMCwianRpIjoidmVjdG9yLXByb29mIn0.zQVSnBCXJPpoNSjHEwH8UybmnHTB2izFY0BAdPlHkec6aATwvYNqBh2_XgRpnu1mAKZjBDw4kPPjoWN2nyamEw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_iat"
+  },
+  {
+    "name": "wrong_ath",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJWUEcyemMzNF93eEFnaTlMRkt6YTFJY25fMll4Y2sxQ1BJZ2NZV2g3Z0xNIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.yq04wtVySh-oFcigwVZ2V081RJFBVbkEmRfivJqsrhxrwmIGU96vvYT55HkSugPlkU5YG789Itx_Ubq-vXyhFQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_ath"
+  },
+  {
+    "name": "wrong_jkt",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.DecsN1ccdDBnINjy4crgxdCm8-KH1yrQbBHRacFPsqNPEa0Bi-9W_Vf7AYZrpuqKIBrtjlg1EAkY8YjZMs2lQQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "d27huvEfovyyF3CV42qUUARz2Bkf9lmnWQF3nChh0_M",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "wrong_jkt"
+  },
+  {
+    "name": "replayed",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.u33VldOtGi3js6D6P0fsFXt0MATOL1ILRsDd2MmxyQpgYaeTGDVMS4gP-OqYjfgeLKRvlG_g0iqqzmR9WLuYMQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 2,
+    "failure": "replayed"
+  },
+  {
+    "name": "dup_header_alg",
+    "proof": "eyJhbGciOiJFUzI1NiIsImFsZyI6IkVTMjU2IiwiandrIjp7ImNydiI6IlAtMjU2Iiwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.QCYarvz7jqwliTYAzhZrP4-ft3yCZE57_kIrdm-iqe6DVrZHZub7b8Y6JzlJmufozXRhUjN5pmYYMnvUVrv9Qw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "dup_jwk_kty",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2Iiwia3R5IjoiRUMiLCJ4IjoiM3BzRzdLWW4tN2tlVWJRdjdHdjMybnhQNm12V1FucW00MkJtRDVrVU5pSSIsInkiOiJoS0MtMzN2bUI3UElnQ2FFeXJfM1E5TVhNa194dkpZdDRBMDBxNkhCZ3c0In0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.H-QDTfA_8gSYLUlaMr0rXe7ZuIDzixWghrNaMH0dC1ZP0cErDYvfr2oxOMkAqU8gwh64dePYALwz6TlnkwXfIw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "dup_jwk_ext",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJleHQiOnRydWUsImNydiI6IlAtMjU2IiwiZXh0Ijp0cnVlLCJrdHkiOiJFQyIsIngiOiIzcHNHN0tZbi03a2VVYlF2N0d2MzJueFA2bXZXUW5xbTQyQm1ENWtVTmlJIiwieSI6ImhLQy0zM3ZtQjdQSWdDYUV5cl8zUTlNWE1rX3h2Sll0NEEwMHE2SEJndzQifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.qokpyp4VixbIcr64vgDiDrqrQw6CE7TcBTDKAUyfw4NxIz8hFhuAsDuK9E_e0pmTQJt52aVJ0rFneI9cpF4kjg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "jwk_padded_x",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUk9IiwieSI6ImhLQy0zM3ZtQjdQSWdDYUV5cl8zUTlNWE1rX3h2Sll0NEEwMHE2SEJndzQifSwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.5i3BU-72YtJosEdZxBm47y1XHZW0UIhFJnAQ5qmAtHjdvx2EmUPSHwPj7TTQbCElwjnsh9YxncChOuF7qFhtbg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_std_base64_x",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IkpRUitua2RGaEd6YVkxRkNoNDZrQ3NMU3czYXBHZGVrOXpDNDVZeFdySUUiLCJ5Ijoic09XVV9WaWd2STNsR1dYMzlHSG51MDFzanRnRWMxaUdDeEt2WjZLbzhFYyJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.SdRWQIwOPbVCd9EbL4vPMxb6VI2LAA5j_LHGwJdwf-xExOMUjYjvtMBCZa9RQs3un6r2ewsRQ7VJKGyBhjrPqQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "X1L-wKhttKtpZ4tBleP2vt1fhwwkyRbOUGwORL7TRRg",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_rsa_n_leading_zero",
+    "proof": "eyJhbGciOiJSUzI1NiIsImp3ayI6eyJlIjoiQVFBQiIsImt0eSI6IlJTQSIsIm4iOiJBTW1vVHF6bGpGZ2F2MTZ5TjQzV3VBdEEzMlZvZ0g2ZnVhaDA0SmxyZFJjM3JBT2dJNHlrT1dSd3NFM29aSnNUN0ZxbzFndDUwY1VObTd4V3h4RGhpOHVzb0JCekVZOFBxQ0lWUEdOdU5qM1Q0ekRzbEhmR2RqM2FoVFl0VS0xSzd4MFpSQndaelV3TU5aY3JhM0VjWURWVV92X2o0YzhjZWhuNnF6OURsS1BKRk1pQU1SMUpDWV9RTXVEbjdINjhWNjNNaEo3amE2dlBIRGUwUHp2eC1oWDY5eEtaRXEyR1RjX0tic19CSG1mTjRGdG44bjJFWUQ1LWFodjBzdEw2bk9JZlRDQTBrNFNmYldzS1BCUG11N2lOOUNlZko4QUgteElPbDRZd3BXWUtQRlVKeG9fNGZvUjVIR29yRThnaXVJZk4xNHdqWXhjNHgxczZUeldFQkVVIn0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.Be8k_3_4pbGfjAjtzlDSo4GlszyuHvPjHfDjqsDHOKtf5oio6A0IoE-FHdJx4aXhxyA8yXbq-VEuAJ2FGlL4-PuCrwYXf2yvCZrV_shzLX-sq4XPgDE-WUj0t100FjVwj9DUu94kmU3vLJmKdf6ZggKcinKJXIwXJMUnRpIGNdoDwRy9rIzA8IxdXBXCULGIV8yjoRW8kV_cOehxe55kO6oCIb6szVvdjykX_LFDRi_SSeTMNQrA2ecRRY_4vdfvjgYqFgtzw-yn5kzoHQqBNWslwqU2KnKHzgvcI9yuPeBAC6pAJEvBqaxBOkRQ7GKQkQrqSsdI57PvA9G7BZ_yuw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "r367m-QS0zhaQetgFfoV7aUw2DtRzQ9jW9i1698QZ54",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_rsa_e_leading_zero",
+    "proof": "eyJhbGciOiJSUzI1NiIsImp3ayI6eyJlIjoiQUFFQUFRIiwia3R5IjoiUlNBIiwibiI6InlhaE9yT1dNV0JxX1hySTNqZGE0QzBEZlpXaUFmcC01cUhUZ21XdDFGemVzQTZBampLUTVaSEN3VGVoa214UHNXcWpXQzNuUnhRMmJ2RmJIRU9HTHk2eWdFSE1Sanctb0loVThZMjQyUGRQak1PeVVkOFoyUGRxRk5pMVQ3VXJ2SFJsRUhCbk5UQXcxbHl0cmNSeGdOVlQtXy1QaHp4eDZHZnFyUDBPVW84a1V5SUF4SFVrSmo5QXk0T2ZzZnJ4WHJjeUVudU5ycTg4Y043UV9PX0g2RmZyM0Vwa1NyWVpOejhwdXo4RWVaODNnVzJmeWZZUmdQbjVxR19TeTB2cWM0aDlNSURTVGhKOXRhd284RS1hN3VJMzBKNThud0FmN0VnNlhoakNsWmdvOFZRbkdqX2gtaEhrY2Fpc1R5Q0s0aDgzWGpDTmpGempIV3pwUE5ZUUVSUSJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.ljLdo-90LOqkMcD-c0GXzXXDYlPvuKK1EFhqrM3lCZK8uVryBuy0uUicIMcbFH8YDU9tcHQxwtnQx4Uss2DLmwtx9R5VUB0RWBs_MLymGn8yC6hegZP9LbgIi3l6UGwZ0B5Ki-1Jc-Jb0xohbXbBGPCV7k_uu29AoMNMn282dLw3Odif9mMXp_nHtI74MZot-ZLKZ0huu1RH_-CRaPJF48Lto8ypUr5h5VUxM0BEKB2XCSCFEqkvQ1xVCr72fNX648ECLOZ3p9S1Gpmzv2MvNuSgbXt-5wCRamMHfW_iSS96MsMOo74JV0S_9ka61v-ICCk1xb_PJsf847xEru8_7A",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "r367m-QS0zhaQetgFfoV7aUw2DtRzQ9jW9i1698QZ54",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_ec_x_short",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6ImN0UHRza3ZWUmhrckxHTDA1bGhCbzc4Q0VUU0g0em1ub3hNMlFrRUxYZyIsInkiOiJ2Uzg2TjRkUHJoSlhyVnc0cnB3eERSOFhlSGp0NV9XVzc5bWZUeVRERDhnIn0sInR5cCI6ImRwb3Arand0In0.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.tcjPZuKourChnCaCfsUta-QId6fQ4WdPL2uIxuvufFif5S6Fmqn1Ag3L3dCiwqOV4P_OTMNBjipi76ZEbiTONw",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "BNGOYr4DYz7hH2007zbTLUmqjzkAGycKK0y_hdwfpWY",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_rsa_too_large",
+    "proof": "eyJhbGciOiJSUzI1NiIsImp3ayI6eyJlIjoiQVFBQiIsImt0eSI6IlJTQSIsIm4iOiJvc3JSdEFWWVR2a3luaG9IRktsTm9IaWxZZUExWGF0d3dsejZVVlBCOVJMQWRlWWRTOUhud0VNUENJdWdlOW5EejAwSmhQbzNPMXZYanlRUHR5RHJaV0ZtX205enVCYVJvSHBSLW5uSlB6MUdHNFZSMmFkVExkTTVHUFE0NlZDS3hHUk56N0NDcWpKOUY4NkZweGM5Xy10N21jLWlOMUNBTlBLT0NOZVA2X05nQ1B1MERpYUFCdVpHZUVxRHJQQ2pub24tRWJaRmFMdU1hWVBsTFB6OVI2c3o1dGdyMVlDOHc3TjA0MGMyRGFlaWtYMy1qUmc1R3h1cmNuMlQ3eTBZckZBZXNzX2NJclVDakplQXZ4dmNOSDRIaXVpMi00bVZhcmV4UXpXQWM4cUQyM2c4Mnp2UjhRVUxMejU2R0Z2N05KNVJnOEVvaU1Kdm1NWldnUnpGczVDdXpERmhyOUZoVFNFU1BlLVdDYlg3aUNNeF9McmNWeVc4bnZCZExiRmdsbnJISU02NVdpc2xOaERHOXpKNXRQbDNBRmROOTNXa1F4ekJ4UnhCVDhoU0p5WFVDdjZsaTdIVFM2Z1NzcGYzVjluNXlXTzJEemlMTW55cEFCcENzYmYtWFRjUUpoTzZneURYZmk2a3dYVkFzLW9oYTRTNGkzWmo4ekpreVYxMkhuSHdLeHBNNmd1Skx3SlF2cDNzeTdYTGw0amZZWHNseTRCS0dYTUR0dThKYzRMRU5vWDRENHNXRWFmMDNmaEV5dDZLWE1nTmplcWJGRnVacWlIMS1qM1R1UXlWc3dVbnZLS094Q1VlQkpLZUtpSEdreVdKek1pZndLN1VrcDN2VU5kWkY1SjE0bzRtLTNDTjdqX2xDZUYyMTFDeElhcWd3MVJpUy14cC14VkRWQnlXMHhlRWZNYjl4OEZwY3lPWnZyTFhLdVZJNWFDcFR2UmVDR3RmZHpZcm5TbGM5ZkZia0cxbVotRG5oelloR2ZVUnEwdDBJbnVDLXBmWXZjbHAwZFphWkV2c09nc25DZWo2RmRNb2xXMjQtRmYtZjUwODNPeFpCTVB3VWJlMEVDRE9hTmFqY0N0WTMteG1KZWxncWlOM19mQVJLcUQ4cmRTLUxLT0RlTGRwUEJ6UnMtOHV6eThIeEh5T3d3OGFZUUF1RTFUUUpScGNyRmM4QjlMQmhrM2Vuc0JWM1FyTi1EWGdYY011eXpGZ2wxcU9ybGdrbHJ5alc0RkE1bTFVZG1fLU9jcGFWc3NYWmtGMF94QTFZd0VCdHNodWdEOFU5VTFMdmZHaU5Gc1BpY1A5N09FeUdycVNUelN5UWdmTHN1TkQ4Rm5LZkxjSmlDZ29ORG5WTUwwWVI4SmdwNGdvRHF5OWZHbXFoS053RF9iV2lRazFIeWl1RXM2Y3FXRjJkdHMyOU5FN1pRWGxQWUltTFNHRXRTdUhIRnVDdTJFRVdZUGwyYU5NRUI2SGdPOGF1YXg5U01WaHJtS3pINTRua19RVWVvRzZQVVZ3WW8zLWZTbnhFQjBwNWJSRzhVb29IOEU1bmh3LU5PS3lXLU5PM01rb2t5VzFFeEtHenNaQlJsTXJtSzJMVWxWVVhsMEVFSzg4SWJvRVRNeFdxVElRNmNVVDBhYV9DczBsN29tb3dOR0NiOGtfb2RUUGt3eGxnZ1VCZjRnZXBxUFRlY1QtMGlfRTN3R3ExZUp6TVBrSnB4YzRjbVdJSURJbXdPNkJaX3pxa0RsbUdNUHluSE5tdGZfTnFfRlJoYnc1Y2NYSFdIY1NoWUo2cjN6XzRUeVJ0MU5iNlhaNmYwayJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "r367m-QS0zhaQetgFfoV7aUw2DtRzQ9jW9i1698QZ54",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "jwk_key_ops_duplicate",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImtleV9vcHMiOlsidmVyaWZ5IiwidmVyaWZ5Il0sImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.1mb5ZvqHuW0BW30rZRp0IR8QhyiYTtCNtT5uakCAxLJhwkbU50ClHFRODLDaAM_doyQQlZBokXnGDl0-j1UCsQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "invalid_jwk"
+  },
+  {
+    "name": "header_invalid_utf8_kid",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJraWQiOiL_IiwidHlwIjoiZHBvcCtqd3QifQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.4wysCgrZ3NX0eTFeVZ1usv8KxAyqgo4qeZz701LLiY7jJO91sxQ2hWyquV5uBHyf5YRJXHhnjzAowtS87YN1yQ",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "header_lone_surrogate_kid",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJraWQiOiJcdWQ4MDAiLCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.ZfqiGb5GHawQ810wi25d2CHkkphnQl2vFps6LYWIapmGFjgfJfr8jc4wIqHZj-7XhaJZQ69BeSNwTxjZQsmJog",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "proof_too_large",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJraWQiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ0eXAiOiJkcG9wK2p3dCJ9.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.AKn8XNgYK65-zEykpq1CZiCYxLJo_2SGdr-BCx7-L_CQg8l3FQy1UI8I2vXDMFl7Zkg9Fo-lWtIB6HUbbqW8Ig",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "header_deep_nesting",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCIsImRlZXAiOltbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tdXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dfQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.k2MYXyQ0TETw7O5iWxx1yNpn17QuY3T83d9QeLYbV4jveMfLJuUV2PcXU6Gl26WGnmhXnr0tPgMAZLuxuT3qWA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "header_number_overflow",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCIsInZlcnNpb24iOjFlOTk5fQ.eyJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwianRpIjoidmVjdG9yLXByb29mIn0.HJsWAXyE1IsDKPlRuxWFjaGVAhL3KjUHexK1wrr7wv73F2RcAe4l-4asMGTcv371044mtPO4ddAjv6EKhBiaOg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "payload_deep_nesting",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJqdGkiOiJ2ZWN0b3ItcHJvb2YiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLnRlc3QvdjEvdGhpbmdzIiwiaWF0IjoxNzk3ODU0NDAwLCJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiZGVlcCI6W1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW11dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV19.NFRJSoLg85InGuIonc-S2xd1lXb0OyKY6bwmIHwqJU56OLxRKKcxxukIOMi5JssemZaouMV6UX5ryYbEYFzocA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "payload_duplicate_htu",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJqdGkiOiJ2ZWN0b3ItcHJvb2YiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLnRlc3QvdjEvdGhpbmdzIiwiaWF0IjoxNzk3ODU0NDAwLCJhdGgiOiJ3U3Y3b19qR2Q1dzktX2V1d0xmbE50MngzZWFFN09WZGZPQ0VXV3FXVUtFIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyJ9.U5t_NGo0ChAbSz6SBDSSRaAK9V6W3W-YYlmyaLZAMjIEUaoN41XHZqHs174nMMvruwZLQ2PuIWyZadJuxWuawg",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  },
+  {
+    "name": "payload_invalid_utf8_jti",
+    "proof": "eyJhbGciOiJFUzI1NiIsImp3ayI6eyJjcnYiOiJQLTI1NiIsImt0eSI6IkVDIiwieCI6IjNwc0c3S1luLTdrZVViUXY3R3YzMm54UDZtdldRbnFtNDJCbUQ1a1VOaUkiLCJ5IjoiaEtDLTMzdm1CN1BJZ0NhRXlyXzNROU1YTWtfeHZKWXQ0QTAwcTZIQmd3NCJ9LCJ0eXAiOiJkcG9wK2p3dCJ9.eyJqdGkiOiL_IiwiaHRtIjoiR0VUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L3YxL3RoaW5ncyIsImlhdCI6MTc5Nzg1NDQwMCwiYXRoIjoid1N2N29fakdkNXc5LV9ldXdMZmxOdDJ4M2VhRTdPVmRmT0NFV1dxV1VLRSJ9.aDvhu5R14BRVzjdz9LsUyIX21AWZ27CxAljBTISSEpsc11Jj5BYc_rFRtqqIQLz9QHKKgcuCa27DaDwB6L6pAA",
+    "verify": {
+      "method": "GET",
+      "url": "https://api.example.test/v1/things",
+      "access_token": "vector-access-token",
+      "jkt": "AR-rMgeo2ei_ZYxLJ7pfsTHsMIuMnW1-fuxs-UZkFh4",
+      "at": "2026-12-21T12:00:00Z"
+    },
+    "presentations": 1,
+    "failure": "malformed"
+  }
+]

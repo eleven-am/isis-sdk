@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { FakeIssuer } from '../src/testing/index.js';
-import { discover, InvalidTokenError } from '../src/index.js';
+import { clientSecret, createIssuer, discover, InvalidTokenError } from '../src/index.js';
+import type { IssuerMetadata } from '../src/index.js';
 import { gateRequest, ORIGIN, userCaller } from './helpers.js';
 
 describe('issuer', () => {
@@ -92,5 +93,58 @@ describe('issuer', () => {
     const issuer = await fake.connect();
     const assertion = await fake.assertionFor(ORIGIN, userCaller());
     await expect(issuer.gate(`${ORIGIN}/`).verify(gateRequest(assertion))).resolves.toBeDefined();
+  });
+
+  test('discover refuses a key expiry shorter than the key max age', async () => {
+    const fake = await FakeIssuer.create();
+    await expect(fake.connect({ keyMaxAgeMs: 60_000, keyExpiryMs: 30_000 })).rejects.toThrow(
+      /expiry/,
+    );
+  });
+
+  describe('created from metadata', () => {
+    const metadata: IssuerMetadata = {
+      issuer: 'https://isis.test',
+      jwksUri: 'https://isis.test/jwks.json',
+      tokenEndpoint: 'https://isis.test/token',
+    };
+
+    test('makes no network request at construction', () => {
+      const unreachable = () => Promise.reject(new TypeError('no network'));
+      const issuer = createIssuer(metadata, { fetch: unreachable });
+      expect(issuer.url).toBe('https://isis.test');
+    });
+
+    test('requires the issuer, key set and token endpoint', () => {
+      for (const missing of ['issuer', 'jwksUri', 'tokenEndpoint'] as const) {
+        expect(() => createIssuer({ ...metadata, [missing]: '' }), missing).toThrow(missing);
+      }
+    });
+
+    test('refuses plain http unless insecure requests are allowed', () => {
+      const plain = { ...metadata, jwksUri: 'http://isis.test/jwks.json' };
+      expect(() => createIssuer(plain)).toThrow(/https/);
+      expect(() => createIssuer(plain, { allowInsecureRequests: true })).not.toThrow();
+    });
+
+    test('introspection and sign-out need their endpoints', () => {
+      const issuer = createIssuer(metadata);
+      expect(() =>
+        issuer.resource({
+          uri: 'https://api.example.com',
+          introspection: { clientId: 'api', auth: clientSecret('s') },
+        }),
+      ).toThrow(/introspection_endpoint/);
+      const complete = createIssuer({
+        ...metadata,
+        introspectionEndpoint: 'https://isis.test/introspect',
+      });
+      expect(() =>
+        complete.resource({
+          uri: 'https://api.example.com',
+          introspection: { clientId: 'api', auth: clientSecret('s') },
+        }),
+      ).not.toThrow();
+    });
   });
 });

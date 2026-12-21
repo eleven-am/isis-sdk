@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { clientSecret, OAuthError, privateKey } from '@eleven-am/isis-sdk';
 import type { Issuer, ServiceConfig } from '@eleven-am/isis-sdk';
 import {
+  expectStatus,
   issuerFor,
   scope,
   sendThroughEnvoy,
@@ -14,8 +15,12 @@ import type { World } from './world.js';
 
 const SIGNING = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 
-function bearer(token: string): Headers {
-  return new Headers({ authorization: `Bearer ${token}` });
+function bearer(token: string) {
+  return {
+    headers: new Headers({ authorization: `Bearer ${token}` }),
+    method: 'GET',
+    url: '/things',
+  };
 }
 
 function resourceFor(world: World, issuer: Issuer, introspect: boolean) {
@@ -133,8 +138,7 @@ describe.skipIf(!stackAvailable)('service and resource', () => {
     const token = await service.tokenSource(vault.uri, read).token();
     expect(token.tokenType).toBe('dpop');
     const reply = await service.fetch(vault.uri, read)(`${vault.uri}/things`);
-    await reply.body?.cancel();
-    expect(reply.status).toBe(200);
+    await expectStatus(reply, 200);
     const { caller } = await upstream.next();
     expect(caller).toMatchObject({ kind: 'service', clientId: world.services.secret.client_id });
     await expect(
@@ -149,8 +153,7 @@ describe.skipIf(!stackAvailable)('service and resource', () => {
     const { vault } = world.resources;
     const read = scope(world, 'things.read');
     const reply = await secretService(world, issuer).fetch(vault.uri, read)(`${vault.uri}/things`);
-    await reply.body?.cancel();
-    expect(reply.status).toBe(200);
+    await expectStatus(reply, 200);
     const { caller } = await upstream.next();
     expect(caller).toMatchObject({ kind: 'service', credential: 'oauth' });
     expect(caller.service?.slug).toMatch(/^secret-service/);
@@ -159,7 +162,7 @@ describe.skipIf(!stackAvailable)('service and resource', () => {
   test('Envoy challenges an anonymous caller of a hosted API', async () => {
     const { world } = stackOf();
     const reply = await sendThroughEnvoy(world, world.applications.vault.host, '/api/things');
-    expect(reply.status).toBe(401);
     expect(String(reply.headers['www-authenticate'])).toContain('resource_metadata=');
+    await expectStatus(reply, 401);
   });
 });

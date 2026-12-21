@@ -1,4 +1,8 @@
-import { base64url, calculateJwkThumbprint, compactVerify, EmbeddedJWK } from 'jose';
+import { calculateJwkThumbprint, compactVerify, EmbeddedJWK, exportJWK, SignJWT } from 'jose';
+import type { CryptoKeyPair } from 'oauth4webapi';
+import { accessTokenHash, PROOF_ALGORITHMS } from '../dpop.js';
+
+export { accessTokenHash };
 
 export interface DPoPProof {
   readonly method: string;
@@ -10,14 +14,12 @@ export interface DPoPProof {
   readonly thumbprint: string;
 }
 
-const PROOF_ALGORITHMS = ['ES256', 'RS256', 'EdDSA'];
-
 export async function parseDPoPProof(proof: string): Promise<DPoPProof> {
-  const verified = await compactVerify(proof, EmbeddedJWK, { algorithms: PROOF_ALGORITHMS }).catch(
-    (failure: unknown) => {
-      throw new Error('unreadable proof', { cause: failure });
-    },
-  );
+  const verified = await compactVerify(proof, EmbeddedJWK, {
+    algorithms: [...PROOF_ALGORITHMS],
+  }).catch((failure: unknown) => {
+    throw new Error('unreadable proof', { cause: failure });
+  });
   if (verified.protectedHeader.typ !== 'dpop+jwt' || verified.protectedHeader.jwk === undefined) {
     throw new Error('proof header is not a DPoP header');
   }
@@ -37,11 +39,42 @@ export function proofOf(request: Request): Promise<DPoPProof> {
   return parseDPoPProof(request.headers.get('dpop') ?? '');
 }
 
-export async function accessTokenHash(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return base64url.encode(new Uint8Array(digest));
-}
-
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+export type DPoPAlgorithm = 'ES256' | 'RS256' | 'EdDSA';
+
+export interface DPoPProofSpec {
+  readonly key: CryptoKeyPair;
+  readonly algorithm?: DPoPAlgorithm;
+  readonly method: string;
+  readonly url: string;
+  readonly accessToken?: string;
+  readonly claims?: Readonly<Record<string, unknown>>;
+}
+
+export async function signDPoPProof(spec: DPoPProofSpec): Promise<string> {
+  const claims: Record<string, unknown> = {
+    jti: crypto.randomUUID(),
+    htm: spec.method,
+    htu: spec.url,
+    iat: Math.floor(Date.now() / 1000),
+    ...(spec.accessToken === undefined ? {} : { ath: await accessTokenHash(spec.accessToken) }),
+    ...spec.claims,
+  };
+  const present = Object.fromEntries(
+    Object.entries(claims).filter(([, value]) => value !== undefined),
+  );
+  return new SignJWT(present)
+    .setProtectedHeader({
+      alg: spec.algorithm ?? 'ES256',
+      typ: 'dpop+jwt',
+      jwk: await exportJWK(spec.key.publicKey),
+    })
+    .sign(spec.key.privateKey);
+}
+
+export async function proofThumbprint(key: CryptoKeyPair): Promise<string> {
+  return calculateJwkThumbprint(await exportJWK(key.publicKey), 'sha256');
 }

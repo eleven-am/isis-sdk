@@ -42,6 +42,7 @@ function expectedCaller(claims: Record<string, unknown>, fallback: Credential): 
   const credential = (text(claims, 'credential') ?? fallback) as Credential;
   const scope = text(claims, 'scope') ?? '';
   const expiry = claims.exp;
+  const authTime = claims.auth_time;
   const actor = claims.act as Record<string, unknown> | undefined;
   const base = {
     subject: text(claims, 'sub') as string,
@@ -54,6 +55,8 @@ function expectedCaller(claims: Record<string, unknown>, fallback: Credential): 
       tokenId: text(claims, 'jti'),
       actor: actor === undefined ? undefined : text(actor, 'sub'),
       expiresAt: typeof expiry === 'number' ? new Date(expiry * 1000) : undefined,
+      authTime: typeof authTime === 'number' ? new Date(authTime * 1000) : undefined,
+      acr: text(claims, 'acr'),
     }),
   };
   if (kind === 'service') {
@@ -128,7 +131,9 @@ describe('conformance', () => {
         const issuer = await issuerAt(entry.verify.at);
         const resource = issuer.resource({ uri: entry.verify.aud });
         const claims = entry.expected_claims ?? {};
-        const request = { authorization: `Bearer ${entry.token}` };
+        const request = new Request(`${entry.verify.aud}/things`, {
+          headers: { authorization: `Bearer ${entry.token}` },
+        });
         if ('cnf' in claims) {
           await expect(resource.verify(request)).rejects.toMatchObject({
             reason: 'sender_constrained',
