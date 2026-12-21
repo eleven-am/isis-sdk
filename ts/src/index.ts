@@ -1,0 +1,33 @@
+export { discover, Issuer } from './issuer.js';
+export type { DiscoverOptions } from './issuer.js';
+export { hasScope } from './caller.js';
+export type { Caller, Credential, Person, Service, SubjectKind } from './caller.js';
+export { App, isLocalPath } from './app.js';
+export type { AppConfig, HeaderSink, SignedIn, SignInOptions } from './app.js';
+export type { LogoutHandler, LogoutNotice } from './logout.js';
+export { ServiceClient, TokenSource } from './service.js';
+export type { ResourceFetch, ServiceConfig } from './service.js';
+export type { Tokens } from './tokenendpoint.js';
+export { clientSecret, privateKey } from './clientauth.js';
+export type { ClientAuth } from './clientauth.js';
+export { parseChallenge } from './challenge.js';
+export {
+  InvalidReturnToError,
+  InvalidTokenError,
+  IntrospectionUnavailableError,
+  IsisError,
+  IssuerMismatchError,
+  KeysUnavailableError,
+  NonceMismatchError,
+  NoCredentialError,
+  OAuthError,
+  StateMismatchError,
+} from './errors.js';
+export type { InvalidTokenReason } from './errors.js';
+export { Gate } from './gate.js';
+export type { GateHandler } from './gate.js';
+export type { HeaderMap, HeaderSource, Refusal } from './http.js';
+export type { Introspection } from './introspection.js';
+export { Requirement, requireScope, Resource } from './resource.js';
+export type { ResourceConfig, ResourceHandler } from './resource.js';
+export type { FetchLike } from './transport.js';

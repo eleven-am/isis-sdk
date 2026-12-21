@@ -1,0 +1,142 @@
+[
+  {
+    "name": "person_session",
+    "audience": "https://immich.example.test:8443",
+    "claims": {
+      "sub": "6f1c2d3e-0000-4000-8000-000000000001",
+      "credential": "session",
+      "subject_type": "user",
+      "scope": "photos.read photos.write",
+      "groups": [
+        "family",
+        "admins"
+      ],
+      "email": "ada@example.test",
+      "email_verified": true,
+      "name": "Ada Lovelace",
+      "given_name": "Ada",
+      "family_name": "Lovelace",
+      "picture": "https://auth.example.test/pictures/picture-1"
+    },
+    "headers": {
+      "x-isis-client-id": "",
+      "x-isis-credential": "session",
+      "x-isis-groups": "family,admins",
+      "x-isis-scopes": "photos.read photos.write",
+      "x-isis-service-id": "",
+      "x-isis-service-name": "",
+      "x-isis-service-owner-id": "",
+      "x-isis-service-slug": "",
+      "x-isis-subject-type": "user",
+      "x-isis-user-email": "ada@example.test",
+      "x-isis-user-family-name": "Lovelace",
+      "x-isis-user-given-name": "Ada",
+      "x-isis-user-id": "6f1c2d3e-0000-4000-8000-000000000001",
+      "x-isis-user-name": "Ada Lovelace"
+    }
+  },
+  {
+    "name": "person_user_key",
+    "audience": "https://immich.example.test:8443",
+    "claims": {
+      "sub": "6f1c2d3e-0000-4000-8000-000000000001",
+      "credential": "user_key",
+      "subject_type": "user",
+      "scope": "photos.read",
+      "groups": [
+        "family"
+      ],
+      "email": "ada@example.test",
+      "email_verified": true,
+      "name": "Ada Lovelace",
+      "given_name": "Ada",
+      "family_name": "Lovelace",
+      "picture": "https://auth.example.test/pictures/picture-1"
+    },
+    "headers": {
+      "x-isis-client-id": "",
+      "x-isis-credential": "user_key",
+      "x-isis-groups": "family",
+      "x-isis-scopes": "photos.read",
+      "x-isis-service-id": "",
+      "x-isis-service-name": "",
+      "x-isis-service-owner-id": "",
+      "x-isis-service-slug": "",
+      "x-isis-subject-type": "user",
+      "x-isis-user-email": "ada@example.test",
+      "x-isis-user-family-name": "Lovelace",
+      "x-isis-user-given-name": "Ada",
+      "x-isis-user-id": "6f1c2d3e-0000-4000-8000-000000000001",
+      "x-isis-user-name": "Ada Lovelace"
+    }
+  },
+  {
+    "name": "person_oauth",
+    "audience": "https://immich.example.test:8443",
+    "claims": {
+      "sub": "6f1c2d3e-0000-4000-8000-000000000001",
+      "credential": "oauth",
+      "client_id": "client-123",
+      "subject_type": "user",
+      "scope": "photos.read",
+      "groups": [
+        "family"
+      ],
+      "email": "ada@example.test",
+      "email_verified": true,
+      "name": "Ada Lovelace",
+      "given_name": "Ada",
+      "family_name": "Lovelace",
+      "picture": "https://auth.example.test/pictures/picture-1"
+    },
+    "headers": {
+      "x-isis-client-id": "client-123",
+      "x-isis-credential": "oauth",
+      "x-isis-groups": "family",
+      "x-isis-scopes": "photos.read",
+      "x-isis-service-id": "",
+      "x-isis-service-name": "",
+      "x-isis-service-owner-id": "",
+      "x-isis-service-slug": "",
+      "x-isis-subject-type": "user",
+      "x-isis-user-email": "ada@example.test",
+      "x-isis-user-family-name": "Lovelace",
+      "x-isis-user-given-name": "Ada",
+      "x-isis-user-id": "6f1c2d3e-0000-4000-8000-000000000001",
+      "x-isis-user-name": "Ada Lovelace"
+    }
+  },
+  {
+    "name": "service_oauth",
+    "audience": "https://immich.example.test:8443",
+    "claims": {
+      "sub": "6f1c2d3e-0000-4000-8000-0000000000a1",
+      "credential": "oauth",
+      "client_id": "svc_6f1c2d3e-0000-4000-8000-0000000000a1",
+      "subject_type": "service",
+      "scope": "photos.read",
+      "groups": [
+        "sync"
+      ],
+      "service_name": "Photo sync",
+      "service_slug": "photo-sync",
+      "owner_id": "6f1c2d3e-0000-4000-8000-000000000001"
+    },
+    "headers": {
+      "x-isis-client-id": "svc_6f1c2d3e-0000-4000-8000-0000000000a1",
+      "x-isis-credential": "oauth",
+      "x-isis-groups": "sync",
+      "x-isis-scopes": "photos.read",
+      "x-isis-service-id": "6f1c2d3e-0000-4000-8000-0000000000a1",
+      "x-isis-service-name": "Photo sync",
+      "x-isis-service-owner-id": "6f1c2d3e-0000-4000-8000-000000000001",
+      "x-isis-service-slug": "photo-sync",
+      "x-isis-subject-type": "service",
+      "x-isis-user-email": "",
+      "x-isis-user-family-name": "",
+      "x-isis-user-given-name": "",
+      "x-isis-user-id": "",
+      "x-isis-user-name": ""
+    }
+  }
+]

@@ -1,0 +1,271 @@
+import * as oauth from 'oauth4webapi';
+import { callerFromClaims } from './caller.js';
+import type { Caller } from './caller.js';
+import type { ClientAuth } from './clientauth.js';
+import {
+  InvalidReturnToError,
+  InvalidTokenError,
+  IsisError,
+  IssuerMismatchError,
+  OAuthError,
+  StateMismatchError,
+} from './errors.js';
+import {
+  clearedFlowCookie,
+  FlowSealer,
+  flowCookie,
+  flowCookieValue,
+  sameSecret,
+} from './flowcookie.js';
+import type { Flow } from './flowcookie.js';
+import { checkIdToken } from './idtoken.js';
+import type { Issuer } from './issuer.js';
+import { backChannelLogout } from './logout.js';
+import type { LogoutHandler } from './logout.js';
+import { oauthClient } from './oauth.js';
+import { TokenEndpoint } from './tokenendpoint.js';
+import type { AuthorizationCodeTokens, Tokens } from './tokenendpoint.js';
+
+const OPENID_SCOPE = 'openid';
+
+export interface HeaderSink {
+  append(name: string, value: string): void;
+}
+
+export interface AppConfig {
+  readonly clientId: string;
+  readonly auth: ClientAuth;
+  readonly redirectUrl: string;
+  readonly scopes?: readonly string[];
+  readonly stateKey: Uint8Array;
+}
+
+export interface SignInOptions {
+  readonly returnTo?: string;
+  readonly prompt?: string;
+  readonly maxAgeSeconds?: number;
+  readonly acrValues?: readonly string[];
+}
+
+export interface SignedIn {
+  readonly caller: Caller;
+  readonly tokens: Tokens;
+  readonly idToken: string;
+  readonly scopes: readonly string[];
+  readonly sessionId: string;
+  readonly returnTo: string;
+}
+
+export class App {
+  readonly #issuer: Issuer;
+  readonly #clientId: string;
+  readonly #redirectUrl: string;
+  readonly #authorizationEndpoint: string;
+  readonly #scopes: readonly string[];
+  readonly #sealer: FlowSealer;
+  readonly #endpoint: TokenEndpoint;
+
+  constructor(issuer: Issuer, config: AppConfig) {
+    if (config.clientId === '' || config.redirectUrl === '') {
+      throw new IsisError('isis: clientId and redirectUrl are required');
+    }
+    if ((config.auth as ClientAuth | undefined) === undefined) {
+      throw new IsisError('isis: client authentication is required');
+    }
+    const authorizationEndpoint = issuer.metadata.authorization_endpoint;
+    if (!authorizationEndpoint) {
+      throw new IsisError('isis: discovery document has no authorization_endpoint');
+    }
+    this.#issuer = issuer;
+    this.#clientId = config.clientId;
+    this.#redirectUrl = config.redirectUrl;
+    this.#authorizationEndpoint = authorizationEndpoint;
+    this.#scopes = withOpenId(config.scopes ?? []);
+    this.#sealer = new FlowSealer(config.stateKey);
+    this.#endpoint = new TokenEndpoint(issuer, config.clientId, config.auth, undefined);
+  }
+
+  async signIn(response: HeaderSink, options: SignInOptions = {}): Promise<string> {
+    const returnTo = options.returnTo ?? '';
+    if (!isLocalPath(returnTo)) {
+      throw new InvalidReturnToError();
+    }
+    const flow: Flow = {
+      state: oauth.generateRandomState(),
+      nonce: oauth.generateRandomNonce(),
+      verifier: oauth.generateRandomCodeVerifier(),
+      returnTo,
+    };
+    const sealed = await this.#sealer.seal(flow, this.#issuer.now());
+    response.append('set-cookie', flowCookie(sealed));
+    return this.#authorizationUrl(
+      flow,
+      options,
+      await oauth.calculatePKCECodeChallenge(flow.verifier),
+    );
+  }
+
+  async complete(callback: Request, response: HeaderSink): Promise<SignedIn> {
+    const cookie = flowCookieValue(callback.headers.get('cookie') ?? undefined);
+    const flow = await this.#sealer.open(cookie, this.#issuer.now());
+    const parameters = new URL(callback.url).searchParams;
+    if (!sameSecret(parameters.get('state') ?? '', flow.state)) {
+      throw new StateMismatchError();
+    }
+    response.append('set-cookie', clearedFlowCookie());
+    const authorized = this.#authorizationResponse(parameters, flow);
+    const result = await this.#endpoint.authorizationCode(
+      authorized,
+      this.#redirectUrl,
+      flow.verifier,
+      flow.nonce,
+    );
+    return this.#signedIn(result, flow);
+  }
+
+  async refresh(refreshToken: string): Promise<Tokens> {
+    if (refreshToken === '') {
+      throw new IsisError('isis: a refresh token is required');
+    }
+    const refreshed = await this.#endpoint.refresh(refreshToken);
+    return refreshed.refreshToken === undefined ? { ...refreshed, refreshToken } : refreshed;
+  }
+
+  signOutUrl(idToken: string, postLogoutUri: string, state: string): string {
+    const endpoint = this.#issuer.metadata.end_session_endpoint;
+    if (typeof endpoint !== 'string' || endpoint === '') {
+      throw new IsisError('isis: the issuer does not advertise an end_session_endpoint');
+    }
+    const location = new URL(endpoint);
+    location.searchParams.set('client_id', this.#clientId);
+    for (const [name, value] of [
+      ['id_token_hint', idToken],
+      ['post_logout_redirect_uri', postLogoutUri],
+      ['state', state],
+    ] as const) {
+      if (value !== '') {
+        location.searchParams.set(name, value);
+      }
+    }
+    return location.href;
+  }
+
+  backChannelLogout(handle: LogoutHandler): (request: Request) => Promise<Response> {
+    return backChannelLogout(this.#issuer, this.#clientId, handle);
+  }
+
+  #authorizationUrl(flow: Flow, options: SignInOptions, challenge: string): string {
+    const location = new URL(this.#authorizationEndpoint);
+    const query = location.searchParams;
+    query.set('response_type', 'code');
+    query.set('client_id', this.#clientId);
+    query.set('redirect_uri', this.#redirectUrl);
+    query.set('scope', this.#scopes.join(' '));
+    query.set('state', flow.state);
+    query.set('nonce', flow.nonce);
+    query.set('code_challenge', challenge);
+    query.set('code_challenge_method', 'S256');
+    if (options.prompt !== undefined && options.prompt !== '') {
+      query.set('prompt', options.prompt);
+    }
+    if (options.maxAgeSeconds !== undefined && options.maxAgeSeconds > 0) {
+      query.set('max_age', String(Math.floor(options.maxAgeSeconds)));
+    }
+    if (options.acrValues !== undefined && options.acrValues.length > 0) {
+      query.set('acr_values', options.acrValues.join(' '));
+    }
+    return location.href;
+  }
+
+  #authorizationResponse(parameters: URLSearchParams, flow: Flow): URLSearchParams {
+    let validated: URLSearchParams;
+    try {
+      validated = oauth.validateAuthResponse(
+        this.#issuer.metadata,
+        oauthClient(this.#clientId, this.#issuer),
+        parameters,
+        flow.state,
+      );
+    } catch (failure) {
+      throw authorizationFailure(failure);
+    }
+    if (!validated.get('code')) {
+      throw new OAuthError('invalid_response', {
+        description: 'the authorization response has no code',
+      });
+    }
+    return validated;
+  }
+
+  async #signedIn(result: AuthorizationCodeTokens, flow: Flow): Promise<SignedIn> {
+    const { tokens, idToken, idClaims } = result;
+    await checkIdToken(this.#issuer.keys, idToken, tokens.accessToken, idClaims);
+    const identity = Object.fromEntries(
+      Object.entries(idClaims).filter(([name]) => name !== 'scope' && name !== 'exp'),
+    );
+    const caller = callerFromClaims(
+      { ...identity, credential: 'session', subject_type: 'user', client_id: this.#clientId },
+      'session',
+    );
+    if (typeof idClaims.sid !== 'string') {
+      throw new InvalidTokenError('malformed', 'sid must be a string');
+    }
+    return {
+      caller,
+      tokens,
+      idToken,
+      scopes: tokens.scopes,
+      sessionId: idClaims.sid,
+      returnTo: flow.returnTo,
+    };
+  }
+}
+
+function withOpenId(scopes: readonly string[]): readonly string[] {
+  return scopes.includes(OPENID_SCOPE) ? [...scopes] : [OPENID_SCOPE, ...scopes];
+}
+
+function authorizationFailure(failure: unknown): unknown {
+  if (failure instanceof oauth.AuthorizationResponseError) {
+    return new OAuthError(
+      failure.error,
+      { description: failure.error_description },
+      { cause: failure },
+    );
+  }
+  if (failure instanceof oauth.OperationProcessingError && failure.message.includes('"iss"')) {
+    return new IssuerMismatchError(failure.message);
+  }
+  if (
+    failure instanceof oauth.OperationProcessingError ||
+    failure instanceof oauth.UnsupportedOperationError
+  ) {
+    return new OAuthError('invalid_response', { description: failure.message }, { cause: failure });
+  }
+  return failure;
+}
+
+export function isLocalPath(path: string): boolean {
+  if (path === '') {
+    return true;
+  }
+  if (hasControlOrBackslash(path) || !path.startsWith('/') || path.startsWith('//')) {
+    return false;
+  }
+  try {
+    const decoded = decodeURIComponent(path.split(/[?#]/, 1)[0] ?? '');
+    return !decoded.startsWith('//');
+  } catch {
+    return false;
+  }
+}
+
+function hasControlOrBackslash(path: string): boolean {
+  for (let index = 0; index < path.length; index++) {
+    const code = path.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f || code === 0x5c) {
+      return true;
+    }
+  }
+  return false;
+}

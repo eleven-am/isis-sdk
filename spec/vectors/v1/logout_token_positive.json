@@ -1,0 +1,59 @@
+[
+  {
+    "name": "with_session_id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoibG9nb3V0K2p3dCJ9.eyJhdWQiOiJjbGllbnQtMTIzIiwiZXZlbnRzIjp7Imh0dHA6Ly9zY2hlbWFzLm9wZW5pZC5uZXQvZXZlbnQvYmFja2NoYW5uZWwtbG9nb3V0Ijp7fX0sImV4cCI6MTc5Nzc2ODEyMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwianRpIjoiZGE2MDA1ZjQtN2NlNy00N2U4LTk1MTktOWU3YjM2MDdmYjZkIiwibmJmIjoxNzk3NzY4MDAwLCJzaWQiOiJzZXNzaW9uLTc4OSIsInN1YiI6InVzZXItMTIzIn0.Kue3QnQTwu3npNS5GCuv-Uspe-5vxvK5IHh3HI9XhRsbX7n_n_BKwBuTsmpl41LJS_jm3FII5XbeHlV0CpiUfbu2Mpx6mW0Y6qC5yWCdFrdBubC_yrhKLu3deO3tbqWDfxG4DpEDRTJFWrV8GP4qkY1JcvwmhvHVG41mOTCEqYnV4Cmd8uBXhcVQaFGWl387TiK8GAH1OFpc7fQrxKivUzBAmN3ElNLssHU0pYt5xWruE0T9vZYvcke0c6rowAFr1gzuTCkCeZpxuxN9aHnAj1-qnYVx4vnUn6hTauwcm-s77r4uNN8CRKDWQrNh46j_F9-D4qQOXMzSCsVe16gcedMIRtv1PtiUb1CgndX2iCKV-V7drNGsqEm0gJMYarysyADoO89AbMLAgMLWhr5uGCPhhCqsKl9d6FcLhrTFahJf6bTnZCGZaryC0wYFHVsiDB9MY0xHhyLaHj8qTa_YaEg5baSAlMKTSZ9AhDYt8Xkjj5lRTlsLbEuYr55jphNW",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "client-123",
+      "typ": "logout+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "logout+jwt"
+    },
+    "expected_claims": {
+      "aud": "client-123",
+      "events": {
+        "http://schemas.openid.net/event/backchannel-logout": {}
+      },
+      "exp": 1797768120,
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "da6005f4-7ce7-47e8-9519-9e7b3607fb6d",
+      "nbf": 1797768000,
+      "sid": "session-789",
+      "sub": "user-123"
+    }
+  },
+  {
+    "name": "without_session_id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoibG9nb3V0K2p3dCJ9.eyJhdWQiOiJjbGllbnQtMTIzIiwiZXZlbnRzIjp7Imh0dHA6Ly9zY2hlbWFzLm9wZW5pZC5uZXQvZXZlbnQvYmFja2NoYW5uZWwtbG9nb3V0Ijp7fX0sImV4cCI6MTc5Nzc2ODEyMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwianRpIjoiYTViYzZmOTktZjlmMy00NDkwLWExYTEtZWI5ZjU4NjY0NzZkIiwibmJmIjoxNzk3NzY4MDAwLCJzdWIiOiJ1c2VyLTEyMyJ9.aFQN0Cttc8YnOiwf69Vml0E-8ZC6IsyNvHt8S_32gW-54TmwR1qqQILJ2jPA4jtSGVOEn0AYz7vW6AY8fElBViSfzO7i8TRs-ZF0mdS2qXyiX_H4lW3IC2cKEJBApPKwCqipAH6S1mGoPtbcjkhmmnnfwKNFzLOff4uzhdYF3WmiyPAd5QzQEG47nBiRLx4XpM17D9qXHOniCNgB2WFMGVnLlJRP0GatOKizSdmD_qw5B9k3MOuUR3YubHBli4fkeLNQk36iFhhXWUNwVBU4i-k3_oX_2uaS0EW0brWLbG-xtHjMhFx-Rav6cMEFkg3aC1NymhWCILwl4E4niFzXTPGP4W2kHc4RN_0w50bWztlpAbgmCyBGmRpAiTfHI3THTIoLA2Wo2fbUTV1UEtRs4UTUnMJY7IQ1RKIpfSg7NNNSM7NXsQhlkENkwIZ3bif6GCzyiM9BOjACfL0iO6X04lQfxZoJDWRw1ymmRA5FqMTFWi4E-TxFvxH4LleA86NB",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "client-123",
+      "typ": "logout+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "logout+jwt"
+    },
+    "expected_claims": {
+      "aud": "client-123",
+      "events": {
+        "http://schemas.openid.net/event/backchannel-logout": {}
+      },
+      "exp": 1797768120,
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "a5bc6f99-f9f3-4490-a1a1-eb9f5866476d",
+      "nbf": 1797768000,
+      "sub": "user-123"
+    }
+  }
+]

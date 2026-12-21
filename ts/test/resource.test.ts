@@ -1,0 +1,292 @@
+import { describe, expect, test } from 'vitest';
+import { FakeIssuer } from '../src/testing/index.js';
+import {
+  clientSecret,
+  IntrospectionUnavailableError,
+  InvalidTokenError,
+  requireScope,
+} from '../src/index.js';
+import type { Resource } from '../src/index.js';
+import {
+  bearerRequest,
+  gateRequest,
+  oauthCaller,
+  omit,
+  ORIGIN,
+  RESOURCE_URI,
+  userCaller,
+  WANT_METADATA,
+} from './helpers.js';
+
+async function newResource() {
+  const fake = await FakeIssuer.create();
+  const issuer = await fake.connect();
+  return { fake, issuer, resource: issuer.resource({ uri: RESOURCE_URI }) };
+}
+
+function passthrough(): { handler: () => Response; called: () => boolean } {
+  let called = false;
+  return {
+    handler: () => {
+      called = true;
+      return new Response(null, { status: 204 });
+    },
+    called: () => called,
+  };
+}
+
+async function introspectingResource(
+  respond: (fake: FakeIssuer, token: string) => Record<string, unknown>,
+) {
+  const fake = await FakeIssuer.create();
+  fake.registerClient({ id: 'api', secret: 'api-secret' });
+  fake.setIntrospection((token) => respond(fake, token));
+  const issuer = await fake.connect();
+  const resource = issuer.resource({
+    uri: RESOURCE_URI,
+    introspection: { clientId: 'api', auth: clientSecret('api-secret') },
+  });
+  return { fake, resource };
+}
+
+describe('resource', () => {
+  test('challenges anonymous requests with metadata', async () => {
+    const { resource } = await newResource();
+    const probe = passthrough();
+    const response = await resource.protect(probe.handler)(bearerRequest(''));
+    expect(response.status).toBe(401);
+    expect(probe.called()).toBe(false);
+    expect(response.headers.get('www-authenticate')).toBe(`Bearer ${WANT_METADATA}`);
+  });
+
+  test('rejects invalid tokens with an invalid_token challenge', async () => {
+    const { fake, resource } = await newResource();
+    const tokens = {
+      garbage: 'garbage',
+      'wrong audience': await fake.accessToken({
+        resource: 'https://other.example.com',
+        caller: oauthCaller(),
+      }),
+      'assertion type': await fake.assertionFor(RESOURCE_URI, oauthCaller()),
+    };
+    for (const [name, token] of Object.entries(tokens)) {
+      const probe = passthrough();
+      const response = await resource.protect(probe.handler)(bearerRequest(token));
+      expect(response.status, name).toBe(401);
+      expect(response.headers.get('www-authenticate'), name).toBe(
+        `Bearer error="invalid_token", ${WANT_METADATA}`,
+      );
+      expect(probe.called()).toBe(false);
+    }
+  });
+
+  test('refuses a missing scope with insufficient_scope', async () => {
+    const { fake, resource } = await newResource();
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    const probe = passthrough();
+    const response = await resource.protect(
+      probe.handler,
+      requireScope('read', 'admin'),
+    )(bearerRequest(token));
+    expect(response.status).toBe(403);
+    expect(response.headers.get('www-authenticate')).toBe(
+      `Bearer error="insufficient_scope", scope="admin", ${WANT_METADATA}`,
+    );
+    expect(probe.called()).toBe(false);
+  });
+
+  test('admits a valid token and exposes the caller', async () => {
+    const { fake, resource } = await newResource();
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    let seen;
+    const response = await resource.protect((_request, caller) => {
+      seen = caller;
+      return new Response(null);
+    }, requireScope('read'))(bearerRequest(token));
+    expect(response.status).toBe(200);
+    expect(seen).toMatchObject({
+      subject: 'user-1',
+      credential: 'oauth',
+      clientId: 'mobile',
+      actor: 'gateway',
+      scopes: ['read'],
+    });
+    expect((seen as unknown as { tokenId?: string }).tokenId).toBeTruthy();
+    expect((seen as unknown as { expiresAt?: Date }).expiresAt).toBeInstanceOf(Date);
+  });
+
+  test('refuses sender-constrained tokens it cannot prove', async () => {
+    const { fake, resource } = await newResource();
+    const bound = await fake.accessToken({
+      resource: RESOURCE_URI,
+      caller: oauthCaller(),
+      thumbprint: 'thumbprint',
+    });
+    await expect(resource.verify(bearerRequest(bound))).rejects.toMatchObject({
+      reason: 'sender_constrained',
+    });
+    const dpop = new Request(`${RESOURCE_URI}/things`, {
+      headers: { authorization: `DPoP ${bound}` },
+    });
+    await expect(resource.verify(dpop)).rejects.toMatchObject({ reason: 'sender_constrained' });
+  });
+
+  test('introspection runs on every request and inactive means unauthorized', async () => {
+    let active = true;
+    const { fake, resource } = await introspectingResource((issuer) =>
+      active
+        ? {
+            active: true,
+            iss: issuer.url,
+            aud: [RESOURCE_URI],
+            sub: 'user-1',
+            client_id: 'mobile',
+            scope: 'read narrowed',
+            subject_type: 'user',
+            groups: ['ops'],
+          }
+        : { active: false },
+    );
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    const caller = await resource.verify(bearerRequest(token));
+    expect(caller.scopes).toContain('narrowed');
+    expect(caller.groups[0]).toBe('ops');
+    active = false;
+    const probe = passthrough();
+    const response = await resource.protect(probe.handler)(bearerRequest(token));
+    expect(response.status).toBe(401);
+    expect(probe.called()).toBe(false);
+    expect(fake.requests.filter((request) => request.form.get('token') === token)).toHaveLength(2);
+  });
+
+  test('introspection outage is service unavailable', async () => {
+    const fake = await FakeIssuer.create();
+    fake.registerClient({ id: 'api', secret: 'api-secret' });
+    const issuer = await fake.connect();
+    const resource = issuer.resource({
+      uri: RESOURCE_URI,
+      introspection: { clientId: 'api', auth: clientSecret('not-the-secret') },
+    });
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    const probe = passthrough();
+    const response = await resource.protect(probe.handler)(bearerRequest(token));
+    expect(response.status).toBe(503);
+    expect(probe.called()).toBe(false);
+    await expect(resource.verify(bearerRequest(token))).rejects.toBeInstanceOf(
+      IntrospectionUnavailableError,
+    );
+  });
+
+  test('requires an absolute URI', async () => {
+    const { issuer } = await newResource();
+    expect(() => issuer.resource({ uri: 'api/v1' })).toThrow(/absolute/);
+  });
+
+  test('introspection needs the issuer to advertise an endpoint', async () => {
+    const fake = await FakeIssuer.create();
+    const withoutIntrospection = async (input: string | URL, init?: RequestInit) => {
+      const response = await fake.fetch(input, init);
+      if (!new URL(input).pathname.endsWith('openid-configuration')) {
+        return response;
+      }
+      const document = (await response.json()) as Record<string, unknown>;
+      return Response.json(omit(document, 'introspection_endpoint'));
+    };
+    const issuer = await fake.connect({ fetch: withoutIntrospection });
+    expect(() =>
+      issuer.resource({
+        uri: RESOURCE_URI,
+        introspection: { clientId: 'api', auth: clientSecret('s') },
+      }),
+    ).toThrow(/introspection_endpoint/);
+  });
+
+  test('access token without subject_type is malformed but without credential is oauth', async () => {
+    const { fake, resource } = await newResource();
+    const tokenWithout = (name: string) => {
+      const claims = omit(
+        {
+          ...fake.standardClaims(RESOURCE_URI, 3600),
+          sub: 'user-1',
+          subject_type: 'user',
+          credential: 'session',
+          client_id: 'web',
+        },
+        name,
+      );
+      return fake.sign('at+jwt', claims);
+    };
+    await expect(
+      resource.verify(bearerRequest(await tokenWithout('subject_type'))),
+    ).rejects.toMatchObject({
+      reason: 'malformed',
+    });
+    const caller = await resource.verify(bearerRequest(await tokenWithout('credential')));
+    expect(caller.credential).toBe('oauth');
+  });
+
+  test('introspection without subject_type is malformed', async () => {
+    const { fake, resource } = await introspectingResource((issuer) => ({
+      active: true,
+      iss: issuer.url,
+      aud: [RESOURCE_URI],
+      sub: 'user-1',
+      client_id: 'mobile',
+      scope: 'read',
+    }));
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    await expect(resource.verify(bearerRequest(token))).rejects.toMatchObject({
+      reason: 'malformed',
+    });
+  });
+
+  test('introspection issuer mismatch is a wrong issuer', async () => {
+    const { fake, resource } = await introspectingResource(() => ({
+      active: true,
+      iss: 'https://other.example',
+      aud: [RESOURCE_URI],
+      sub: 'user-1',
+      subject_type: 'user',
+    }));
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    const failure = await resource.verify(bearerRequest(token)).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(InvalidTokenError);
+    expect(failure).toMatchObject({ reason: 'wrong_iss' });
+  });
+
+  test('introspection audience mismatch is a wrong audience', async () => {
+    const { fake, resource } = await introspectingResource((issuer) => ({
+      active: true,
+      iss: issuer.url,
+      aud: ['https://elsewhere.example'],
+      sub: 'user-1',
+      subject_type: 'user',
+    }));
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    await expect(resource.verify(bearerRequest(token))).rejects.toMatchObject({
+      reason: 'wrong_aud',
+    });
+  });
+
+  test('resource and gate normalise their address the same way', async () => {
+    const { fake, issuer } = await newResource();
+    const resource: Resource = issuer.resource({ uri: 'HTTPS://API.Example.com:443/v1' });
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    await expect(resource.verify(bearerRequest(token))).resolves.toBeDefined();
+    expect(resource.uri).toBe(RESOURCE_URI);
+    expect(resource.metadataUrl).toBe(
+      'https://api.example.com/.well-known/oauth-protected-resource/v1',
+    );
+    const gate = issuer.gate('HTTPS://App.Example.com:443/');
+    await expect(
+      gate.verify(gateRequest(await fake.assertionFor(ORIGIN, userCaller()))),
+    ).resolves.toBeDefined();
+  });
+
+  test('metadata url for a resource without a path has no suffix', async () => {
+    const { issuer } = await newResource();
+    expect(issuer.resource({ uri: 'https://api.example.com' }).metadataUrl).toBe(
+      'https://api.example.com/.well-known/oauth-protected-resource',
+    );
+  });
+});

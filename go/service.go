@@ -1,0 +1,177 @@
+package isis
+
+import (
+	"context"
+	"crypto"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"golang.org/x/oauth2"
+)
+
+const (
+	tokenRenewalMargin = 60 * time.Second
+
+	grantClientCredentials = "client_credentials"
+	grantTokenExchange     = "urn:ietf:params:oauth:grant-type:token-exchange"
+	tokenTypeAccessToken   = "urn:ietf:params:oauth:token-type:access_token"
+)
+
+type ServiceConfig struct {
+	ClientID string
+	Auth     ClientAuth
+	DPoPKey  crypto.Signer
+}
+
+type ServiceClient struct {
+	issuer   *Issuer
+	endpoint *endpoint
+	prover   *dpopProver
+}
+
+func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
+	if config.ClientID == "" {
+		return nil, errors.New("isis: ClientID is required")
+	}
+	if config.Auth == nil {
+		return nil, errors.New("isis: client authentication is required")
+	}
+	if err := config.Auth.validate(); err != nil {
+		return nil, err
+	}
+	var prover *dpopProver
+	if config.DPoPKey != nil {
+		var err error
+		if prover, err = newDPoPProver(config.DPoPKey); err != nil {
+			return nil, err
+		}
+	}
+	return &ServiceClient{issuer: issuer, endpoint: issuer.tokenEndpoint(config.ClientID, config.Auth, prover), prover: prover}, nil
+}
+
+type clientCredentialsSource struct {
+	ctx      context.Context
+	endpoint *endpoint
+	resource string
+	scopes   []string
+}
+
+func (source clientCredentialsSource) Token() (*oauth2.Token, error) {
+	form := url.Values{"grant_type": {grantClientCredentials}, "resource": {source.resource}}
+	if len(source.scopes) > 0 {
+		form.Set("scope", strings.Join(source.scopes, " "))
+	}
+	return source.endpoint.token(source.ctx, form)
+}
+
+func (client *ServiceClient) TokenSource(ctx context.Context, resourceURI string, scopes ...string) oauth2.TokenSource {
+	source := clientCredentialsSource{ctx: ctx, endpoint: client.endpoint, resource: resourceURI, scopes: scopes}
+	return oauth2.ReuseTokenSourceWithExpiry(nil, source, tokenRenewalMargin)
+}
+
+func (client *ServiceClient) Client(ctx context.Context, resourceURI string, scopes ...string) *http.Client {
+	base := client.issuer.client
+	return &http.Client{
+		Timeout:       base.Timeout,
+		CheckRedirect: refuseRedirects,
+		Transport: &authorizingTransport{
+			base:   base.Transport,
+			source: client.TokenSource(ctx, resourceURI, scopes...),
+			prover: client.prover,
+			clock:  client.issuer.now,
+		},
+	}
+}
+
+func refuseRedirects(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
+func (client *ServiceClient) Exchange(ctx context.Context, subjectToken string, targetURI string, scopes ...string) (*oauth2.Token, error) {
+	form := url.Values{
+		"grant_type":           {grantTokenExchange},
+		"subject_token":        {subjectToken},
+		"subject_token_type":   {tokenTypeAccessToken},
+		"requested_token_type": {tokenTypeAccessToken},
+		"resource":             {targetURI},
+	}
+	if len(scopes) > 0 {
+		form.Set("scope", strings.Join(scopes, " "))
+	}
+	return client.endpoint.token(ctx, form)
+}
+
+type authorizingTransport struct {
+	base   http.RoundTripper
+	source oauth2.TokenSource
+	prover *dpopProver
+	clock  func() time.Time
+}
+
+func (transport *authorizingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	token, err := transport.source.Token()
+	if err != nil {
+		return nil, err
+	}
+	response, err := transport.send(request, token)
+	if err != nil || !transport.retriable(request, response) {
+		return response, err
+	}
+	response.Body.Close()
+	retry, err := rewind(request)
+	if err != nil {
+		return nil, err
+	}
+	return transport.send(retry, token)
+}
+
+func (transport *authorizingTransport) send(request *http.Request, token *oauth2.Token) (*http.Response, error) {
+	authorized := request.Clone(request.Context())
+	authorized.Header.Set("Authorization", token.Type()+" "+token.AccessToken)
+	if strings.EqualFold(token.Type(), schemeDPoP) {
+		if transport.prover == nil {
+			return nil, errors.New("isis: the access token is DPoP-bound but no DPoPKey is configured")
+		}
+		proof, err := transport.prover.proof(request.Method, request.URL, token.AccessToken, transport.clock())
+		if err != nil {
+			return nil, err
+		}
+		authorized.Header.Set(headerDPoP, proof)
+	}
+	response, err := transport.roundTripper().RoundTrip(authorized)
+	if err == nil && transport.prover != nil {
+		transport.prover.remember(request.URL, response.Header.Get(headerDPoPNonce))
+	}
+	return response, err
+}
+
+func (transport *authorizingTransport) retriable(request *http.Request, response *http.Response) bool {
+	if transport.prover == nil || response.Header.Get(headerDPoPNonce) == "" {
+		return false
+	}
+	if request.Body != nil && request.Body != http.NoBody && request.GetBody == nil {
+		return false
+	}
+	failure := ParseChallenge(response.Header)
+	return failure != nil && failure.Code == codeUseDPoPNonce
+}
+
+func (transport *authorizingTransport) roundTripper() http.RoundTripper {
+	if transport.base == nil {
+		return http.DefaultTransport
+	}
+	return transport.base
+}
+
+func rewind(request *http.Request) (*http.Request, error) {
+	retry := request.Clone(request.Context())
+	if request.GetBody == nil {
+		return retry, nil
+	}
+	body, err := request.GetBody()
+	retry.Body = body
+	return retry, err
+}

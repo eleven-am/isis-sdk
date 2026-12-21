@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:17.2-alpine
+    environment:
+      POSTGRES_DB: isis
+      POSTGRES_USER: isis
+      POSTGRES_PASSWORD: isis
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U isis -d isis"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  migrate:
+    image: ${ISIS_IMAGE:?ISIS_IMAGE is required}
+    entrypoint: ["isis"]
+    command: ["migrate"]
+    environment:
+      ISIS_DATABASE_URL: postgres://isis:isis@postgres:5432/isis?sslmode=disable
+      ISIS_MASTER_KEY: ${ISIS_MASTER_KEY:?ISIS_MASTER_KEY is required}
+      ISIS_BOOTSTRAP_PASSWORD: ${ISIS_BOOTSTRAP_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  isis:
+    image: ${ISIS_IMAGE:?ISIS_IMAGE is required}
+    environment:
+      ISIS_DATABASE_URL: postgres://isis:isis@postgres:5432/isis?sslmode=disable
+      ISIS_HTTP_ADDRESS: 0.0.0.0:8080
+      ISIS_GRPC_ADDRESS: 0.0.0.0:9090
+      ISIS_FORWARD_AUTH_ADDRESS: 0.0.0.0:9091
+      ISIS_MASTER_KEY: ${ISIS_MASTER_KEY:?ISIS_MASTER_KEY is required}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:18080:8080"
+
+  envoy:
+    image: envoyproxy/envoy:v1.32.3
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - isis
+    ports:
+      - "127.0.0.1:18443:8443"

@@ -1,0 +1,150 @@
+[
+  {
+    "name": "person_session",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiaXNpcy1hc3NlcnRpb24rand0In0.eyJhdWQiOiJodHRwczovL2ltbWljaC5leGFtcGxlLnRlc3Q6ODQ0MyIsImNyZWRlbnRpYWwiOiJzZXNzaW9uIiwiZW1haWwiOiJhZGFAZXhhbXBsZS50ZXN0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImV4cCI6MTc5Nzc2ODA2MCwiZmFtaWx5X25hbWUiOiJMb3ZlbGFjZSIsImdpdmVuX25hbWUiOiJBZGEiLCJncm91cHMiOlsiZmFtaWx5IiwiYWRtaW5zIl0sImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsImp0aSI6ImRhNjAwNWY0LTdjZTctNDdlOC05NTE5LTllN2IzNjA3ZmI2ZCIsIm5hbWUiOiJBZGEgTG92ZWxhY2UiLCJuYmYiOjE3OTc3NjgwMDAsInBpY3R1cmUiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0L3BpY3R1cmVzL3BpY3R1cmUtMSIsInNjb3BlIjoicGhvdG9zLnJlYWQgcGhvdG9zLndyaXRlIiwic3ViIjoiNmYxYzJkM2UtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic3ViamVjdF90eXBlIjoidXNlciJ9.Sw1ZRyoTEI3AcDoSaA4FXg_t2IEOXHKk_ZipXGL3mnCfbzRBr0RCKieIj_TqeMCRBZZgxA15Z8fMJrMdZFHqbhWJawkU3zBEsMlKw12X6oLAX2sAeQbv5zydxQFVEUqviNQ-h_9IMAuX_9DiQDFK0L_piNU8PpFBdvA1EozZABlx07hsp5eS0n1rGqG97w_eluHTOGhf_ngwza91764jMY8jmOcz9pvUFksQVxNjQHFSLsV4SmMKV6tGwjarrRX0I3QRN9hTNf8q6iJi-FKkBjYVKojKcIk3XTBgWpo6eSf2oMa721lmxujwP-E6TcCBl8XHAMQKKyDA1HV-znXVSncQ3k_Erzae9LySVE5D--IJxCgUK5pT7Ier9QFnpbU6SWlOOCN5oT67NiBUx5WuObVOU72JtQXZa_MC7-SjLg1fUzoAv_j99JQPVfVIi3-NI8ATkA_5eWn8Ynw4pc8UyBpUhd_a5fQ75WmLkYDfeMZKU2aWoym6lwEWIsSDsh3_",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://immich.example.test:8443",
+      "typ": "isis-assertion+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "isis-assertion+jwt"
+    },
+    "expected_claims": {
+      "aud": "https://immich.example.test:8443",
+      "credential": "session",
+      "email": "ada@example.test",
+      "email_verified": true,
+      "exp": 1797768060,
+      "family_name": "Lovelace",
+      "given_name": "Ada",
+      "groups": [
+        "family",
+        "admins"
+      ],
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "da6005f4-7ce7-47e8-9519-9e7b3607fb6d",
+      "name": "Ada Lovelace",
+      "nbf": 1797768000,
+      "picture": "https://auth.example.test/pictures/picture-1",
+      "scope": "photos.read photos.write",
+      "sub": "6f1c2d3e-0000-4000-8000-000000000001",
+      "subject_type": "user"
+    }
+  },
+  {
+    "name": "person_user_key",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiaXNpcy1hc3NlcnRpb24rand0In0.eyJhdWQiOiJodHRwczovL2ltbWljaC5leGFtcGxlLnRlc3Q6ODQ0MyIsImNyZWRlbnRpYWwiOiJ1c2VyX2tleSIsImVtYWlsIjoiYWRhQGV4YW1wbGUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJleHAiOjE3OTc3NjgwNjAsImZhbWlseV9uYW1lIjoiTG92ZWxhY2UiLCJnaXZlbl9uYW1lIjoiQWRhIiwiZ3JvdXBzIjpbImZhbWlseSJdLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLnRlc3QiLCJqdGkiOiJhNWJjNmY5OS1mOWYzLTQ0OTAtYTFhMS1lYjlmNTg2NjQ3NmQiLCJuYW1lIjoiQWRhIExvdmVsYWNlIiwibmJmIjoxNzk3NzY4MDAwLCJwaWN0dXJlIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdC9waWN0dXJlcy9waWN0dXJlLTEiLCJzY29wZSI6InBob3Rvcy5yZWFkIiwic3ViIjoiNmYxYzJkM2UtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic3ViamVjdF90eXBlIjoidXNlciJ9.H1SrzCktvZ-XR-vy-2r-mSWt6fmuL1BC2ROy4kFCh4gJcfHVesIDyYv7Sq3AgmqCVQPvUr4bzJhoMhtMacr7WBCNQG050IjDzYgeBolHeCZveuhb-BFh55FYPQ-eTvgWeFnYuyjTbLhCSFehkqXPIlRisPXMqpw6vIjgDvYKaRleIERY7wPMSRXbSRw8gdlN47MIojDrsIfPwenXdpGp1OYiy-CqxHWB0bEX_Z4sOVEF0LKYy2RYV5HTgZ31-qbpCKjyeCr3nobRifRz6yUdZOzrj4Kb471iJvXhJfinn6zJJYVsmIrqyYJG8w3cb7mzj6crzJxKOYveMPpwHF4n5YLfE7Ske4ZgpQXWH27k0bO1dz3fgA70oT_p5RX840bYmor_IEBC--oW-bAUiQfPUPLOKzasXG9zg6AnBs4hhM3FNIbEtyTl_5ZT9beN5YWJC7hO38ZRrR138NF06_W9_euO86recQvo7c8o7Bl1zBNJK-QdOuf7dRAvgutoTOCx",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://immich.example.test:8443",
+      "typ": "isis-assertion+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "isis-assertion+jwt"
+    },
+    "expected_claims": {
+      "aud": "https://immich.example.test:8443",
+      "credential": "user_key",
+      "email": "ada@example.test",
+      "email_verified": true,
+      "exp": 1797768060,
+      "family_name": "Lovelace",
+      "given_name": "Ada",
+      "groups": [
+        "family"
+      ],
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "a5bc6f99-f9f3-4490-a1a1-eb9f5866476d",
+      "name": "Ada Lovelace",
+      "nbf": 1797768000,
+      "picture": "https://auth.example.test/pictures/picture-1",
+      "scope": "photos.read",
+      "sub": "6f1c2d3e-0000-4000-8000-000000000001",
+      "subject_type": "user"
+    }
+  },
+  {
+    "name": "person_oauth",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiaXNpcy1hc3NlcnRpb24rand0In0.eyJhdWQiOiJodHRwczovL2ltbWljaC5leGFtcGxlLnRlc3Q6ODQ0MyIsImNsaWVudF9pZCI6ImNsaWVudC0xMjMiLCJjcmVkZW50aWFsIjoib2F1dGgiLCJlbWFpbCI6ImFkYUBleGFtcGxlLnRlc3QiLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiZXhwIjoxNzk3NzY4MDYwLCJmYW1pbHlfbmFtZSI6IkxvdmVsYWNlIiwiZ2l2ZW5fbmFtZSI6IkFkYSIsImdyb3VwcyI6WyJmYW1pbHkiXSwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwianRpIjoiOWFjMjI0NzgtMDJjYy00MmM4LTlhYTUtNmVjYWI0MGE5MzkwIiwibmFtZSI6IkFkYSBMb3ZlbGFjZSIsIm5iZiI6MTc5Nzc2ODAwMCwicGljdHVyZSI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLnRlc3QvcGljdHVyZXMvcGljdHVyZS0xIiwic2NvcGUiOiJwaG90b3MucmVhZCIsInN1YiI6IjZmMWMyZDNlLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsInN1YmplY3RfdHlwZSI6InVzZXIifQ.Xc9_rfl-Fa-j97307Kn6GB-B-z7Eym9_RpxrV-x4nDrBxgLlNOave99m95Ij0_Zj_h4sBlTV1AArSRkfPzMggrw7H7lLYbVAtGkrvFw9JEx8siJHk-adKWsTM6LHXqDX0HPKhdrh3vKx8Gdy6U8j0mNWTIAmKzupx15yDKAuS_R8LxrmbWf-op7BV-Igc8qDaV5hRNqEBn64k0VBzNTgsL5y5WK_Hf_vZveKsRSyTsHAdBnqhIZdHsz_U9dZbhNyalC4aWTXPewuxqswi3jFvky9X0RDoxbUzbaPAtMuBdZL0KychtrrPzw8p1UP5wa1eqsXIAarBSp2pYnAt35K8qPhQB3aO8VsIJP_AEpJCsRb-mXxwJVOwMHgNCG9X6b3fLoY7RuVs6pvvfbW1z1s3PoTpE3sjYXF5zb3___E7ukvYWFcr5NhDrN6F1h49q9SeCx9QgS9LGVhkLS8KNlBF-lP2hrzvmcbV_tBiLFrM-Ptp5QmfaaeF-w27F8S23Yp",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://immich.example.test:8443",
+      "typ": "isis-assertion+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "isis-assertion+jwt"
+    },
+    "expected_claims": {
+      "aud": "https://immich.example.test:8443",
+      "client_id": "client-123",
+      "credential": "oauth",
+      "email": "ada@example.test",
+      "email_verified": true,
+      "exp": 1797768060,
+      "family_name": "Lovelace",
+      "given_name": "Ada",
+      "groups": [
+        "family"
+      ],
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "9ac22478-02cc-42c8-9aa5-6ecab40a9390",
+      "name": "Ada Lovelace",
+      "nbf": 1797768000,
+      "picture": "https://auth.example.test/pictures/picture-1",
+      "scope": "photos.read",
+      "sub": "6f1c2d3e-0000-4000-8000-000000000001",
+      "subject_type": "user"
+    }
+  },
+  {
+    "name": "service_oauth",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiaXNpcy1hc3NlcnRpb24rand0In0.eyJhdWQiOiJodHRwczovL2ltbWljaC5leGFtcGxlLnRlc3Q6ODQ0MyIsImNsaWVudF9pZCI6InN2Y182ZjFjMmQzZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwYTEiLCJjcmVkZW50aWFsIjoib2F1dGgiLCJleHAiOjE3OTc3NjgwNjAsImdyb3VwcyI6WyJzeW5jIl0sImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsImp0aSI6IjUyMjY3MzgxLWE4ZWMtNDU3Yi1iY2UwLTRiNGMwNzRkYmZlNSIsIm5iZiI6MTc5Nzc2ODAwMCwib3duZXJfaWQiOiI2ZjFjMmQzZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJzY29wZSI6InBob3Rvcy5yZWFkIiwic2VydmljZV9uYW1lIjoiUGhvdG8gc3luYyIsInNlcnZpY2Vfc2x1ZyI6InBob3RvLXN5bmMiLCJzdWIiOiI2ZjFjMmQzZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwYTEiLCJzdWJqZWN0X3R5cGUiOiJzZXJ2aWNlIn0.ULlKMKyHeC9jvIX_TqCTPbeYv6YpeeBOhfcmZHQxcur48GmOOM1m7ltasOBRzmq8VheovmWh_haXOtGVpac7Zo65qC-XQc2F8Cg_4kwudX2EyUnCzbPDl-FMiQvu8Au2-I2gsxn_8RSdSoezdaP-9L7twodppMsbtlXBlxtjZqUDh4LmOkEwP_Arp0cEKWuwx2cH6FiVMfkUeMw4EYYjj7-Ig2rwTCeBX9USUnZHtKWPFCus60wLPYnaKfGLu8v-X-iImi9DEtWg__aefCY50Zpw_h5AkgCove2jggTjzSwzkTtGIAoiWOWtTj9o7iUmT5H6dTJA7fCa8uKvL42VCUfWNkX7zIZYKqSmk2iwaXm2BKTo_YsqohLzdtfpqSJePNLUT0FtmFy494FXi91B5q0NjEzL7-GYqkr6yrGtHB0uaN1WPaO8ER165uDrc2zaBpo3-yMVQ0ysxjxDqmQoAxSVmbVRVpNFriCjcvnS18m_FT2Kt1ysZfsfMny0piep",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://immich.example.test:8443",
+      "typ": "isis-assertion+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "isis-assertion+jwt"
+    },
+    "expected_claims": {
+      "aud": "https://immich.example.test:8443",
+      "client_id": "svc_6f1c2d3e-0000-4000-8000-0000000000a1",
+      "credential": "oauth",
+      "exp": 1797768060,
+      "groups": [
+        "sync"
+      ],
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "52267381-a8ec-457b-bce0-4b4c074dbfe5",
+      "nbf": 1797768000,
+      "owner_id": "6f1c2d3e-0000-4000-8000-000000000001",
+      "scope": "photos.read",
+      "service_name": "Photo sync",
+      "service_slug": "photo-sync",
+      "sub": "6f1c2d3e-0000-4000-8000-0000000000a1",
+      "subject_type": "service"
+    }
+  }
+]

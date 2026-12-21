@@ -1,0 +1,135 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { Caller } from './caller.js';
+import { admit } from './admission.js';
+import type { Admitting, Authorize } from './admission.js';
+import type { Gate } from './gate.js';
+import type { Refusal } from './http.js';
+import type { Requirement, Resource } from './resource.js';
+
+export type NodeMiddleware = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  next: (failure?: unknown) => void,
+) => void;
+
+export type WebHandler = (request: Request) => Response | Promise<Response>;
+export type NodeHandler = (request: IncomingMessage, response: ServerResponse) => void;
+
+export interface NodeHandlerOptions {
+  readonly origin?: string;
+}
+
+const callers = new WeakMap<IncomingMessage, Caller>();
+
+export function callerOf(request: IncomingMessage): Caller | undefined {
+  return callers.get(request);
+}
+
+export function gateMiddleware(gate: Gate): NodeMiddleware {
+  return middleware(gate);
+}
+
+export function resourceMiddleware(
+  resource: Resource,
+  ...requirements: Requirement[]
+): NodeMiddleware {
+  return middleware(resource, (caller) => resource.authorize(caller, requirements));
+}
+
+export function toNodeHandler(handler: WebHandler, options: NodeHandlerOptions = {}): NodeHandler {
+  return (request, response) => {
+    void serve(handler, options, request, response).catch((failure: unknown) => {
+      response.destroy(failure instanceof Error ? failure : new Error(String(failure)));
+    });
+  };
+}
+
+function middleware(subject: Admitting, authorize?: Authorize): NodeMiddleware {
+  return (request, response, next) => {
+    void admitNode(subject, authorize, request, response).then(
+      (admitted) => {
+        if (admitted) {
+          next();
+        }
+      },
+      (failure: unknown) => {
+        next(failure);
+      },
+    );
+  };
+}
+
+async function admitNode(
+  subject: Admitting,
+  authorize: Authorize | undefined,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
+  const admission = await admit(subject, request.headers, authorize);
+  if ('refusal' in admission) {
+    writeRefusal(response, admission.refusal);
+    return false;
+  }
+  callers.set(request, admission.caller);
+  return true;
+}
+
+function writeRefusal(response: ServerResponse, refusal: Refusal): void {
+  response.writeHead(refusal.status, refusal.headers).end(refusal.body);
+}
+
+async function serve(
+  handler: WebHandler,
+  options: NodeHandlerOptions,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  const result = await handler(webRequest(request, options));
+  response.statusCode = result.status;
+  for (const [name, value] of result.headers) {
+    if (name !== 'set-cookie') {
+      response.setHeader(name, value);
+    }
+  }
+  const cookies = result.headers.getSetCookie();
+  if (cookies.length > 0) {
+    response.setHeader('set-cookie', cookies);
+  }
+  if (result.body === null || request.method === 'HEAD') {
+    response.end();
+    return;
+  }
+  await pipeline(Readable.fromWeb(result.body), response);
+}
+
+function webRequest(request: IncomingMessage, options: NodeHandlerOptions): Request {
+  const method = request.method ?? 'GET';
+  const init: RequestInit & { duplex?: 'half' } = { method, headers: webHeaders(request) };
+  if (method !== 'GET' && method !== 'HEAD') {
+    init.body = Readable.toWeb(request);
+    init.duplex = 'half';
+  }
+  return new Request(new URL(request.url ?? '/', requestOrigin(request, options)), init);
+}
+
+function requestOrigin(request: IncomingMessage, options: NodeHandlerOptions): string {
+  if (options.origin !== undefined) {
+    return options.origin;
+  }
+  const scheme = 'encrypted' in request.socket && request.socket.encrypted ? 'https' : 'http';
+  return `${scheme}://${request.headers.host ?? 'localhost'}`;
+}
+
+function webHeaders(request: IncomingMessage): Headers {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(request.headers)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined) {
+        headers.append(name, item);
+      }
+    }
+  }
+  return headers;
+}

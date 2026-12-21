@@ -1,0 +1,211 @@
+import * as oauth from 'oauth4webapi';
+import type { CryptoKeyPair } from 'oauth4webapi';
+import type { ClientAuth } from './clientauth.js';
+import { IsisError } from './errors.js';
+import type { Issuer } from './issuer.js';
+import { oauthClient, requestOptions } from './oauth.js';
+import { TokenEndpoint } from './tokenendpoint.js';
+import type { Tokens } from './tokenendpoint.js';
+
+export const TOKEN_RENEWAL_MARGIN_MS = 60_000;
+
+export interface ServiceConfig {
+  readonly clientId: string;
+  readonly auth: ClientAuth;
+  readonly dpopKey?: CryptoKeyPair;
+}
+
+export type ResourceFetch = (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<Response>;
+
+export class TokenSource {
+  readonly #issuer: Issuer;
+  readonly #renew: () => Promise<Tokens>;
+  #current: Tokens | undefined;
+  #inflight: Promise<Tokens> | undefined;
+
+  constructor(issuer: Issuer, renew: () => Promise<Tokens>) {
+    this.#issuer = issuer;
+    this.#renew = renew;
+  }
+
+  async token(): Promise<Tokens> {
+    if (this.#current !== undefined && this.#isValid(this.#current)) {
+      return this.#current;
+    }
+    this.#inflight ??= this.#fetch();
+    return this.#inflight;
+  }
+
+  async #fetch(): Promise<Tokens> {
+    try {
+      this.#current = await this.#renew();
+      return this.#current;
+    } finally {
+      this.#inflight = undefined;
+    }
+  }
+
+  #isValid(tokens: Tokens): boolean {
+    return (
+      tokens.expiresAt === undefined ||
+      tokens.expiresAt.getTime() - TOKEN_RENEWAL_MARGIN_MS > this.#issuer.now().getTime()
+    );
+  }
+}
+
+interface Outgoing {
+  readonly url: URL;
+  readonly method: string;
+  readonly headers: Headers;
+  readonly body: oauth.ProtectedResourceRequestBody;
+  readonly signal: AbortSignal | undefined;
+  readonly replayable: boolean;
+}
+
+interface Delivery {
+  readonly response: Response;
+  readonly demandsNonce: boolean;
+}
+
+export class ServiceClient {
+  readonly #issuer: Issuer;
+  readonly #endpoint: TokenEndpoint;
+  readonly #dpop: oauth.DPoPHandle | undefined;
+
+  constructor(issuer: Issuer, config: ServiceConfig) {
+    if (config.clientId === '') {
+      throw new IsisError('isis: clientId is required');
+    }
+    if ((config.auth as ClientAuth | undefined) === undefined) {
+      throw new IsisError('isis: client authentication is required');
+    }
+    this.#issuer = issuer;
+    this.#dpop =
+      config.dpopKey === undefined
+        ? undefined
+        : oauth.DPoP(oauthClient(config.clientId, issuer), config.dpopKey, {
+            [oauth.modifyAssertion]: (_header, payload) => {
+              payload.iat = Math.floor(issuer.now().getTime() / 1000);
+            },
+          });
+    this.#endpoint = new TokenEndpoint(issuer, config.clientId, config.auth, this.#dpop);
+  }
+
+  tokenSource(resource: string, ...scopes: string[]): TokenSource {
+    return new TokenSource(this.#issuer, () => this.#endpoint.clientCredentials(resource, scopes));
+  }
+
+  fetch(resource: string, ...scopes: string[]): ResourceFetch {
+    const source = this.tokenSource(resource, ...scopes);
+    return async (input, init) => {
+      const outgoing = await outgoingOf(input, init);
+      const tokens = await source.token();
+      const first = await this.#deliver(outgoing, tokens);
+      if (!first.demandsNonce || !outgoing.replayable) {
+        return first.response;
+      }
+      await first.response.body?.cancel();
+      return (await this.#deliver(outgoing, tokens)).response;
+    };
+  }
+
+  exchange(subjectToken: string, targetUri: string, ...scopes: string[]): Promise<Tokens> {
+    return this.#endpoint.exchange(subjectToken, targetUri, scopes);
+  }
+
+  async #deliver(outgoing: Outgoing, tokens: Tokens): Promise<Delivery> {
+    const bound = tokens.tokenType === 'dpop';
+    if (bound && this.#dpop === undefined) {
+      throw new IsisError('isis: the access token is DPoP-bound but no dpopKey is configured');
+    }
+    const options = {
+      ...requestOptions({
+        transport: this.#issuer.fetch,
+        allowInsecureRequests: this.#issuer.allowInsecureRequests,
+      }),
+      ...(bound ? { DPoP: this.#dpop } : {}),
+      ...(outgoing.signal === undefined ? {} : { signal: outgoing.signal }),
+    };
+    try {
+      const response = await oauth.protectedResourceRequest(
+        tokens.accessToken,
+        outgoing.method,
+        outgoing.url,
+        outgoing.headers,
+        outgoing.body,
+        options,
+      );
+      return { response, demandsNonce: false };
+    } catch (failure) {
+      if (failure instanceof oauth.WWWAuthenticateChallengeError) {
+        return {
+          response: failure.response,
+          demandsNonce:
+            this.#dpop !== undefined &&
+            oauth.isDPoPNonceError(failure) &&
+            failure.response.headers.has('dpop-nonce'),
+        };
+      }
+      throw failure;
+    }
+  }
+}
+
+async function outgoingOf(input: string | URL | Request, init?: RequestInit): Promise<Outgoing> {
+  const request = input instanceof Request ? input : undefined;
+  const headers = new Headers(init?.headers ?? request?.headers);
+  const body = await bodyOf(init?.body, request, headers);
+  return {
+    url: new URL(targetOf(input)),
+    method: (init?.method ?? request?.method ?? 'GET').toUpperCase(),
+    headers,
+    body: body.value,
+    signal: init?.signal ?? request?.signal,
+    replayable: body.replayable,
+  };
+}
+
+function targetOf(input: string | URL | Request): string {
+  if (input instanceof Request) {
+    return input.url;
+  }
+  return input instanceof URL ? input.href : input;
+}
+
+interface Body {
+  readonly value: oauth.ProtectedResourceRequestBody;
+  readonly replayable: boolean;
+}
+
+async function bodyOf(
+  supplied: RequestInit['body'],
+  request: Request | undefined,
+  headers: Headers,
+): Promise<Body> {
+  if (supplied === undefined && request !== undefined) {
+    return request.body === null
+      ? { value: null, replayable: true }
+      : { value: await request.clone().arrayBuffer(), replayable: true };
+  }
+  if (supplied === undefined || supplied === null) {
+    return { value: null, replayable: true };
+  }
+  if (typeof supplied === 'string' || supplied instanceof URLSearchParams) {
+    return { value: supplied, replayable: true };
+  }
+  if (supplied instanceof ArrayBuffer || supplied instanceof Uint8Array) {
+    return { value: supplied, replayable: true };
+  }
+  if (supplied instanceof ReadableStream) {
+    return { value: supplied, replayable: false };
+  }
+  const serialised = new Response(supplied);
+  const contentType = serialised.headers.get('content-type');
+  if (contentType !== null && !headers.has('content-type')) {
+    headers.set('content-type', contentType);
+  }
+  return { value: await serialised.arrayBuffer(), replayable: true };
+}

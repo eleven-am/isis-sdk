@@ -1,0 +1,100 @@
+//go:build integration
+
+package integration
+
+import (
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	isis "github.com/eleven-am/isis-sdk/go"
+	"github.com/eleven-am/isis-sdk/go/integration/itstack"
+)
+
+type envoyTransport struct {
+	envoy *url.URL
+	base  http.RoundTripper
+}
+
+func (transport envoyTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if !strings.HasSuffix(request.URL.Hostname(), ".sdk.test") {
+		return transport.base.RoundTrip(request)
+	}
+	forwarded := request.Clone(request.Context())
+	forwarded.Host = request.URL.Host
+	forwarded.URL.Scheme, forwarded.URL.Host = transport.envoy.Scheme, transport.envoy.Host
+	return transport.base.RoundTrip(forwarded)
+}
+
+func (world *stack) issuerFor(t *testing.T, options ...isis.Option) *isis.Issuer {
+	t.Helper()
+	envoy, err := url.Parse(world.Origins.Envoy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Timeout: 20 * time.Second, Transport: envoyTransport{envoy: envoy, base: http.DefaultTransport}}
+	issuer, err := isis.Discover(t.Context(), world.Origins.Issuer, append([]isis.Option{isis.WithHTTPClient(client)}, options...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return issuer
+}
+
+func listen(t *testing.T, address string, handler http.Handler) {
+	t.Helper()
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(handler)
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
+}
+
+type observed struct {
+	caller isis.Caller
+	found  bool
+	path   string
+}
+
+func (world *stack) upstream(t *testing.T, issuer *isis.Issuer, seen chan<- observed) {
+	t.Helper()
+	gates := map[string]*isis.Gate{
+		world.Applications.Plain.Host: issuer.Gate("https://" + world.Applications.Plain.Host),
+		world.Applications.Vault.Host: issuer.Gate("https://" + world.Applications.Vault.Host),
+	}
+	handler := http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		gate, known := gates[request.Host]
+		if !known {
+			http.Error(response, "unknown host", http.StatusMisdirectedRequest)
+			return
+		}
+		gate.Middleware(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+			caller, found := isis.CallerFrom(request.Context())
+			seen <- observed{caller: caller, found: found, path: request.URL.Path}
+			response.WriteHeader(http.StatusOK)
+		})).ServeHTTP(response, request)
+	})
+	listen(t, itstack.UpstreamAddress, handler)
+}
+
+func awaitObserved(t *testing.T, seen <-chan observed) observed {
+	t.Helper()
+	select {
+	case caller := <-seen:
+		return caller
+	case <-time.After(5 * time.Second):
+		t.Fatal("the upstream saw no request")
+		return observed{}
+	}
+}
+
+func asOAuth(err error, target **isis.OAuthError) bool {
+	return errors.As(err, target)
+}

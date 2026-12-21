@@ -1,0 +1,115 @@
+[
+  {
+    "name": "person",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiYXQrand0In0.eyJhY3IiOiJwaHIiLCJhdWQiOiJodHRwczovL2hlcm1lcy5leGFtcGxlLnRlc3QvbWNwIiwiYXV0aF90aW1lIjoxNzk3NzY3NzAwLCJjbGllbnRfaWQiOiJjbGllbnQtMTIzIiwiZXhwIjoxNzk3NzcxNjAwLCJncm91cHMiOlsiZmFtaWx5Il0sImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsImp0aSI6ImRhNjAwNWY0LTdjZTctNDdlOC05NTE5LTllN2IzNjA3ZmI2ZCIsIm1heV9hY3QiOnsic3ViIjoiaGVybWVzLWludHJvc3BlY3Rpb24ifSwibmJmIjoxNzk3NzY4MDAwLCJzY29wZSI6Imhlcm1lcy5yZWFkIGhlcm1lcy5hZ2VudCIsInN1YiI6InVzZXItMTIzIiwic3ViamVjdF90eXBlIjoidXNlciJ9.hwW5R1YE_m5-TQUuT_17MSRvHxlYin5Q3VjR7qnU2ImQwd9WWIBk9O5rY0lpLsXhTcJNJBLpBFzX0WLAvf7RycBbvdIXNx5tG5OIQmJbygfy0NmKyPqGmYrgzkTZQNiIn2lUO30Jt2Yoj6L6l9OglfF1B7XC1oj4pZ9SPdRQCC3Grqww3wcWEuHuPa4OEGrACDMZQAUcO59fBKa90iZly5Fu8zEb2gETDu7SlPwWVM9qVeJzqInnu8fk5Xi6a1mGbS5oztrKZqI16o7Vt8aQnELuIenH6uiZdXOGX3suOHhr1E9Y3jrTMMprrWtfsTO1JXhAaFhRn14j9eIg9IZ2qmtQGItOpL1RT2n1bBg-5-gROHm15BfjYecTnoQA1oSJokmcipHy1XOSecmQVnAlHr-lplioCEmTaMd6s12ooIpfPxVKoZRyDLYl36hjE5f_7vXCBCq7IknoEitzZ-j_J8yjmD4tXC5FWlPGcQXGSvZgBMO3yNii97gjTA-HySap",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://hermes.example.test/mcp",
+      "typ": "at+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "at+jwt"
+    },
+    "expected_claims": {
+      "acr": "phr",
+      "aud": "https://hermes.example.test/mcp",
+      "auth_time": 1797767700,
+      "client_id": "client-123",
+      "exp": 1797771600,
+      "groups": [
+        "family"
+      ],
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "da6005f4-7ce7-47e8-9519-9e7b3607fb6d",
+      "may_act": {
+        "sub": "hermes-introspection"
+      },
+      "nbf": 1797768000,
+      "scope": "hermes.read hermes.agent",
+      "sub": "user-123",
+      "subject_type": "user"
+    }
+  },
+  {
+    "name": "person_dpop_bound_with_actor",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiYXQrand0In0.eyJhY3IiOiJwaHIiLCJhY3QiOnsic3ViIjoiY2xpZW50LWFjdG9yIn0sImF1ZCI6Imh0dHBzOi8vaGVybWVzLmV4YW1wbGUudGVzdC9tY3AiLCJhdXRoX3RpbWUiOjE3OTc3Njc3MDAsImNsaWVudF9pZCI6ImNsaWVudC0xMjMiLCJjbmYiOnsiamt0IjoiMFpjT0NPUlpOWXktRFdwcXEzMGpaeUpHSFROMGQySGdsQlYzdWlndUE0SSJ9LCJleHAiOjE3OTc3NzE2MDAsImdyb3VwcyI6WyJmYW1pbHkiXSwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwianRpIjoiYTViYzZmOTktZjlmMy00NDkwLWExYTEtZWI5ZjU4NjY0NzZkIiwibWF5X2FjdCI6eyJzdWIiOiJoZXJtZXMtaW50cm9zcGVjdGlvbiJ9LCJuYmYiOjE3OTc3NjgwMDAsInNjb3BlIjoiaGVybWVzLnJlYWQiLCJzdWIiOiJ1c2VyLTEyMyIsInN1YmplY3RfdHlwZSI6InVzZXIifQ.XIOW1vNaLfVhci51Lz2VbjImPG98ksM8Ni7ZOr845vZuj5NtQtZvfwSw9mTyMA_1pKC_PIEiXs3PhTC5tdAB5WkAZH6f-Gi4nxoWpdaEwS97nEAIAnEcgms6qYVMsg4DUkzVsQPr1fiSSSxcVirxkSTUMeN9_Hbj3oS0594cHSKCyBxaYmOPuEB48bA3f1MUrpljlKXXLWydL1dnGUlNqJ5nHQvW0YmVYYhqc82FPlfzth0D65ysfBnaxiD96zXm31HCvI2ghW8sydF8PVUC1jhwWRfEgstPlcRbPLWbizR-5YidxcDkZl9IXrqxJO9fJkdxK1nl7wxBPlnQvEiVeApKi0yZUBSKAZlziEieBXlklVr40QwRiT-DphgkRozF6SvDz-bRszVKeq0o1loc9Z9oGqVZx6k6CHgbSHp4AAmVnn1n0igr5n7gbMAFMP2cq4UWdsf-u3TRRR7jEPTKdmifceoD5Iwpkc39QroV8QER06z1htmQIPJ0Rh2ekwEI",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://hermes.example.test/mcp",
+      "typ": "at+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "at+jwt"
+    },
+    "expected_claims": {
+      "acr": "phr",
+      "act": {
+        "sub": "client-actor"
+      },
+      "aud": "https://hermes.example.test/mcp",
+      "auth_time": 1797767700,
+      "client_id": "client-123",
+      "cnf": {
+        "jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
+      },
+      "exp": 1797771600,
+      "groups": [
+        "family"
+      ],
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "a5bc6f99-f9f3-4490-a1a1-eb9f5866476d",
+      "may_act": {
+        "sub": "hermes-introspection"
+      },
+      "nbf": 1797768000,
+      "scope": "hermes.read",
+      "sub": "user-123",
+      "subject_type": "user"
+    }
+  },
+  {
+    "name": "service",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiYXQrand0In0.eyJhdWQiOiJodHRwczovL2hlcm1lcy5leGFtcGxlLnRlc3QvbWNwIiwiY2xpZW50X2lkIjoiY2xpZW50LTEyMyIsImV4cCI6MTc5Nzc3MTYwMCwiZ3JvdXBzIjpbInN5bmMiXSwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwianRpIjoiOWFjMjI0NzgtMDJjYy00MmM4LTlhYTUtNmVjYWI0MGE5MzkwIiwibWF5X2FjdCI6eyJzdWIiOiJoZXJtZXMtaW50cm9zcGVjdGlvbiJ9LCJuYmYiOjE3OTc3NjgwMDAsIm93bmVyX2lkIjoidXNlci0xMjMiLCJzY29wZSI6Imhlcm1lcy5yZWFkIiwic3ViIjoic2VydmljZS00NTYiLCJzdWJqZWN0X3R5cGUiOiJzZXJ2aWNlIn0.aOFT60Zc7j1bIAGw11f0hiz_actr5eJTVLIgOdI3abXrE18v6AAcwUa12Algt-30BuWmBvQCltraI_htdIzqmjDGPmo6VwbWhl48EWhQWp_rr0DONwAWkCNk3Ixpx3RGOEVzhStPT-iLtFfFNSpBXPj2uhrR5lAqfOaIs11OeacgRyTx7CTeehjvHlDDJhnWCoLcDTCy8URgET4nd45CW2ztuhOwOaUf6D_CjLAL0qVSYCvC4Ya9CZQVIimFVfMN28dFfuGazCZsK48DMmbnfg3mIy5JKMyOCDicjngyzZ8V5sa3JnywLhYABhcuOTrii2_YV6tmRR5k2d6DjmrsPfoGSI9WMrbgAPX2GR0j0AVy3e8xc1SoVY2Ir2eeenLcNfLfeYPmSmln9EZVpW7_oePjF66nwsuLaIrTKOIeRmlVPjXwciLteb3hvTOdTlpYBqp6YEIgIgUMmCTKqz4Z364zYvPW4P1r6T9TFez6MI8fn34AMk8Ym3FNFCnpKM9V",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://hermes.example.test/mcp",
+      "typ": "at+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "at+jwt"
+    },
+    "expected_claims": {
+      "aud": "https://hermes.example.test/mcp",
+      "client_id": "client-123",
+      "exp": 1797771600,
+      "groups": [
+        "sync"
+      ],
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "9ac22478-02cc-42c8-9aa5-6ecab40a9390",
+      "may_act": {
+        "sub": "hermes-introspection"
+      },
+      "nbf": 1797768000,
+      "owner_id": "user-123",
+      "scope": "hermes.read",
+      "sub": "service-456",
+      "subject_type": "service"
+    }
+  }
+]
