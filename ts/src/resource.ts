@@ -1,4 +1,5 @@
 import { protectRequests } from './admission.js';
+import type { CallerHandler } from './admission.js';
 import { parseAddress } from './address.js';
 import type { Caller } from './caller.js';
 import { callerFromClaims, hasConfirmation, hasScope } from './caller.js';
@@ -41,7 +42,7 @@ export function requireScope(...scopes: string[]): Requirement {
   return new Requirement(scopes);
 }
 
-export type ResourceHandler = (request: Request, caller: Caller) => Response | Promise<Response>;
+export type ResourceHandler = CallerHandler;
 
 export class Resource {
   readonly uri: string;

@@ -1,6 +1,7 @@
 import type { Caller } from './caller.js';
 import { callerFromClaims } from './caller.js';
 import { protectRequests } from './admission.js';
+import type { CallerHandler } from './admission.js';
 import { KeysUnavailableError, NoCredentialError } from './errors.js';
 import { readHeader, statusRefusal } from './http.js';
 import type { HeaderSource, Refusal } from './http.js';
@@ -8,7 +9,7 @@ import type { TypedVerifier } from './jwt.js';
 
 export const ASSERTION_HEADER = 'x-isis-assertion';
 
-export type GateHandler = (request: Request, caller: Caller) => Response | Promise<Response>;
+export type GateHandler = CallerHandler;
 
 export class Gate {
   readonly #verifier: TypedVerifier;

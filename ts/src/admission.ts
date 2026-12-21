@@ -8,6 +8,8 @@ export interface Admitting {
   refusal(failure: unknown): Refusal;
 }
 
+export type CallerHandler = (request: Request, caller: Caller) => Response | Promise<Response>;
+
 export type Authorize = (caller: Caller) => Refusal | undefined;
 
 export type Admission = { readonly caller: Caller } | { readonly refusal: Refusal };
@@ -32,7 +34,7 @@ export async function admit(
 
 export function protectRequests(
   subject: Admitting,
-  handler: (request: Request, caller: Caller) => Response | Promise<Response>,
+  handler: CallerHandler,
   authorize?: Authorize,
 ): (request: Request) => Promise<Response> {
   return async (request) => {

@@ -25,6 +25,7 @@ export {
 } from './errors.js';
 export type { InvalidTokenReason } from './errors.js';
 export { Gate } from './gate.js';
+export type { CallerHandler } from './admission.js';
 export type { GateHandler } from './gate.js';
 export type { HeaderMap, HeaderSource, Refusal } from './http.js';
 export type { Introspection } from './introspection.js';

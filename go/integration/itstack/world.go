@@ -2,7 +2,10 @@
 
 package itstack
 
-import "crypto/ecdsa"
+import (
+	"crypto/ecdsa"
+	"fmt"
+)
 
 type Origins struct {
 	Issuer          string `json:"issuer"`
@@ -82,5 +85,9 @@ type World struct {
 }
 
 func (world *World) Scope(name string) string {
-	return world.Scopes[name]
+	scope, seeded := world.Scopes[name]
+	if !seeded {
+		panic(fmt.Sprintf("itstack: scope %q was not seeded", name))
+	}
+	return scope
 }

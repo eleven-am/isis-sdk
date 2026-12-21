@@ -166,6 +166,23 @@ Next.js route handler:
 export const GET = gate.protect((_request, caller) => Response.json({ subject: caller.subject }));
 ```
 
+### Custom framework integration
+
+`resource.authorize(caller, requirements)` checks an already verified `Caller` against `requireScope(...)` requirements. It returns a `Refusal` (status and headers to send) or `undefined` when the caller may proceed. Use it with `resource.verify(headers)` and `resource.refusal(failure)` when no adapter fits your framework:
+
+```ts
+try {
+  const caller = await resource.verify(request.headers);
+  const refusal = resource.authorize(caller, [requireScope('things.read')]);
+  if (refusal !== undefined) {
+    return send(refusal);
+  }
+  return handle(caller);
+} catch (failure) {
+  return send(resource.refusal(failure));
+}
+```
+
 ## Errors
 
 Every failure extends `IsisError`: `InvalidTokenError` (with a `reason`), `NoCredentialError`, `KeysUnavailableError`, `IntrospectionUnavailableError`, `OAuthError` (with the OAuth `code`), `StateMismatchError`, `NonceMismatchError`, `IssuerMismatchError`, `InvalidReturnToError`. `refusal()` maps them to 401, 403 or 503 responses.
