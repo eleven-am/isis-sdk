@@ -34,6 +34,7 @@ type keyFetch struct {
 type keySet struct {
 	uri         string
 	client      *http.Client
+	algorithms  []jose.SignatureAlgorithm
 	maxAge      time.Duration
 	minInterval time.Duration
 	expiry      time.Duration
@@ -45,12 +46,12 @@ type keySet struct {
 	inflight    *keyFetch
 }
 
-func newKeySet(uri string, client *http.Client, maxAge time.Duration, minInterval time.Duration, expiry time.Duration) *keySet {
-	return &keySet{uri: uri, client: client, maxAge: maxAge, minInterval: minInterval, expiry: expiry}
+func newKeySet(uri string, client *http.Client, algorithms []jose.SignatureAlgorithm, maxAge time.Duration, minInterval time.Duration, expiry time.Duration) *keySet {
+	return &keySet{uri: uri, client: client, algorithms: algorithms, maxAge: maxAge, minInterval: minInterval, expiry: expiry}
 }
 
 func (set *keySet) VerifySignature(ctx context.Context, raw string) ([]byte, error) {
-	signed, err := jose.ParseSigned(raw, signingAlgorithms)
+	signed, err := jose.ParseSigned(raw, set.algorithms)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
@@ -80,9 +81,10 @@ func (snapshot keySnapshot) verify(signed *jose.JSONWebSignature) ([]byte, error
 	if len(signed.Signatures) != 1 {
 		return nil, fmt.Errorf("%w: expected one signature", ErrMalformed)
 	}
-	keyID := signed.Signatures[0].Header.KeyID
-	for _, key := range (&jose.JSONWebKeySet{Keys: snapshot.keys}).Key(keyID) {
-		if key.Algorithm != "" && key.Algorithm != string(jose.RS256) {
+	header := signed.Signatures[0].Header
+	keyID := header.KeyID
+	for _, key := range snapshot.candidates(keyID) {
+		if key.Algorithm != "" && key.Algorithm != header.Algorithm {
 			continue
 		}
 		if payload, err := signed.Verify(key.Key); err == nil {
@@ -90,6 +92,16 @@ func (snapshot keySnapshot) verify(signed *jose.JSONWebSignature) ([]byte, error
 		}
 	}
 	return nil, fmt.Errorf("%w: no published key verifies the signature (kid %q)", ErrSignature, keyID)
+}
+
+func (snapshot keySnapshot) candidates(keyID string) []jose.JSONWebKey {
+	if keyID != "" {
+		return (&jose.JSONWebKeySet{Keys: snapshot.keys}).Key(keyID)
+	}
+	if len(snapshot.keys) == 1 {
+		return snapshot.keys
+	}
+	return nil
 }
 
 func (set *keySet) held(ctx context.Context) (keySnapshot, error) {

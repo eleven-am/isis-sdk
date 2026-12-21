@@ -1,0 +1,75 @@
+{
+  "cloudflare": {
+    "claimSet": "standard",
+    "algorithms": [
+      "RS256"
+    ],
+    "accessTokenType": "JWT",
+    "assertionType": "JWT",
+    "assertionHeader": "cf-access-jwt-assertion",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "32eafc7626e974616deaf0dca5b9a0e5b8bb1b4e5f5c3e8e3b0d4e4b8c1f0a2d",
+    "issuer": "https://team.cloudflareaccess.com"
+  },
+  "edwards": {
+    "claimSet": "standard",
+    "algorithms": [
+      "EdDSA"
+    ],
+    "accessTokenType": "at+jwt",
+    "assertionType": "",
+    "assertionHeader": "",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "api://orders",
+    "issuer": "https://idp.example.test"
+  },
+  "isis": {
+    "claimSet": "isis",
+    "algorithms": [
+      "RS256"
+    ],
+    "accessTokenType": "at+jwt",
+    "assertionType": "isis-assertion+jwt",
+    "assertionHeader": "x-isis-assertion",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "https://app.example.test",
+    "issuer": "https://auth.example.test"
+  },
+  "keycloak": {
+    "claimSet": "standard",
+    "algorithms": [
+      "RS256",
+      "ES256",
+      "EdDSA"
+    ],
+    "accessTokenType": "JWT",
+    "assertionType": "",
+    "assertionHeader": "",
+    "groupsClaim": [
+      "realm_access",
+      "roles"
+    ],
+    "audience": "home-app",
+    "issuer": "https://sso.example.test/realms/home"
+  },
+  "pomerium": {
+    "claimSet": "standard",
+    "algorithms": [
+      "ES256"
+    ],
+    "accessTokenType": "JWT",
+    "assertionType": "JWT",
+    "assertionHeader": "x-pomerium-jwt-assertion",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "app.example.test",
+    "issuer": "app.example.test"
+  }
+}

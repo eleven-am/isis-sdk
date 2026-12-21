@@ -5,6 +5,7 @@ import type { ClientAuth } from './clientauth.js';
 import {
   InvalidReturnToError,
   InvalidTokenError,
+  EndSessionUnavailableError,
   IsisError,
   IssuerMismatchError,
   OAuthError,
@@ -52,7 +53,7 @@ export interface SignedIn {
   readonly tokens: Tokens;
   readonly idToken: string;
   readonly scopes: readonly string[];
-  readonly sessionId: string;
+  readonly sessionId?: string;
   readonly returnTo: string;
 }
 
@@ -134,7 +135,7 @@ export class App {
   signOutUrl(idToken: string, postLogoutUri: string, state: string): string {
     const endpoint = this.#issuer.metadata.end_session_endpoint;
     if (typeof endpoint !== 'string' || endpoint === '') {
-      throw new IsisError('isis: the issuer does not advertise an end_session_endpoint');
+      throw new EndSessionUnavailableError();
     }
     const location = new URL(endpoint);
     location.searchParams.set('client_id', this.#clientId);
@@ -199,25 +200,36 @@ export class App {
 
   async #signedIn(result: AuthorizationCodeTokens, flow: Flow): Promise<SignedIn> {
     const { tokens, idToken, idClaims } = result;
-    await checkIdToken(this.#issuer.keys, idToken, tokens.accessToken, idClaims);
+    await checkIdToken(this.#issuer, idToken, tokens.accessToken, idClaims);
     const identity = Object.fromEntries(
       Object.entries(idClaims).filter(([name]) => name !== 'scope' && name !== 'exp'),
     );
     const caller = callerFromClaims(
       { ...identity, credential: 'session', subject_type: 'user', client_id: this.#clientId },
+      this.#issuer.profile,
       'session',
     );
-    if (typeof idClaims.sid !== 'string') {
-      throw new InvalidTokenError('malformed', 'sid must be a string');
-    }
+    const sessionId = this.#sessionIdOf(idClaims);
     return {
       caller,
       tokens,
       idToken,
       scopes: tokens.scopes,
-      sessionId: idClaims.sid,
+      ...(sessionId === undefined ? {} : { sessionId }),
       returnTo: flow.returnTo,
     };
+  }
+
+  #sessionIdOf(idClaims: oauth.IDToken): string | undefined {
+    const { sid } = idClaims;
+    const required = this.#issuer.profile.requiresSessionId();
+    if (typeof sid === 'string' && !(required && sid === '')) {
+      return sid;
+    }
+    if ((sid === undefined || sid === null) && !required) {
+      return undefined;
+    }
+    throw new InvalidTokenError('malformed', 'sid must be a non-empty string');
   }
 }
 

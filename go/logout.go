@@ -28,9 +28,13 @@ type logoutClaims struct {
 }
 
 func (app *App) verifyLogoutToken(ctx context.Context, raw string) (LogoutNotice, error) {
-	var claims logoutClaims
-	if _, err := app.issuer.typedVerifier(typeLogoutToken, app.config.ClientID).verify(ctx, raw, &claims); err != nil {
+	payload, err := app.issuer.typedVerifier(typeLogoutToken, app.config.ClientID).verify(ctx, raw)
+	if err != nil {
 		return LogoutNotice{}, err
+	}
+	var claims logoutClaims
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return LogoutNotice{}, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
 	if _, announced := claims.Events[backChannelEvent]; !announced {
 		return LogoutNotice{}, fmt.Errorf("%w: logout event missing", ErrMalformed)

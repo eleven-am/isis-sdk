@@ -39,7 +39,7 @@ func (world *stack) issuerFor(t *testing.T, options ...isis.Option) *isis.Issuer
 		t.Fatal(err)
 	}
 	client := &http.Client{Timeout: 20 * time.Second, Transport: envoyTransport{envoy: envoy, base: http.DefaultTransport}}
-	issuer, err := isis.Discover(t.Context(), world.Origins.Issuer, append([]isis.Option{isis.WithHTTPClient(client)}, options...)...)
+	issuer, err := isis.Discover(t.Context(), world.Origins.Issuer, append([]isis.Option{isis.WithHTTPClient(client), isis.WithAllowInsecureRequests()}, options...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,9 +75,13 @@ type observed struct {
 
 func (world *stack) upstream(t *testing.T, issuer *isis.Issuer, seen chan<- observed) {
 	t.Helper()
-	gates := map[string]*isis.Gate{
-		world.Applications.Plain.Host: issuer.Gate("https://" + world.Applications.Plain.Host),
-		world.Applications.Vault.Host: issuer.Gate("https://" + world.Applications.Vault.Host),
+	gates := map[string]*isis.Gate{}
+	for _, host := range []string{world.Applications.Plain.Host, world.Applications.Vault.Host} {
+		gate, err := issuer.Gate("https://" + host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gates[host] = gate
 	}
 	handler := http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		gate, known := gates[request.Host]

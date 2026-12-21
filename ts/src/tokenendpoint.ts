@@ -1,7 +1,8 @@
+import { decodeProtectedHeader } from 'jose';
 import * as oauth from 'oauth4webapi';
 import { parseChallenge } from './challenge.js';
 import type { ClientAuth } from './clientauth.js';
-import { InvalidTokenError, NonceMismatchError, OAuthError } from './errors.js';
+import { InvalidTokenError, IsisError, NonceMismatchError, OAuthError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
 
@@ -42,6 +43,9 @@ export class TokenEndpoint {
     auth: ClientAuth,
     dpop: oauth.DPoPHandle | undefined,
   ) {
+    if (!issuer.metadata.token_endpoint) {
+      throw new IsisError('isis: the issuer does not advertise a token_endpoint');
+    }
     this.#issuer = issuer;
     this.#clientId = clientId;
     this.#auth = auth;
@@ -68,7 +72,7 @@ export class TokenEndpoint {
       async (response, client) => {
         const processed = await oauth.processAuthorizationCodeResponse(
           this.#issuer.metadata,
-          client,
+          { ...client, id_token_signed_response_alg: await this.#idTokenAlgorithm(response) },
           response,
           { expectedNonce: nonce, requireIdToken: true },
         );
@@ -81,6 +85,19 @@ export class TokenEndpoint {
         return { tokens: this.#tokens(processed), idToken: processed.id_token, idClaims };
       },
     );
+  }
+
+  async #idTokenAlgorithm(response: Response): Promise<string> {
+    const { algorithms } = this.#issuer.profile;
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => undefined)) as { id_token?: unknown } | undefined;
+    const declared =
+      typeof body?.id_token === 'string' ? headerAlgorithm(body.id_token) : undefined;
+    return declared !== undefined && algorithms.includes(declared)
+      ? declared
+      : (algorithms[0] as string);
   }
 
   refresh(refreshToken: string): Promise<Tokens> {
@@ -174,6 +191,14 @@ export class TokenEndpoint {
         ? {}
         : { expiresAt: new Date(this.#issuer.now().getTime() + response.expires_in * 1000) }),
     };
+  }
+}
+
+function headerAlgorithm(token: string): string | undefined {
+  try {
+    return decodeProtectedHeader(token).alg;
+  } catch {
+    return undefined;
   }
 }
 

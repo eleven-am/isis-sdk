@@ -26,12 +26,21 @@ type world struct {
 func newWorld(t *testing.T, options ...isis.Option) world {
 	t.Helper()
 	fake := isistest.NewServer(t)
-	options = append([]isis.Option{isis.WithHTTPClient(fake.HTTPClient())}, options...)
+	options = append([]isis.Option{isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests()}, options...)
 	issuer, err := isis.Discover(context.Background(), fake.URL(), options...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return world{fake: fake, issuer: issuer}
+}
+
+func gateOf(t *testing.T, issuer *isis.Issuer, audience string) *isis.Gate {
+	t.Helper()
+	gate, err := issuer.Gate(audience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gate
 }
 
 func ecKey(t *testing.T) *ecdsa.PrivateKey {

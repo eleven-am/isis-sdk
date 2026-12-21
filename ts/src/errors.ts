@@ -95,6 +95,12 @@ export class IntrospectionUnavailableError extends IsisError {
   }
 }
 
+export class EndSessionUnavailableError extends IsisError {
+  constructor() {
+    super('isis: the issuer does not advertise an end_session_endpoint');
+  }
+}
+
 export class InvalidReturnToError extends IsisError {
   constructor() {
     super('isis: return path must be a local absolute path');

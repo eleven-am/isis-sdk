@@ -194,7 +194,7 @@ func tokenClaimsWithout(w world, tokenType string, audience string, names ...str
 func TestAssertionWithoutSubjectTypeOrCredentialIsMalformed(t *testing.T) {
 	w := newWorld(t)
 	for _, missing := range []string{"subject_type", "credential"} {
-		_, err := w.issuer.Gate(origin).Verify(gateRequest(tokenClaimsWithout(w, isistest.TypeAssertion, origin, missing)))
+		_, err := gateOf(t, w.issuer, origin).Verify(gateRequest(tokenClaimsWithout(w, isistest.TypeAssertion, origin, missing)))
 		if !errors.Is(err, isis.ErrMalformed) {
 			t.Errorf("assertion without %s: %v", missing, err)
 		}
@@ -245,7 +245,7 @@ func TestResourceAndGateNormaliseTheirAddressTheSameWay(t *testing.T) {
 	if _, err := resource.Verify(bearerRequest(w.fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: oauthCaller()}))); err != nil {
 		t.Fatalf("resource address was not canonicalised: %v", err)
 	}
-	gate := w.issuer.Gate("HTTPS://App.Example.com:443/")
+	gate := gateOf(t, w.issuer, "HTTPS://App.Example.com:443/")
 	if _, err := gate.Verify(gateRequest(w.fake.AssertionFor(origin, userCaller()))); err != nil {
 		t.Fatalf("gate origin was not canonicalised: %v", err)
 	}

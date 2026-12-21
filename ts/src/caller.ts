@@ -1,4 +1,6 @@
-import { InvalidTokenError } from './errors.js';
+import { InvalidTokenError, IsisError } from './errors.js';
+import { groupsAt } from './groups.js';
+import type { Profile } from './profile.js';
 
 export type SubjectKind = 'user' | 'service';
 export type Credential = 'session' | 'user_key' | 'oauth';
@@ -69,17 +71,6 @@ function flagClaim(claims: Claims, name: string): boolean {
   return value;
 }
 
-function listClaim(claims: Claims, name: string): string[] {
-  const value = claims[name];
-  if (value === undefined || value === null) {
-    return [];
-  }
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-    throw malformed(`${name} must be a list of strings`);
-  }
-  return [...value];
-}
-
 function numberClaim(claims: Claims, name: string): number | undefined {
   const value = claims[name];
   if (value === undefined || value === null) {
@@ -114,19 +105,19 @@ export function confirmationOf(claims: Claims): string | undefined {
   return thumbprint;
 }
 
-export function callerFromClaims(claims: Claims, defaultCredential?: Credential): Caller {
-  const kind = subjectKind(claims);
-  const credential = credentialOf(claims, defaultCredential);
+export function callerFromClaims(claims: Claims, profile: Profile, fallback?: Credential): Caller {
+  const identity =
+    profile.name === 'isis' ? isisIdentity(claims, fallback) : standardIdentity(claims, fallback);
   const subject = textClaim(claims, 'sub');
   if (subject === undefined) {
     throw malformed('sub is required');
   }
   const base = {
     subject,
-    kind,
-    credential,
-    scopes: (textClaim(claims, 'scope') ?? '').split(/\s+/).filter((scope) => scope !== ''),
-    groups: listClaim(claims, 'groups'),
+    kind: identity.kind,
+    credential: identity.credential,
+    scopes: identity.scopes,
+    groups: groupsAt(claims, profile.groupsPath),
     ...optional('clientId', textClaim(claims, 'client_id')),
     ...optional('actor', actorOf(claims)),
     ...optional('tokenId', textClaim(claims, 'jti')),
@@ -134,11 +125,66 @@ export function callerFromClaims(claims: Claims, defaultCredential?: Credential)
     ...optional('authTime', timeOf(claims, 'auth_time')),
     ...optional('acr', textClaim(claims, 'acr')),
   };
-  if (kind === 'service') {
-    return { ...base, service: serviceOf(claims) };
+  if (identity.kind === 'service') {
+    return { ...base, service: identity.service };
   }
   const person = personOf(claims);
   return person === undefined ? base : { ...base, person };
+}
+
+interface Identity {
+  readonly kind: SubjectKind;
+  readonly credential: Credential;
+  readonly scopes: string[];
+  readonly service: Service;
+}
+
+function isisIdentity(claims: Claims, fallback: Credential | undefined): Identity {
+  return {
+    kind: subjectKind(claims),
+    credential: credentialOf(claims, fallback),
+    scopes: splitScopes(textClaim(claims, 'scope')),
+    service: serviceOf(claims),
+  };
+}
+
+function standardIdentity(claims: Claims, credential: Credential | undefined): Identity {
+  if (credential === undefined) {
+    throw new IsisError('isis: a standard profile caller needs the credential of its surface');
+  }
+  return {
+    kind: isServiceAccount(claims) ? 'service' : 'user',
+    credential,
+    scopes: standardScopes(claims),
+    service: {},
+  };
+}
+
+function isServiceAccount(claims: Claims): boolean {
+  const subject = textClaim(claims, 'sub');
+  return subject !== undefined && subject === textClaim(claims, 'client_id');
+}
+
+function standardScopes(claims: Claims): string[] {
+  const scope = textClaim(claims, 'scope');
+  if (scope !== undefined) {
+    return splitScopes(scope);
+  }
+  const scp = claims.scp;
+  if (scp === undefined || scp === null) {
+    return [];
+  }
+  if (typeof scp === 'string') {
+    return splitScopes(scp);
+  }
+  if (!Array.isArray(scp) || !scp.every((item) => typeof item === 'string')) {
+    throw malformed('scp must be a string or a list of strings');
+  }
+  return [...scp];
+}
+
+function splitScopes(scope: string | undefined): string[] {
+  return (scope ?? '').split(/\s+/).filter((item) => item !== '');
 }
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {

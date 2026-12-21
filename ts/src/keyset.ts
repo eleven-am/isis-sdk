@@ -1,5 +1,10 @@
-import { compactVerify, createLocalJWKSet, errors as joseErrors } from 'jose';
-import type { JSONWebKeySet } from 'jose';
+import {
+  compactVerify,
+  createLocalJWKSet,
+  decodeProtectedHeader,
+  errors as joseErrors,
+} from 'jose';
+import type { FlattenedJWSInput, JSONWebKeySet, JWSHeaderParameters } from 'jose';
 import { InvalidTokenError, KeysUnavailableError } from './errors.js';
 import type { FetchLike } from './transport.js';
 
@@ -10,36 +15,56 @@ export const DEFAULT_KEY_EXPIRY_MS = 10 * 60_000;
 class KeySnapshot {
   readonly fetchedAt = performance.now();
   readonly #keys: ReturnType<typeof createLocalJWKSet>;
+  readonly #keyCount: number;
 
   constructor(
     jwks: JSONWebKeySet,
     readonly version: number,
   ) {
     this.#keys = createLocalJWKSet(jwks);
+    this.#keyCount = jwks.keys.length;
   }
 
   isFresh(maxAgeMs: number): boolean {
     return performance.now() - this.fetchedAt < maxAgeMs;
   }
 
-  async verify(token: string): Promise<Uint8Array> {
+  async verify(token: string, algorithms: readonly string[]): Promise<Uint8Array> {
     try {
-      return (await compactVerify(token, this.#keys, { algorithms: ['RS256'] })).payload;
+      this.#requireKeyId(token);
+      return (await compactVerify(token, this.#select, { algorithms: [...algorithms] })).payload;
     } catch (failure) {
       if (failure instanceof joseErrors.JWKSMultipleMatchingKeys) {
-        return this.#verifyAmongCandidates(token, failure);
+        return this.#verifyAmongCandidates(token, algorithms, failure);
       }
       throw classify(failure);
     }
   }
 
+  readonly #select = (header: JWSHeaderParameters, token: FlattenedJWSInput) =>
+    this.#keys(
+      typeof header.kid === 'string' && header.kid !== '' ? header : { ...header, kid: undefined },
+      token,
+    );
+
+  #requireKeyId(token: string): void {
+    const { kid } = decodeProtectedHeader(token);
+    if ((typeof kid !== 'string' || kid === '') && this.#keyCount !== 1) {
+      throw new InvalidTokenError(
+        'unknown_kid',
+        'the token names no key and the key set holds several',
+      );
+    }
+  }
+
   async #verifyAmongCandidates(
     token: string,
+    algorithms: readonly string[],
     candidates: joseErrors.JWKSMultipleMatchingKeys,
   ): Promise<Uint8Array> {
     for await (const key of candidates) {
       try {
-        return (await compactVerify(token, key, { algorithms: ['RS256'] })).payload;
+        return (await compactVerify(token, key, { algorithms: [...algorithms] })).payload;
       } catch {
         continue;
       }
@@ -92,10 +117,10 @@ export class KeySet {
     this.#settings = settings;
   }
 
-  async verify(token: string): Promise<Uint8Array> {
+  async verify(token: string, algorithms: readonly string[]): Promise<Uint8Array> {
     const known = await this.#held();
     try {
-      return await known.verify(token);
+      return await known.verify(token, algorithms);
     } catch (failure) {
       if (!isKeyMiss(failure)) {
         throw failure;
@@ -104,7 +129,7 @@ export class KeySet {
       if (refetched.version === known.version) {
         throw failure;
       }
-      return refetched.verify(token);
+      return refetched.verify(token, algorithms);
     }
   }
 

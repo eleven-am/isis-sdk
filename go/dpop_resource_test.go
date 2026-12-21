@@ -67,7 +67,7 @@ func TestResourceRefusesAProofItHasAlreadySeen(t *testing.T) {
 
 func TestResourcesOfOneProcessShareOneReplayStore(t *testing.T) {
 	w := newWorld(t)
-	second, err := isis.Discover(context.Background(), w.fake.URL(), isis.WithHTTPClient(w.fake.HTTPClient()))
+	second, err := isis.Discover(context.Background(), w.fake.URL(), isis.WithHTTPClient(w.fake.HTTPClient()), isis.WithAllowInsecureRequests())
 	if err != nil {
 		t.Fatal(err)
 	}

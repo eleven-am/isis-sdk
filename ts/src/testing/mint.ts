@@ -1,12 +1,13 @@
 import { exportJWK, exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import type { JWK } from 'jose';
 import type { Caller } from '../caller.js';
-import { TYPE_ACCESS_TOKEN, TYPE_ASSERTION, TYPE_LOGOUT_TOKEN } from '../jwt.js';
+import { TYPE_ACCESS_TOKEN, TYPE_ASSERTION, TYPE_LOGOUT_TOKEN } from '../profile.js';
 
 const SIGNING_KEY_BITS = 3072;
 const ASSERTION_LIFETIME_SECONDS = 60;
 const LOGOUT_TOKEN_LIFETIME_SECONDS = 120;
 const ACCESS_TOKEN_LIFETIME_SECONDS = 3600;
+const GENERIC_TYPE = 'JWT';
 
 export const BACK_CHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 
@@ -15,6 +16,15 @@ export interface AccessTokenSpec {
   readonly caller: Caller;
   readonly lifetimeSeconds?: number;
   readonly thumbprint?: string;
+}
+
+export type SigningAlgorithm = 'RS256' | 'ES256' | 'EdDSA';
+
+export interface StandardTokenSpec {
+  readonly audience: string | readonly string[];
+  readonly claims?: Readonly<Record<string, unknown>>;
+  readonly type?: string;
+  readonly lifetimeSeconds?: number;
 }
 
 export interface LogoutTokenSpec {
@@ -27,16 +37,17 @@ export interface LogoutTokenSpec {
 
 interface SigningKey {
   readonly kid: string;
+  readonly algorithm: SigningAlgorithm;
   readonly privateKey: CryptoKey;
   readonly publicKey: CryptoKey;
 }
 
-async function newSigningKey(): Promise<SigningKey> {
-  const { privateKey, publicKey } = await generateKeyPair('RS256', {
-    modulusLength: SIGNING_KEY_BITS,
+async function newSigningKey(algorithm: SigningAlgorithm): Promise<SigningKey> {
+  const { privateKey, publicKey } = await generateKeyPair(algorithm, {
+    ...(algorithm === 'RS256' ? { modulusLength: SIGNING_KEY_BITS } : {}),
     extractable: true,
   });
-  return { kid: `isis-${crypto.randomUUID()}`, privateKey, publicKey };
+  return { kid: `isis-${crypto.randomUUID()}`, algorithm, privateKey, publicKey };
 }
 
 export function randomId(): string {
@@ -50,13 +61,16 @@ export class TokenMint {
   readonly now: () => Date;
   #keys: SigningKey[] = [];
 
-  constructor(url: string, now: () => Date) {
+  readonly algorithm: SigningAlgorithm;
+
+  constructor(url: string, now: () => Date, algorithm: SigningAlgorithm = 'RS256') {
     this.url = url;
     this.now = now;
+    this.algorithm = algorithm;
   }
 
   async rotateKey(): Promise<void> {
-    this.#keys = [await newSigningKey()];
+    this.#keys = [await newSigningKey(this.algorithm)];
   }
 
   async publishedKeys(): Promise<JWK[]> {
@@ -64,7 +78,7 @@ export class TokenMint {
       this.#keys.map(async (key) => ({
         ...(await exportJWK(key.publicKey)),
         kid: key.kid,
-        alg: 'RS256',
+        alg: key.algorithm,
         use: 'sig',
       })),
     );
@@ -89,8 +103,24 @@ export class TokenMint {
   sign(type: string, claims: Record<string, unknown>): Promise<string> {
     const key = this.#signingKey();
     return new SignJWT(claims)
-      .setProtectedHeader({ alg: 'RS256', kid: key.kid, typ: type })
+      .setProtectedHeader({
+        alg: key.algorithm,
+        kid: key.kid,
+        ...(type === '' ? {} : { typ: type }),
+      })
       .sign(key.privateKey);
+  }
+
+  standardAccessToken(spec: StandardTokenSpec): Promise<string> {
+    return this.#standardToken(TYPE_ACCESS_TOKEN, spec);
+  }
+
+  standardAssertion(spec: StandardTokenSpec): Promise<string> {
+    return this.#standardToken(GENERIC_TYPE, spec);
+  }
+
+  standardIDToken(spec: StandardTokenSpec): Promise<string> {
+    return this.#standardToken(GENERIC_TYPE, spec);
   }
 
   assertionFor(audience: string, caller: Caller): Promise<string> {
@@ -120,6 +150,15 @@ export class TokenMint {
       ...(spec.sessionId === undefined ? {} : { sid: spec.sessionId }),
       ...(spec.noEvent === true ? {} : { events: { [BACK_CHANNEL_LOGOUT_EVENT]: {} } }),
       ...(spec.withNonce === true ? { nonce: 'forbidden' } : {}),
+    });
+  }
+
+  #standardToken(defaultType: string, spec: StandardTokenSpec): Promise<string> {
+    const claims = this.standardClaims('', spec.lifetimeSeconds ?? ACCESS_TOKEN_LIFETIME_SECONDS);
+    return this.sign(spec.type ?? defaultType, {
+      ...claims,
+      aud: typeof spec.audience === 'string' ? spec.audience : [...spec.audience],
+      ...spec.claims,
     });
   }
 

@@ -2,6 +2,7 @@ package isis
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -85,7 +86,11 @@ type callerClaims struct {
 	ClientID      string             `json:"client_id"`
 	SubjectType   string             `json:"subject_type"`
 	Scope         string             `json:"scope"`
-	Groups        []string           `json:"groups"`
+	ScopeList     json.RawMessage    `json:"scp"`
+	Groups        []string           `json:"-"`
+	Nonce         json.RawMessage    `json:"nonce"`
+	AccessHash    json.RawMessage    `json:"at_hash"`
+	CodeHash      json.RawMessage    `json:"c_hash"`
 	Email         string             `json:"email"`
 	EmailVerified bool               `json:"email_verified"`
 	Name          string             `json:"name"`
@@ -103,6 +108,10 @@ type callerClaims struct {
 	ACR           string             `json:"acr"`
 }
 
+func (claims callerClaims) carriesIdentityTokenClaims() bool {
+	return claims.Nonce != nil || claims.AccessHash != nil || claims.CodeHash != nil
+}
+
 func (claims callerClaims) thumbprint() string {
 	if claims.Confirmation == nil {
 		return ""
@@ -110,24 +119,37 @@ func (claims callerClaims) thumbprint() string {
 	return claims.Confirmation.Thumbprint
 }
 
-func (claims callerClaims) caller(defaultCredential Credential) (Caller, error) {
-	kind, err := claims.kind()
-	if err != nil {
-		return Caller{}, err
+func (profile Profile) decodeClaims(payload []byte) (callerClaims, error) {
+	var claims callerClaims
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return callerClaims{}, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
-	credential, err := claims.credential(defaultCredential)
+	groups, err := groupsAt(payload, profile.groupsPath)
+	if err != nil {
+		return callerClaims{}, err
+	}
+	claims.Groups = groups
+	return claims, nil
+}
+
+func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, error) {
+	kind, credential, err := claims.identity(profile, surface)
 	if err != nil {
 		return Caller{}, err
 	}
 	if claims.Subject == "" {
 		return Caller{}, fmt.Errorf("%w: sub is required", ErrMalformed)
 	}
+	scopes, err := claims.scopes(profile)
+	if err != nil {
+		return Caller{}, err
+	}
 	caller := Caller{
 		Subject:    claims.Subject,
 		Kind:       kind,
 		Credential: credential,
 		ClientID:   claims.ClientID,
-		Scopes:     strings.Fields(claims.Scope),
+		Scopes:     scopes,
 		Groups:     slices.Clone(claims.Groups),
 		TokenID:    claims.TokenID,
 	}
@@ -138,7 +160,7 @@ func (claims callerClaims) caller(defaultCredential Credential) (Caller, error) 
 		caller.Expires = claims.Expiry.Time()
 	}
 	if kind == SubjectService {
-		caller.Service = &Service{Name: claims.ServiceName, Slug: claims.ServiceSlug, OwnerID: claims.OwnerID}
+		caller.Service = claims.service(profile)
 		return caller, nil
 	}
 	caller.Person = claims.person()
@@ -147,6 +169,58 @@ func (claims callerClaims) caller(defaultCredential Credential) (Caller, error) 
 		caller.AuthTime = claims.AuthTime.Time()
 	}
 	return caller, nil
+}
+
+func (claims callerClaims) identity(profile Profile, surface Credential) (SubjectKind, Credential, error) {
+	if profile.isStandard() {
+		return claims.standardKind(), surface, nil
+	}
+	kind, err := claims.kind()
+	if err != nil {
+		return "", "", err
+	}
+	credential, err := claims.credential(surface)
+	return kind, credential, err
+}
+
+func (claims callerClaims) standardKind() SubjectKind {
+	if claims.ClientID != "" && claims.Subject == claims.ClientID {
+		return SubjectService
+	}
+	return SubjectUser
+}
+
+func (claims callerClaims) scopes(profile Profile) ([]string, error) {
+	if !profile.isStandard() || claims.Scope != "" || len(claims.ScopeList) == 0 {
+		return strings.Fields(claims.Scope), nil
+	}
+	var list []*string
+	if json.Unmarshal(claims.ScopeList, &list) == nil {
+		return scopeList(list)
+	}
+	var text string
+	if err := json.Unmarshal(claims.ScopeList, &text); err != nil {
+		return nil, fmt.Errorf("%w: scp is neither a list nor a string", ErrMalformed)
+	}
+	return strings.Fields(text), nil
+}
+
+func scopeList(members []*string) ([]string, error) {
+	scopes := make([]string, len(members))
+	for position, member := range members {
+		if member == nil {
+			return nil, fmt.Errorf("%w: scp holds a member that is not a string", ErrMalformed)
+		}
+		scopes[position] = *member
+	}
+	return scopes, nil
+}
+
+func (claims callerClaims) service(profile Profile) *Service {
+	if profile.isStandard() {
+		return &Service{}
+	}
+	return &Service{Name: claims.ServiceName, Slug: claims.ServiceSlug, OwnerID: claims.OwnerID}
 }
 
 func (claims callerClaims) kind() (SubjectKind, error) {

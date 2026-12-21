@@ -1,0 +1,222 @@
+[
+  {
+    "name": "top_level_array",
+    "claims": {
+      "groups": [
+        "a",
+        "b"
+      ]
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [
+        "a",
+        "b"
+      ]
+    }
+  },
+  {
+    "name": "order_is_preserved",
+    "claims": {
+      "groups": [
+        "b",
+        "a"
+      ]
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [
+        "b",
+        "a"
+      ]
+    }
+  },
+  {
+    "name": "nested_array",
+    "claims": {
+      "realm_access": {
+        "roles": [
+          "admin"
+        ]
+      }
+    },
+    "path": [
+      "realm_access",
+      "roles"
+    ],
+    "expected": {
+      "groups": [
+        "admin"
+      ]
+    }
+  },
+  {
+    "name": "empty_array",
+    "claims": {
+      "groups": []
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": []
+    }
+  },
+  {
+    "name": "missing_claim",
+    "claims": {
+      "sub": "user-1"
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": []
+    }
+  },
+  {
+    "name": "missing_nested_claim",
+    "claims": {
+      "realm_access": {}
+    },
+    "path": [
+      "realm_access",
+      "roles"
+    ],
+    "expected": {
+      "groups": []
+    }
+  },
+  {
+    "name": "missing_parent_claim",
+    "claims": {
+      "sub": "user-1"
+    },
+    "path": [
+      "realm_access",
+      "roles"
+    ],
+    "expected": {
+      "groups": []
+    }
+  },
+  {
+    "name": "other_claims_ignored",
+    "claims": {
+      "groups": [
+        "a"
+      ],
+      "roles": [
+        "b"
+      ]
+    },
+    "path": [
+      "roles"
+    ],
+    "expected": {
+      "groups": [
+        "b"
+      ]
+    }
+  },
+  {
+    "name": "scalar_in_the_middle",
+    "claims": {
+      "realm_access": "admin"
+    },
+    "path": [
+      "realm_access",
+      "roles"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "array_in_the_middle",
+    "claims": {
+      "realm_access": [
+        "admin"
+      ]
+    },
+    "path": [
+      "realm_access",
+      "roles"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "string_at_the_end",
+    "claims": {
+      "groups": "a"
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "delimited_string_at_the_end",
+    "claims": {
+      "groups": "a,b"
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "object_at_the_end",
+    "claims": {
+      "groups": {
+        "a": true
+      }
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "non_string_member",
+    "claims": {
+      "groups": [
+        "a",
+        7
+      ]
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "null_member",
+    "claims": {
+      "groups": [
+        "a",
+        null
+      ]
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  }
+]

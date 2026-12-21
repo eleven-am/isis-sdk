@@ -13,6 +13,7 @@ export type { ClientAuth } from './clientauth.js';
 export { parseChallenge } from './challenge.js';
 export {
   DPoPProofError,
+  EndSessionUnavailableError,
   InvalidReturnToError,
   InvalidTokenError,
   IntrospectionUnavailableError,
@@ -26,6 +27,8 @@ export {
 } from './errors.js';
 export type { InvalidTokenReason, ProofReason } from './errors.js';
 export { Gate } from './gate.js';
+export { PROFILE_ISIS, standardProfile } from './profile.js';
+export type { Profile, StandardProfileConfig } from './profile.js';
 export type { CallerHandler } from './admission.js';
 export type { GateHandler } from './gate.js';
 export type { HeaderMap, HeaderSource, Refusal, ResourceRequest } from './http.js';

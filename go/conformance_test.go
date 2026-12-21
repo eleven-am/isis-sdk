@@ -173,7 +173,7 @@ func gateAt(t *testing.T, entry vector) (isis.Caller, error) {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "https://app.example.test/", nil)
 	request.Header.Set("X-Isis-Assertion", entry.Token)
-	return vectorIssuerAt(t, entry.Verify.At).Gate(entry.Verify.Audience).Verify(request)
+	return gateOf(t, vectorIssuerAt(t, entry.Verify.At), entry.Verify.Audience).Verify(request)
 }
 
 func TestConformanceAssertionsDecodeToTheDeclaredCallers(t *testing.T) {

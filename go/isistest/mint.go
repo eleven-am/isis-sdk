@@ -1,7 +1,7 @@
 package isistest
 
 import (
-	"crypto/rsa"
+	"crypto"
 	"crypto/x509"
 	"encoding/pem"
 	"slices"
@@ -39,10 +39,32 @@ func (server *Server) Sign(tokenType string, claims map[string]any) string {
 	return signing.sign(server.t, tokenType, claims)
 }
 
+const typeIDToken = "JWT"
+
+func (server *Server) StandardAccessToken(tokenType string, audience string, claims map[string]any) string {
+	return server.signStandard(tokenType, audience, time.Hour, claims)
+}
+
+func (server *Server) StandardAssertion(tokenType string, audience string, claims map[string]any) string {
+	return server.signStandard(tokenType, audience, time.Minute, claims)
+}
+
+func (server *Server) StandardIDToken(clientID string, claims map[string]any) string {
+	return server.signStandard(typeIDToken, clientID, time.Hour, claims)
+}
+
+func (server *Server) signStandard(tokenType string, audience string, lifetime time.Duration, claims map[string]any) string {
+	signed := server.StandardClaims(audience, lifetime)
+	for name, value := range claims {
+		signed[name] = value
+	}
+	return server.Sign(tokenType, signed)
+}
+
 func (server *Server) PublicKeyPEM() []byte {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	encoded, err := x509.MarshalPKIXPublicKey(&server.keys[len(server.keys)-1].private.PublicKey)
+	encoded, err := x509.MarshalPKIXPublicKey(server.keys[len(server.keys)-1].private.Public())
 	if err != nil {
 		server.t.Fatal(err)
 	}
@@ -147,14 +169,19 @@ func (server *Server) LogoutToken(spec LogoutToken) string {
 }
 
 type signingKey struct {
-	private *rsa.PrivateKey
-	id      string
+	private   crypto.Signer
+	algorithm jose.SignatureAlgorithm
+	id        string
 }
 
 func (key *signingKey) sign(t interface{ Fatal(...any) }, tokenType string, claims map[string]any) string {
+	options := &jose.SignerOptions{}
+	if tokenType != "" {
+		options = options.WithType(jose.ContentType(tokenType))
+	}
 	signer, err := jose.NewSigner(
-		jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: key.private, KeyID: key.id}},
-		(&jose.SignerOptions{}).WithType(jose.ContentType(tokenType)),
+		jose.SigningKey{Algorithm: key.algorithm, Key: jose.JSONWebKey{Key: key.private, KeyID: key.id}},
+		options,
 	)
 	if err != nil {
 		t.Fatal(err)

@@ -21,6 +21,10 @@ type options struct {
 	leeway time.Duration
 	clock  func() time.Time
 
+	profile Profile
+
+	allowInsecure bool
+
 	keyMaxAge          time.Duration
 	keyRefetchInterval time.Duration
 	keyExpiry          time.Duration
@@ -30,6 +34,14 @@ type Option func(*options)
 
 func WithHTTPClient(client *http.Client) Option {
 	return func(settings *options) { settings.client = client }
+}
+
+func WithAllowInsecureRequests() Option {
+	return func(settings *options) { settings.allowInsecure = true }
+}
+
+func WithProfile(profile Profile) Option {
+	return func(settings *options) { settings.profile = profile }
 }
 
 func WithLeeway(leeway time.Duration) Option {
@@ -68,6 +80,7 @@ type Issuer struct {
 	client   *http.Client
 	leeway   time.Duration
 	clock    func() time.Time
+	profile  Profile
 	keys     *keySet
 	proofs   *dpopVerifier
 }
@@ -100,6 +113,7 @@ func NewIssuer(metadata IssuerMetadata, settings ...Option) (*Issuer, error) {
 
 func resolveOptions(settings []Option) (options, error) {
 	configured := options{
+		profile:            ProfileIsis(),
 		leeway:             defaultLeeway,
 		clock:              time.Now,
 		keyMaxAge:          defaultKeyMaxAge,
@@ -108,6 +122,9 @@ func resolveOptions(settings []Option) (options, error) {
 	}
 	for _, apply := range settings {
 		apply(&configured)
+	}
+	if !configured.profile.isBuilt() {
+		return options{}, errors.New("isis: the profile must come from ProfileIsis or Standard")
 	}
 	if configured.client == nil {
 		configured.client = &http.Client{Timeout: defaultTimeout}
@@ -126,14 +143,20 @@ func newIssuer(document IssuerMetadata, configured options) (*Issuer, error) {
 	if err := document.require(); err != nil {
 		return nil, err
 	}
+	if !configured.allowInsecure {
+		if err := document.requireSecure(configured.profile); err != nil {
+			return nil, err
+		}
+	}
 	return &Issuer{
 		url:      document.Issuer,
 		metadata: document,
 		client:   configured.client,
 		leeway:   configured.leeway,
 		clock:    configured.clock,
+		profile:  configured.profile,
 		proofs:   newDPoPVerifier(configured.clock, processReplays),
-		keys:     newKeySet(document.JWKSURI, configured.client, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
+		keys:     newKeySet(document.JWKSURI, configured.client, configured.profile.algorithms, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
 	}, nil
 }
 
@@ -143,8 +166,25 @@ func (document IssuerMetadata) require() error {
 		return errors.New("isis: the issuer metadata has no issuer")
 	case document.JWKSURI == "":
 		return errors.New("isis: the issuer metadata has no jwks_uri")
-	case document.TokenEndpoint == "":
-		return errors.New("isis: the issuer metadata has no token_endpoint")
+	}
+	return nil
+}
+
+func (document IssuerMetadata) requireSecure(profile Profile) error {
+	addresses := []struct{ name, address string }{
+		{"jwks_uri", document.JWKSURI},
+		{"token_endpoint", document.TokenEndpoint},
+		{"introspection_endpoint", document.IntrospectionEndpoint},
+		{"authorization_endpoint", document.AuthorizationEndpoint},
+		{"end_session_endpoint", document.EndSessionEndpoint},
+	}
+	if !profile.isStandard() || strings.Contains(document.Issuer, "://") {
+		addresses = append(addresses, struct{ name, address string }{"issuer", document.Issuer})
+	}
+	for _, entry := range addresses {
+		if entry.address != "" && !strings.HasPrefix(strings.ToLower(entry.address), "https://") {
+			return fmt.Errorf("isis: %s must use https unless WithAllowInsecureRequests is set", entry.name)
+		}
 	}
 	return nil
 }

@@ -1,0 +1,586 @@
+[
+  {
+    "name": "scope_claim_space_delimited",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImNsaWVudF9pZCI6IndlYiIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJzY29wZSI6InJlYWQgd3JpdGUiLCJzdWIiOiJ1c2VyLTEifQ.mnjXamo4uPTkAVaWaqcyAWDy6IobQAJg8xl40fsT2taa-f6dTPewU991R4nWwiNV6St426-KbfFfNzQO6jUGfsl0N-92Jqi6j1Gr6WPSg9YoJ9MKe5J4gxC1XK3_lnxZDPdYS9q7b2gqF_o9nKQ_R3EwJD4hgKHCAsX5jyN6e_eKzEMp44oN8sRUK9tEeSvOucrpHm7krtHGkVCaWu0w94aR7wPtgItIziRWSXu20NFfh30Ciilct0CexhKPHs3ZFO20e7_D9Z2HhbkxS7aqCt28si0F4zubZESJVp7K3YfloRkD0zbNsjDVaknUYUlny5Dayqj0sS6pjXmWYeIJSQ",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "web",
+        "scopes": [
+          "read",
+          "write"
+        ],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "scp_array",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJzY3AiOlsicmVhZCIsIndyaXRlIl0sInN1YiI6InVzZXItMSJ9.IlKupyW9jAc_Q9NsFLeLmsr1WCKleLDuuyacL0d2dZuh8UU7tcSMYid3S6foJ5e233lKEB_aBHi02BLOunkfta-2cpganpg9Bi-B8ajXiNajMnpbZn9rozUg5H2Q8wO7H0PUOnv6NxU19ZcPhAG_UesXXXp1AN2n9425XuRmFl6mk1juRwFfFMM4Ych2FYI7TWyA2jXQfVAboBpwpgJxZ0aCe1YzdgwyzZwkD7qrT-MxSeYeQUpVixNhW8RUontlS8oouqniDSR0VA735WJDvViEru6nrw228Mjj9jyOeKjmgxTNlNL-MEG8NS3SdnkyLOwEmZQl365bYZsLAbkLyg",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [
+          "read",
+          "write"
+        ],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "scp_space_delimited_string",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImVjLXRlc3QtMSIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJzY3AiOiJyZWFkIHdyaXRlIiwic3ViIjoidXNlci0xIn0.LlaFPxHrJVfUqkmaVnnMfAUXOJFIxdq4SygKraHIzTIGYU2OZOxTWBdtyA4-yRq3Ei57UxQcI3XNJnf3uPAt9A",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [
+          "read",
+          "write"
+        ],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "scope_wins_over_scp",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJzY29wZSI6ImZpcnN0Iiwic2NwIjpbInNlY29uZCJdLCJzdWIiOiJ1c2VyLTEifQ.lZGJdK1P2Klpa_PP4FMJkws533yENTyBC5MRibYZ-yyWRiS8VywX452_tGp2WWoROeQeCEE5MjBayQL6Fu6waBKNT9CK07GYmkcF4hGtXqnOKn119P_uGHfH9Z0YDQvXC7FW-3uyyPPgdLQkD_eAoG0Nfq5BoQTBbE7wayDOyK_2STV7S51oDpmCMV6ZPhTnobHhk2IU1qwkpGpyvkPRulOSIjTYJHc6fC1H53T4fErqZfZeRNRc8Odd_K2HzWHOFFuB_IfuB_OCUd2D2FsSYUxQf09dA5sqZaQkYgk52ZUJGr5wPvzfETtFcZoIvOJddBOEzs1tbHpKdv0n_S4M5A",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [
+          "first"
+        ],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "scp_array_members_kept_verbatim",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJzY3AiOlsicmVhZCB3cml0ZSIsImFkbWluIl0sInN1YiI6InVzZXItMSJ9.pi9zXd1P6yO-xcopGEpbWcSrdC2qeg5KW5kRQCgSNu8RI60-YhUQDyxjbWxdosg3P_g5ZptJGmtkxgAu-dY9cd6jj67eyzXMGujnr0zA0NCSNp9ApLa34Ps3uvONZ0L93C0hwM2mPDwZl_KB_QeV-sliY32URageTxihHf-KxEyzV0AXTO5Hh7vZK5yscUc61fLlgunPuC9S5Xkjb14sQsJG3geXjyt7lONeOC-4zu2bh_ewB3YKjpK9zPi7h7W3v8KCmIZF0kv8dVwHBuObzfw4dYrnPbWaqg8yOxavGDADnTHILQbrZtUZnMKB-qNH0tqMMsU67zbJ512GQHmG8Q",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [
+          "read write",
+          "admin"
+        ],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "generic_typ_as_application_media_type",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJhcHBsaWNhdGlvbi9qd3QifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJzdWIiOiJ1c2VyLTEifQ.EUHHJygnMZCGB0-WGN_SMdZmhHjDgYgp_SgaeFC5JCc12DqkgYZVVzdpy9UeRZY0-FrRUJhO9zGYhekvysriBK16UOzMV_DBoZH3wXNs17aXZS89k3zrD3cF0foySW9wg9d2sXJdtDBYhTaPix38RlxriCCabcaqV5my9mMSSYbwhkgIMoV5xDhPthnr5P9BwjCb_NRt--1D7dcaYFgValsLrgUUUxFRAhM41xXW9U0sv7IYa-VWp8cvG07BzirMQQmVpaWXPaZX8Lk1H1ijPe4xorzIU4Fxza6vMxSRuSLA9inQmuzk2tt15YqmAmIWZ1z0mK2oEyPOPCvG0-VoCQ",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "generic_typ_in_lower_case",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImVjLXRlc3QtMSIsInR5cCI6Imp3dCJ9.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJzdWIiOiJ1c2VyLTEifQ.j8RBOK7UMuhWa9CoVPJN4OYWOagqtGAd6eNXz_J8N4cedz2O_S5P_gWBumKnDIMtSH02tSaX5VGgpJKMk9uI2A",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "access_token_typ_as_application_media_type",
+    "profile": "edwards",
+    "surface": "access",
+    "token": "eyJhbGciOiJFZERTQSIsImtpZCI6ImVkLXRlc3QtMSIsInR5cCI6ImFwcGxpY2F0aW9uL0FUK0pXVCJ9.eyJhdWQiOiJhcGk6Ly9vcmRlcnMiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9pZHAuZXhhbXBsZS50ZXN0Iiwic3ViIjoidXNlci0xIn0.h6Ko94TweFd7EEt5LVj4GQZxLd45VR45qkHAiTZ_k6T6CouqAyZV5hCLZRN1J8nD4fWvmumOGPsXkFuURT3uCQ",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "audience_list",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOlsib3RoZXItYXBwIiwiaG9tZS1hcHAiXSwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vc3NvLmV4YW1wbGUudGVzdC9yZWFsbXMvaG9tZSIsInN1YiI6InVzZXItMSJ9.qG2EopBBOwTrN1B8AFs8YxgXqh6gwuC3Qrczvdfnsd0iGQnAtfHEm4YAePdchmU651KMZCbK_URuBU_1BuJjiGYbGk68Lj0vaNjgUU9LrjhT2YGDUPmIFSYe1n0R5L3PzsMZFxi565Z3ywpRAdZNXcz0xwwNj6v19BMSPeLVtVT5IjUu_LDBpF-t3CFHyxeDeTQx5ExkuegzILDc_lmLzb7MaNZp_jiuRE-G1cpnLgd7-FTJnpUoS1wa43jIo81SDN1nX0_d-Euhif9SAC29IxEvWy5ntYhO4aSPn3lxB8-YRhTTVT1DRyWdYFuaLAxEBs2jsnQMk7GSqpfAsuVxNg",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "realm_access_roles",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiZ3JvdXBzIjpbImlnbm9yZWQiXSwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJyZWFsbV9hY2Nlc3MiOnsicm9sZXMiOlsiYWRtaW4iLCJ1c2VyIl19LCJzdWIiOiJ1c2VyLTEifQ.NPths0oSxtjCePRjA2Y9QVwL92g-HKIHzGQTYaxNa627tiIe7HNqzpNuN6GmR_BpDtiW-9zW1DdyHv6UAj8JyhVOje-Lq-KQFCc2MIlzMPmql3GjhZ6lEF9D7DRNhP8CoekEM8i6j6Z3P03JQlZcdBLu-yyhxJ8GmqIJBbKoQSDf4xorknScLmmDr6tm1Dkbk1mesf2CDwbLlhkxQiUt_015cirO1TR-XstZVl3sdyDi4MAxMjZW8FHhjnOGvOwmY1I0q-hJzroLDYqd-0-pkxfB_XlipKQWB9-ctNvaRaRWHRobJ23J4p3aPnq2b0GJTSIuC0PULohUzUSauzfPzg",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [],
+        "groups": [
+          "admin",
+          "user"
+        ],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "person_actor_and_timing_claims",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImVjLXRlc3QtMSIsInR5cCI6IkpXVCJ9.eyJhY3IiOiJ1cm46bWZhIiwiYWN0Ijp7InN1YiI6ImFnZW50LTcifSwiYXVkIjoiaG9tZS1hcHAiLCJhdXRoX3RpbWUiOjE3OTc3Njc3MDAsImVtYWlsIjoiYWRhQGV4YW1wbGUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJleHAiOjE3OTc3NzE2MDAsImZhbWlseV9uYW1lIjoiTG92ZWxhY2UiLCJnaXZlbl9uYW1lIjoiQWRhIiwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJqdGkiOiJ0b2tlbi0xIiwibmFtZSI6IkFkYSBMb3ZlbGFjZSIsInBpY3R1cmUiOiJodHRwczovL2ltZy5leGFtcGxlLnRlc3QvYWRhLnBuZyIsInN1YiI6InVzZXItMSJ9.BvlkqpDtW2EzkamKuqAPqDmloAMOyQXt-tsmjEZnczqvxrsDXkZhZAvaHZ7WFF-iWOWrWqvY0V-4D6h8820jYg",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": {
+          "email": "ada@example.test",
+          "emailVerified": true,
+          "name": "Ada Lovelace",
+          "givenName": "Ada",
+          "familyName": "Lovelace",
+          "picture": "https://img.example.test/ada.png"
+        },
+        "service": null,
+        "actor": "agent-7",
+        "tokenId": "token-1",
+        "expires": 1797771600,
+        "authTime": 1797767700,
+        "acr": "urn:mfa"
+      }
+    }
+  },
+  {
+    "name": "standard_ignores_isis_only_claims",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJob21lLWFwcCIsImNyZWRlbnRpYWwiOiJ1c2VyX2tleSIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJvd25lcl9pZCI6Im93bmVyLTEiLCJzZXJ2aWNlX25hbWUiOiJCaWxsaW5nIiwic2VydmljZV9zbHVnIjoiYmlsbGluZyIsInN1YiI6InVzZXItMSIsInN1YmplY3RfdHlwZSI6InNlcnZpY2UifQ.v0PXE3BEpf7eFdxSwFOOzg58jxeQZbqr-Vqz3ewXASOmarKifRo1WUXiqP_F3dEy-c6Ydi9TDDYu_q0m9_9SASxj6z1RgaDJmTIBh0VYIG03GwF5SdfzOY5vQ1JfYVX-FdIhw6O7OgaWy2oeRnWrutqL9zobKksF0HdgDCs-PzRxJdlUx9YlN2ueiBmV50svtxcOAqPnoCIdujVsq8VnFuGfSwNZ2iBTrYeDWXUxbLgf-uE7SqsYTi9gauV5bPrOSEihNBS2SBFOy6_KQA0m8CvEweH_eTH2lCj_7OuZpvEEktRPrU-Z9woCpShdCC-ZESfJbAjuIDlG2qagfsEHCQ",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "service_when_subject_is_client",
+    "profile": "keycloak",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJob21lLWFwcCIsImNsaWVudF9pZCI6InN2Yy0xIiwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vc3NvLmV4YW1wbGUudGVzdC9yZWFsbXMvaG9tZSIsInNjb3BlIjoiam9icy5ydW4iLCJzdWIiOiJzdmMtMSJ9.dJuHo0m_9yWA_A4MH_4PhbfdwBWkAlJmhpMF4bWOw0OHQtXJBuMEe273bK8mmAH0YBBO0W3j-vM7XZA2812naBYl8p8U3irTYcctcosXvKg3PoNf54EUH9qdHy9r4BfS_h4y63QUz7pAYfYA33HUBzj4CxbhP4w-F0mdYqGkpxNGz9r9yMxtDE5BtRnNJCWj9yonVSZPLV2TDG6YYyBEY36yn817Mf0VfNpQrjhWDvXeWjvFesXNtFqj8Hg365NBKaBZ80MbnUQSK3IcYKtRRYdJN1NsSzVLey3T1R4LyTQWzN3VXk7fBJVYpmvhstPbNspYGe3uMJ69DvrEIW5Nww",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "svc-1",
+        "kind": "service",
+        "credential": "oauth",
+        "clientId": "svc-1",
+        "scopes": [
+          "jobs.run"
+        ],
+        "groups": [],
+        "person": null,
+        "service": {
+          "name": "",
+          "slug": "",
+          "ownerId": ""
+        },
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "id_token_without_sid",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImVtYWlsIjoiYWRhQGV4YW1wbGUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjpmYWxzZSwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vc3NvLmV4YW1wbGUudGVzdC9yZWFsbXMvaG9tZSIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic3ViIjoidXNlci0xIn0.nVUmu5uqS8UsOrDwO3CEDftD1AYcmznOoSJC0Q0H1hZtngkLKdNb4oYlg5kkfossGQliOZynrjt8gtznFYwSZlRuuAK-uixqDFs3oNgQ3Ahz610ipbaIfqe8iRddWC2EhQvr0ocU6_zhZ3vpujcarvRjdeJ-5a7wDoNqKeXGTzH7OVbrmvuhsGuymA09GPS6vsuPf_jy9ePUT6aPgMOc-6qrogffSo8gRIJmEcUtPHcz7QTjYHJkJDkRhi3e3KkRMGgyqeQfisUtbxoGqRQxC8zM0wlG2TKoOEuVV9oIVJlSdXWLuHzOd6YeqAIlshHssRVjHssMJfKrZT7JZPIGrA",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": {
+          "email": "ada@example.test",
+          "emailVerified": false,
+          "name": "",
+          "givenName": "",
+          "familyName": "",
+          "picture": ""
+        },
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      },
+      "sessionId": ""
+    }
+  },
+  {
+    "name": "id_token_with_sid",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImVjLXRlc3QtMSJ9.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJub25jZSI6Im4tMFM2X1d6QTJNaiIsInNpZCI6InNlc3Npb24tMSIsInN1YiI6InVzZXItMSJ9.eTH2BPE766Q6QoukFDCJwSlCyFa-6Zco9M8c1RXr56-4CFYH3B9A04sWwUXbrmWuWD57o8JewefWeFbRatdMXg",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      },
+      "sessionId": "session-1"
+    }
+  },
+  {
+    "name": "pomerium_es256_assertion",
+    "profile": "pomerium",
+    "surface": "assertion",
+    "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImVjLXRlc3QtMSJ9.eyJhdWQiOiJhcHAuZXhhbXBsZS50ZXN0IiwiZW1haWwiOiJhZGFAZXhhbXBsZS50ZXN0IiwiZXhwIjoxNzk3NzcxNjAwLCJncm91cHMiOlsiZW5nIiwib3BzIl0sImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiYXBwLmV4YW1wbGUudGVzdCIsInN1YiI6InVzZXItMSJ9.zCKskZp3_WZKPzf5NprVreieNzyV6W34LEN-g11Ti-2_Q-VRi8IQsq8ezD3LA2VTsv_3VwWRvl4Z0RJtgq2new",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [
+          "eng",
+          "ops"
+        ],
+        "person": {
+          "email": "ada@example.test",
+          "emailVerified": false,
+          "name": "",
+          "givenName": "",
+          "familyName": "",
+          "picture": ""
+        },
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "cloudflare_rs256_assertion_with_audience_tags",
+    "profile": "cloudflare",
+    "surface": "assertion",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOlsiMzJlYWZjNzYyNmU5NzQ2MTZkZWFmMGRjYTViOWEwZTViOGJiMWI0ZTVmNWMzZThlM2IwZDRlNGI4YzFmMGEyZCJdLCJlbWFpbCI6ImFkYUBleGFtcGxlLnRlc3QiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly90ZWFtLmNsb3VkZmxhcmVhY2Nlc3MuY29tIiwic3ViIjoidXNlci0xIiwidHlwZSI6ImFwcCJ9.B9IuNWLlyN4Z7e7_mcjt1UDePlewLTD5gggEDPrNPDI_LYJ1Xg7_YowYT5q5KrOCDvcd21CyVK5YbVyDSW5Xa3y39e7k_nZUvFvBHJ48_U6BZlLGtMI-Bqd4hz7aR491o4ya8RjNNjg9vashoVco2jkgAHr-sq5pdC4aCByATefPyUeOmOJKny_PDMiRzDoATVfhIkyeZqHC16niAko9Fj-NUyUvPkqZOVvvzSfACbIqJwBKhfnvhvAxCvD0ogZioNolrxtMpb32lXMigF_hRLs7vdIIUWUT0urMahEga39q6d8mfjOPV3CjeeIkUpWlW-s-R_nSnL0q1d8T-Kislw",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": {
+          "email": "ada@example.test",
+          "emailVerified": false,
+          "name": "",
+          "givenName": "",
+          "familyName": "",
+          "picture": ""
+        },
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "eddsa_access_token",
+    "profile": "edwards",
+    "surface": "access",
+    "token": "eyJhbGciOiJFZERTQSIsImtpZCI6ImVkLXRlc3QtMSIsInR5cCI6ImF0K2p3dCJ9.eyJhdWQiOiJhcGk6Ly9vcmRlcnMiLCJleHAiOjE3OTc3NzE2MDAsImdyb3VwcyI6WyJidXllcnMiXSwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlLnRlc3QiLCJzY29wZSI6Im9yZGVycy5yZWFkIiwic3ViIjoidXNlci0xIn0.zWbqiQ9tiAUWEGNxkbyT3wo3bWqTi11W1xJKEMlu8z4KYmWGqT2WPMPEofWR5NpLvKikX7_dcoCV6TdnsI-VCw",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "",
+        "scopes": [
+          "orders.read"
+        ],
+        "groups": [
+          "buyers"
+        ],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "isis_access_token_user",
+    "profile": "isis",
+    "surface": "access",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJhdCtqd3QifQ.eyJhY3IiOiJwaHIiLCJhY3QiOnsic3ViIjoiYWdlbnQtNyJ9LCJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJhdXRoX3RpbWUiOjE3OTc3Njc3MDAsImNsaWVudF9pZCI6ImNsaWVudC0xMjMiLCJlbWFpbCI6ImFkYUBleGFtcGxlLnRlc3QiLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiZXhwIjoxNzk3NzcxNjAwLCJncm91cHMiOlsiZmFtaWx5Il0sImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsImp0aSI6InRva2VuLTEiLCJzY29wZSI6Imhlcm1lcy5yZWFkIGhlcm1lcy5hZ2VudCIsInN1YiI6InVzZXItMSIsInN1YmplY3RfdHlwZSI6InVzZXIifQ.KtmXCQsWq9j7RIPdVo330nzGEz3yFQXtKX7rnPSmYRNOLHVFmOdHIe_eJ2F_x7pGLi08R9ZZ1Yby2-d0RPEgq1xYZHYp-ru7FBmozvjJUBPmTzrty5wc1bhefqIeGDrgnyRY4uRkrjvi7pdOoKOHViYmK9CZxasPNU_TVHRzxFm6CslrTyRJbYe4hM55_puM_c_IakEr5n8r5R3237Ip54gMHfp66NmsHHVZqmhT-qXeKVk_Mr5h4DqcD26c9PAZ1cpGnTVXgNSEVxpXai0MVCsKELi2bLnyXeh6svNJ0zA1T2UiVYaNS-aiSoCGCCKxYn5Tz_w4Tc7BNxsSOz5pxg",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "oauth",
+        "clientId": "client-123",
+        "scopes": [
+          "hermes.read",
+          "hermes.agent"
+        ],
+        "groups": [
+          "family"
+        ],
+        "person": {
+          "email": "ada@example.test",
+          "emailVerified": true,
+          "name": "",
+          "givenName": "",
+          "familyName": "",
+          "picture": ""
+        },
+        "service": null,
+        "actor": "agent-7",
+        "tokenId": "token-1",
+        "expires": 1797771600,
+        "authTime": 1797767700,
+        "acr": "phr"
+      }
+    }
+  },
+  {
+    "name": "isis_assertion_service",
+    "profile": "isis",
+    "surface": "assertion",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJpc2lzLWFzc2VydGlvbitqd3QifQ.eyJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJjcmVkZW50aWFsIjoidXNlcl9rZXkiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsIm93bmVyX2lkIjoib3duZXItMSIsInNlcnZpY2VfbmFtZSI6IkJpbGxpbmciLCJzZXJ2aWNlX3NsdWciOiJiaWxsaW5nIiwic3ViIjoic2VydmljZS0xIiwic3ViamVjdF90eXBlIjoic2VydmljZSJ9.MT3Yf5kp7RihQMTIdJcrYznxAoBFbVfZu9kDsVzn-aHzlO7a7sZ3K9jDab4M9ApjtpOwQ8-BbR5hIpO3DQT12pgVYuThVV8LBRTPsmlpWKF0GBpEg4rqzdmWnRx-BsaTfgoI48O3FVrebj3YHs55wbKvz16qNX6yE9uNf21yWZ4aLumwvjBA3kA5_HBtvCTiozB0mQfHwk_P7H0oS4HbneNOCp_q0D4ZPcdL4uUVVfMNGtdRNroKVDZxdoKARfZfihfHHYOjFaambUsPYbph7lh1zjeqbf4b5mODubDWdtphtykQbHFgM8yjwqfU6K4Es99NnsDXoNqrrPb1hFx4QA",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "service-1",
+        "kind": "service",
+        "credential": "user_key",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": {
+          "name": "Billing",
+          "slug": "billing",
+          "ownerId": "owner-1"
+        },
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      }
+    }
+  },
+  {
+    "name": "isis_id_token_with_sid",
+    "profile": "isis",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic2lkIjoic2Vzc2lvbi0xIiwic3ViIjoidXNlci0xIiwic3ViamVjdF90eXBlIjoidXNlciJ9.WvtlUuwvLSqlpfUDFiw72kE0X-mT0sdl2GyNjgEbA9IKV0JzOtl8UwI2L9pPAeufp2cnYHu4t9C_SxK5BFmTw91d8bjIVaSdS7fhFQ3DjC0Muxjm7gd1Ifbu81INOXXDsB75GTmBfpeN69r8In2Wg79fMTL5ms3r11TMltrJ5_67neUBGkAbXnQUZHEHAShu8xLnu1-3xO-dUVcWpqArdZxnYDi8hD3xoCsZ_TIcgCCHlPJRjxB0SG9d0Bt0nrlJ-0-YpHTWjuoaKpG8g411pi31JGrrKrvL3CH-XD9n7mmHxJJ_FO5SWlCiqLtJeM-Ftoyg_fCNyUH-l5Tgi7UfeA",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      },
+      "sessionId": "session-1"
+    }
+  }
+]

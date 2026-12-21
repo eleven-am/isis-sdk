@@ -30,7 +30,7 @@ func TestDiscoverFailsWhenTheIssuerIsUnreachable(t *testing.T) {
 
 func TestLeewayToleratesSmallClockSkewOnly(t *testing.T) {
 	w := newWorld(t, isis.WithLeeway(30*time.Second))
-	gate := w.issuer.Gate(origin)
+	gate := gateOf(t, w.issuer, origin)
 	skewed := func(age time.Duration) error {
 		claims := w.fake.StandardClaims(origin, -age)
 		claims["sub"], claims["subject_type"], claims["credential"] = "user-1", "user", "session"
@@ -48,14 +48,14 @@ func TestLeewayToleratesSmallClockSkewOnly(t *testing.T) {
 func TestInjectedClockDecidesExpiry(t *testing.T) {
 	later := time.Now().Add(2 * time.Hour)
 	w := newWorld(t, isis.WithClock(func() time.Time { return later }))
-	if _, err := w.issuer.Gate(origin).Verify(gateRequest(w.fake.AssertionFor(origin, userCaller()))); err == nil {
+	if _, err := gateOf(t, w.issuer, origin).Verify(gateRequest(w.fake.AssertionFor(origin, userCaller()))); err == nil {
 		t.Fatal("the issuer clock was ignored")
 	}
 }
 
 func TestGateToleratesATrailingSlashOnThePublicOrigin(t *testing.T) {
 	w := newWorld(t)
-	if _, err := w.issuer.Gate(origin + "/").Verify(gateRequest(w.fake.AssertionFor(origin, userCaller()))); err != nil {
+	if _, err := gateOf(t, w.issuer, origin+"/").Verify(gateRequest(w.fake.AssertionFor(origin, userCaller()))); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -66,7 +66,7 @@ func TestNewIssuerNeedsNoNetworkAndVerifiesWithTheGivenEndpoints(t *testing.T) {
 		Issuer:        fake.URL(),
 		JWKSURI:       fake.URL() + "/.well-known/jwks.json",
 		TokenEndpoint: fake.URL() + "/oauth2/token",
-	}, isis.WithHTTPClient(fake.HTTPClient()))
+	}, isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,9 +86,8 @@ func TestNewIssuerNeedsNoNetworkAndVerifiesWithTheGivenEndpoints(t *testing.T) {
 func TestNewIssuerRefusesMetadataWithoutItsRequiredEndpoints(t *testing.T) {
 	complete := isis.IssuerMetadata{Issuer: "https://auth.example.test", JWKSURI: "https://auth.example.test/jwks", TokenEndpoint: "https://auth.example.test/token"}
 	for name, change := range map[string]func(*isis.IssuerMetadata){
-		"issuer":         func(metadata *isis.IssuerMetadata) { metadata.Issuer = "" },
-		"jwks uri":       func(metadata *isis.IssuerMetadata) { metadata.JWKSURI = "" },
-		"token endpoint": func(metadata *isis.IssuerMetadata) { metadata.TokenEndpoint = "" },
+		"issuer":   func(metadata *isis.IssuerMetadata) { metadata.Issuer = "" },
+		"jwks uri": func(metadata *isis.IssuerMetadata) { metadata.JWKSURI = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			metadata := complete

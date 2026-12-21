@@ -5,6 +5,7 @@ import type { FetchLike } from '../transport.js';
 import { parseDPoPProof } from './dpop.js';
 import type { DPoPProof } from './dpop.js';
 import { randomId, setUnlessEmpty, TokenMint } from './mint.js';
+import type { SigningAlgorithm } from './mint.js';
 
 const ISSUER_URL = 'https://isis.test';
 const SERVICE_PREFIX = 'svc_';
@@ -41,6 +42,11 @@ export interface TokenRequest {
 
 export interface FakeIssuerOptions {
   readonly now?: () => Date;
+  readonly signingAlgorithm?: SigningAlgorithm;
+  readonly withoutSessionId?: boolean;
+  readonly nullSessionId?: boolean;
+  readonly omitEndSession?: boolean;
+  readonly withoutTokenEndpoint?: boolean;
 }
 
 type Introspect = (token: string) => Record<string, unknown>;
@@ -89,12 +95,24 @@ export class FakeIssuer extends TokenMint {
   #lifetimeSeconds = DEFAULT_TOKEN_LIFETIME_SECONDS;
   #dpopNonce = '';
   #omitIssuer = false;
+  readonly #withoutSessionId: boolean;
+  readonly #nullSessionId: boolean;
+  readonly #omitEndSession: boolean;
+  readonly #withoutTokenEndpoint: boolean;
   #inspect: Introspect = () => ({ active: false });
 
   static async create(options: FakeIssuerOptions = {}): Promise<FakeIssuer> {
-    const fake = new FakeIssuer(ISSUER_URL, options.now ?? (() => new Date()));
+    const fake = new FakeIssuer(ISSUER_URL, options);
     await fake.rotateKey();
     return fake;
+  }
+
+  private constructor(url: string, options: FakeIssuerOptions) {
+    super(url, options.now ?? (() => new Date()), options.signingAlgorithm);
+    this.#withoutSessionId = options.withoutSessionId ?? false;
+    this.#nullSessionId = options.nullSessionId ?? false;
+    this.#omitEndSession = options.omitEndSession ?? false;
+    this.#withoutTokenEndpoint = options.withoutTokenEndpoint ?? false;
   }
 
   get jwksFetches(): number {
@@ -177,13 +195,13 @@ export class FakeIssuer extends TokenMint {
     return {
       issuer: this.url,
       authorization_endpoint: `${this.url}/oauth2/authorize`,
-      token_endpoint: `${this.url}/oauth2/token`,
+      ...(this.#withoutTokenEndpoint ? {} : { token_endpoint: `${this.url}/oauth2/token` }),
       introspection_endpoint: `${this.url}/oauth2/introspect`,
-      end_session_endpoint: `${this.url}/oauth2/logout`,
+      ...(this.#omitEndSession ? {} : { end_session_endpoint: `${this.url}/oauth2/logout` }),
       jwks_uri: `${this.url}/.well-known/jwks.json`,
       response_types_supported: ['code'],
       subject_types_supported: ['public'],
-      id_token_signing_alg_values_supported: ['RS256'],
+      id_token_signing_alg_values_supported: [this.algorithm],
       authorization_response_iss_parameter_supported: !this.#omitIssuer,
     };
   }
@@ -397,7 +415,7 @@ export class FakeIssuer extends TokenMint {
     const claims: Record<string, unknown> = {
       ...this.standardClaims(granted.client.id, ID_TOKEN_LIFETIME_SECONDS),
       sub: login.subject,
-      sid: login.sessionId,
+      ...(this.#withoutSessionId ? {} : { sid: this.#nullSessionId ? null : login.sessionId }),
       nonce: granted.nonce,
     };
     if (scopes.includes('profile')) {
@@ -413,7 +431,10 @@ export class FakeIssuer extends TokenMint {
       claims.groups = [...(login.groups ?? [])];
     }
     const digest = new Uint8Array(
-      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(accessToken)),
+      await crypto.subtle.digest(
+        this.algorithm === 'EdDSA' ? 'SHA-512' : 'SHA-256',
+        new TextEncoder().encode(accessToken),
+      ),
     );
     claims.at_hash = base64url.encode(digest.slice(0, digest.length / 2));
     return this.sign('JWT', claims);

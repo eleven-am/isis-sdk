@@ -2,13 +2,11 @@ import { decodeProtectedHeader } from 'jose';
 import type { Claims } from './caller.js';
 import { InvalidTokenError } from './errors.js';
 import type { KeySet } from './keyset.js';
-
-export const TYPE_ASSERTION = 'isis-assertion+jwt';
-export const TYPE_ACCESS_TOKEN = 'at+jwt';
-export const TYPE_LOGOUT_TOKEN = 'logout+jwt';
+import type { Profile } from './profile.js';
 
 export interface VerifierContext {
   readonly url: string;
+  readonly profile: Profile;
   readonly keys: KeySet;
   readonly leewaySeconds: number;
   now(): Date;
@@ -27,7 +25,7 @@ export class TypedVerifier {
 
   async verify(token: string): Promise<Claims> {
     this.#checkHeader(token);
-    const payload = await this.#context.keys.verify(token);
+    const payload = await this.#context.keys.verify(token, this.#context.profile.algorithms);
     const claims = parseClaims(payload);
     this.#checkClaims(claims);
     return claims;
@@ -35,14 +33,11 @@ export class TypedVerifier {
 
   #checkHeader(token: string): void {
     const header = decodeHeader(token);
-    if (header.alg !== 'RS256') {
+    if (typeof header.alg !== 'string' || !this.#context.profile.algorithms.includes(header.alg)) {
       throw new InvalidTokenError('disallowed_alg', `alg ${String(header.alg)} is not accepted`);
     }
-    if (header.typ !== this.#type) {
+    if (!this.#context.profile.typeMatches(this.#type, header.typ)) {
       throw new InvalidTokenError('wrong_typ', `expected ${this.#type}`);
-    }
-    if (typeof header.kid !== 'string' || header.kid === '') {
-      throw new InvalidTokenError('unknown_kid', 'the token names no key');
     }
   }
 

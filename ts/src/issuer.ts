@@ -1,5 +1,4 @@
 import * as oauth from 'oauth4webapi';
-import { canonicalOrigin } from './address.js';
 import { App } from './app.js';
 import type { AppConfig } from './app.js';
 import { Gate } from './gate.js';
@@ -17,8 +16,8 @@ import type { ServiceConfig } from './service.js';
 import type { ResourceConfig } from './resource.js';
 import { createTransport, DEFAULT_TIMEOUT_MS } from './transport.js';
 import type { FetchLike } from './transport.js';
-import { TYPE_ASSERTION } from './jwt.js';
 import { TypedVerifier } from './jwt.js';
+import { PROFILE_ISIS, Profile } from './profile.js';
 import type { VerifierContext } from './jwt.js';
 
 export interface IssuerOptions {
@@ -30,6 +29,7 @@ export interface IssuerOptions {
   readonly keyExpiryMs?: number;
   readonly keyRefetchIntervalMs?: number;
   readonly allowInsecureRequests?: boolean;
+  readonly profile?: Profile;
 }
 
 export type DiscoverOptions = IssuerOptions;
@@ -37,7 +37,7 @@ export type DiscoverOptions = IssuerOptions;
 export interface IssuerMetadata {
   readonly issuer: string;
   readonly jwksUri: string;
-  readonly tokenEndpoint: string;
+  readonly tokenEndpoint?: string;
   readonly introspectionEndpoint?: string;
   readonly authorizationEndpoint?: string;
   readonly endSessionEndpoint?: string;
@@ -48,6 +48,7 @@ const DEFAULT_LEEWAY_SECONDS = 30;
 
 export class Issuer implements VerifierContext {
   readonly url: string;
+  readonly profile: Profile;
   readonly metadata: oauth.AuthorizationServer;
   readonly transport: FetchLike;
   readonly fetch: FetchLike;
@@ -58,6 +59,7 @@ export class Issuer implements VerifierContext {
 
   constructor(parts: {
     url: string;
+    profile: Profile;
     metadata: oauth.AuthorizationServer;
     transport: FetchLike;
     fetch: FetchLike;
@@ -67,6 +69,7 @@ export class Issuer implements VerifierContext {
     allowInsecureRequests: boolean;
   }) {
     this.url = parts.url;
+    this.profile = parts.profile;
     this.metadata = parts.metadata;
     this.transport = parts.transport;
     this.fetch = parts.fetch;
@@ -80,8 +83,13 @@ export class Issuer implements VerifierContext {
     return this.#clock();
   }
 
-  gate(publicOrigin: string): Gate {
-    return new Gate(new TypedVerifier(this, TYPE_ASSERTION, canonicalOrigin(publicOrigin)));
+  gate(audience: string): Gate {
+    const assertion = this.profile.requireAssertion();
+    return new Gate(
+      new TypedVerifier(this, assertion.type, this.profile.gateAudience(audience)),
+      this.profile,
+      assertion.header,
+    );
   }
 
   resource(config: ResourceConfig): Resource {
@@ -102,13 +110,12 @@ export function createIssuer(metadata: IssuerMetadata, options: IssuerOptions = 
   const url = metadata.issuer.replace(/\/+$/, '');
   requireValue(url, 'issuer');
   requireValue(metadata.jwksUri, 'jwksUri');
-  requireValue(metadata.tokenEndpoint, 'tokenEndpoint');
-  requireSecure(url, settings.allowInsecureRequests, 'the issuer URL');
-  requireSecure(metadata.jwksUri, settings.allowInsecureRequests, 'jwksUri');
-  requireSecure(metadata.tokenEndpoint, settings.allowInsecureRequests, 'tokenEndpoint');
+  requireIssuerIdentifier(url, settings);
+  requireSecureEndpoints(metadata, settings.allowInsecureRequests);
   const transport = createTransport({ fetch: settings.fetch, timeoutMs: settings.timeoutMs });
   return new Issuer({
     url,
+    profile: settings.profile,
     metadata: authorizationServer(url, metadata),
     transport,
     fetch: settings.fetch,
@@ -135,7 +142,7 @@ export async function discover(issuerUrl: string, options: DiscoverOptions = {})
     {
       issuer: url,
       jwksUri: document.jwks_uri ?? '',
-      tokenEndpoint: document.token_endpoint ?? '',
+      ...optional('tokenEndpoint', document.token_endpoint),
       ...optional('introspectionEndpoint', document.introspection_endpoint),
       ...optional('authorizationEndpoint', document.authorization_endpoint),
       ...optional('endSessionEndpoint', document.end_session_endpoint),
@@ -149,7 +156,7 @@ function authorizationServer(url: string, metadata: IssuerMetadata): oauth.Autho
   return {
     issuer: url,
     jwks_uri: metadata.jwksUri,
-    token_endpoint: metadata.tokenEndpoint,
+    ...optional('token_endpoint', metadata.tokenEndpoint),
     ...optional('introspection_endpoint', metadata.introspectionEndpoint),
     ...optional('authorization_endpoint', metadata.authorizationEndpoint),
     ...optional('end_session_endpoint', metadata.endSessionEndpoint),
@@ -167,6 +174,8 @@ function requireValue(value: string, name: string): void {
   }
 }
 
+type ResolvedSettings = ReturnType<typeof resolveSettings>;
+
 function resolveSettings(options: IssuerOptions) {
   const settings = {
     fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
@@ -177,7 +186,11 @@ function resolveSettings(options: IssuerOptions) {
     keyExpiryMs: options.keyExpiryMs ?? DEFAULT_KEY_EXPIRY_MS,
     keyRefetchIntervalMs: options.keyRefetchIntervalMs ?? DEFAULT_KEY_REFETCH_INTERVAL_MS,
     allowInsecureRequests: options.allowInsecureRequests ?? false,
+    profile: options.profile ?? PROFILE_ISIS,
   };
+  if (!(settings.profile instanceof Profile)) {
+    throw new IsisError('isis: the profile must come from PROFILE_ISIS or standardProfile');
+  }
   if (settings.keyMaxAgeMs < settings.keyRefetchIntervalMs) {
     throw new IsisError(
       `isis: the key max age ${settings.keyMaxAgeMs}ms is shorter than the key refetch interval ${settings.keyRefetchIntervalMs}ms`,
@@ -218,10 +231,22 @@ function requireEndpoints(metadata: oauth.AuthorizationServer): oauth.Authorizat
   if (!metadata.jwks_uri) {
     throw new IsisError('isis: discovery document has no jwks_uri');
   }
-  if (!metadata.token_endpoint) {
-    throw new IsisError('isis: discovery document has no token_endpoint');
-  }
   return metadata;
+}
+
+function requireIssuerIdentifier(url: string, settings: ResolvedSettings): void {
+  if (settings.profile.name === 'standard' && !url.includes('://')) {
+    return;
+  }
+  requireSecure(url, settings.allowInsecureRequests, 'the issuer URL');
+}
+
+function requireSecureEndpoints(metadata: IssuerMetadata, allowInsecure: boolean): void {
+  requireSecure(metadata.jwksUri, allowInsecure, 'jwksUri');
+  requireSecure(metadata.tokenEndpoint, allowInsecure, 'tokenEndpoint');
+  requireSecure(metadata.introspectionEndpoint, allowInsecure, 'introspectionEndpoint');
+  requireSecure(metadata.authorizationEndpoint, allowInsecure, 'authorizationEndpoint');
+  requireSecure(metadata.endSessionEndpoint, allowInsecure, 'endSessionEndpoint');
 }
 
 function requireSecure(address: string | undefined, allowInsecure: boolean, what: string): void {

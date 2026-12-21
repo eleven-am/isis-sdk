@@ -1,9 +1,13 @@
 package isis
 
 import (
+	"cmp"
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -12,13 +16,14 @@ const metadataRoot = "/.well-known/oauth-protected-resource"
 
 type ResourceConfig struct {
 	URI           string
+	Audience      string
 	Introspection *Introspection
 	PublicURL     func(*http.Request) *url.URL
 }
 
 type Resource struct {
 	issuer        *Issuer
-	uri           string
+	audience      string
 	metadataURL   string
 	verifier      typedVerifier
 	introspection *endpoint
@@ -48,11 +53,12 @@ func (issuer *Issuer) Resource(config ResourceConfig) (*Resource, error) {
 		return nil, errors.New("isis: the resource URI must be an absolute URL")
 	}
 	address := canonicalAddress(location)
+	audience := cmp.Or(config.Audience, address)
 	resource := &Resource{
 		issuer:       issuer,
-		uri:          address,
+		audience:     audience,
 		metadataURL:  canonicalAddress(&url.URL{Scheme: location.Scheme, Host: location.Host}) + metadataRoot + strings.TrimRight(location.EscapedPath(), "/"),
-		verifier:     issuer.typedVerifier(typeAccessToken, address),
+		verifier:     issuer.typedVerifier(issuer.profile.accessTokenType, audience),
 		publicTarget: publicTargetOf(config.PublicURL, location),
 	}
 	if config.Introspection != nil {
@@ -72,24 +78,64 @@ func (resource *Resource) Verify(request *http.Request) (Caller, error) {
 	if err != nil {
 		return Caller{}, err
 	}
-	var claims callerClaims
-	if _, err := resource.verifier.verify(request.Context(), presented.token, &claims); err != nil {
+	claims, err := resource.authenticate(request, presented)
+	if err != nil {
 		return Caller{}, err
+	}
+	return claims.caller(resource.issuer.profile, CredentialOAuth)
+}
+
+func (resource *Resource) authenticate(request *http.Request, presented presentedCredential) (callerClaims, error) {
+	if resource.introspection != nil && !isCompactJWS(presented.token) {
+		return resource.authenticateOpaque(request, presented)
+	}
+	claims, err := resource.verifiedClaims(request.Context(), presented.token)
+	if err != nil {
+		return callerClaims{}, err
 	}
 	if err := resource.checkSender(request, presented, claims.thumbprint()); err != nil {
-		return Caller{}, err
+		return callerClaims{}, err
 	}
-	if resource.introspection != nil {
-		introspected, err := resource.introspect(request.Context(), presented.token)
-		if err != nil {
-			return Caller{}, err
-		}
-		if introspected.thumbprint() != claims.thumbprint() {
-			return Caller{}, errBindingDisagrees
-		}
-		claims = introspected
+	if resource.introspection == nil {
+		return claims, nil
 	}
-	return claims.caller(CredentialOAuth)
+	introspected, err := resource.introspect(request.Context(), presented.token)
+	if err != nil {
+		return callerClaims{}, err
+	}
+	if introspected.thumbprint() != claims.thumbprint() {
+		return callerClaims{}, errBindingDisagrees
+	}
+	return introspected, nil
+}
+
+func (resource *Resource) authenticateOpaque(request *http.Request, presented presentedCredential) (callerClaims, error) {
+	claims, err := resource.introspect(request.Context(), presented.token)
+	if err != nil {
+		return callerClaims{}, err
+	}
+	return claims, resource.checkSender(request, presented, claims.thumbprint())
+}
+
+func (resource *Resource) verifiedClaims(ctx context.Context, token string) (callerClaims, error) {
+	payload, err := resource.verifier.verify(ctx, token)
+	if err != nil {
+		return callerClaims{}, err
+	}
+	claims, err := resource.issuer.profile.decodeClaims(payload)
+	if err != nil {
+		return callerClaims{}, err
+	}
+	if claims.carriesIdentityTokenClaims() {
+		return callerClaims{}, fmt.Errorf("%w: an identity token cannot be used as an access token", ErrMalformed)
+	}
+	return claims, nil
+}
+
+var compactJWS = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
+
+func isCompactJWS(token string) bool {
+	return compactJWS.MatchString(token)
 }
 
 func readCredential(authorization string) (presentedCredential, error) {

@@ -2,9 +2,13 @@ package isistest
 
 import (
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +29,10 @@ import (
 const (
 	signingKeyBits = 3072
 	servicePrefix  = "svc_"
+
+	AlgorithmRS256 = "RS256"
+	AlgorithmES256 = "ES256"
+	AlgorithmEdDSA = "EdDSA"
 )
 
 type Client struct {
@@ -59,6 +67,26 @@ func WithClock(clock func() time.Time) Option {
 	return func(server *Server) { server.clock = clock }
 }
 
+func WithSigningAlgorithm(algorithm string) Option {
+	return func(server *Server) { server.algorithm = jose.SignatureAlgorithm(algorithm) }
+}
+
+func WithoutSessionID() Option {
+	return func(server *Server) { server.omitSessionID = true }
+}
+
+func WithNullSessionID() Option {
+	return func(server *Server) { server.nullSessionID = true }
+}
+
+func OmitEndSession() Option {
+	return func(server *Server) { server.omitEndSession = true }
+}
+
+func WithoutTokenEndpoint() Option {
+	return func(server *Server) { server.omitTokenEndpoint = true }
+}
+
 type authorization struct {
 	client    Client
 	login     Login
@@ -84,19 +112,26 @@ type Server struct {
 	nonce    string
 	inspect  func(token string) map[string]any
 	omitISS  bool
+
+	algorithm         jose.SignatureAlgorithm
+	omitSessionID     bool
+	nullSessionID     bool
+	omitEndSession    bool
+	omitTokenEndpoint bool
 }
 
 func NewServer(t testing.TB, options ...Option) *Server {
 	t.Helper()
 	server := &Server{
-		t:        t,
-		clock:    time.Now,
-		clients:  map[string]Client{},
-		codes:    map[string]authorization{},
-		refresh:  map[string]authorization{},
-		seen:     map[string]bool{},
-		lifetime: time.Hour,
-		inspect:  func(string) map[string]any { return map[string]any{"active": false} },
+		t:         t,
+		clock:     time.Now,
+		clients:   map[string]Client{},
+		codes:     map[string]authorization{},
+		refresh:   map[string]authorization{},
+		seen:      map[string]bool{},
+		lifetime:  time.Hour,
+		algorithm: jose.RS256,
+		inspect:   func(string) map[string]any { return map[string]any{"active": false} },
 	}
 	for _, apply := range options {
 		apply(server)
@@ -125,13 +160,31 @@ func (server *Server) now() time.Time {
 }
 
 func (server *Server) RotateKey() {
-	private, err := rsa.GenerateKey(rand.Reader, signingKeyBits)
+	private := server.generateKey()
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.keys = []*signingKey{{private: private, algorithm: server.algorithm, id: "isis-" + randomUUID()}}
+}
+
+func (server *Server) generateKey() crypto.Signer {
+	var (
+		private crypto.Signer
+		err     error
+	)
+	switch server.algorithm {
+	case jose.RS256:
+		private, err = rsa.GenerateKey(rand.Reader, signingKeyBits)
+	case jose.ES256:
+		private, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	case jose.EdDSA:
+		_, private, err = ed25519.GenerateKey(rand.Reader)
+	default:
+		server.t.Fatalf("isistest: unsupported signing algorithm %q", server.algorithm)
+	}
 	if err != nil {
 		server.t.Fatal(err)
 	}
-	server.mu.Lock()
-	defer server.mu.Unlock()
-	server.keys = []*signingKey{{private: private, id: "isis-" + randomUUID()}}
+	return private
 }
 
 func (server *Server) JWKSFetches() int {
@@ -206,7 +259,7 @@ func (server *Server) Authorize(location string, login Login) string {
 
 func (server *Server) discovery(response http.ResponseWriter, _ *http.Request) {
 	issuer := server.URL()
-	writeJSON(response, http.StatusOK, map[string]any{
+	document := map[string]any{
 		"issuer":                                         issuer,
 		"authorization_endpoint":                         issuer + "/oauth2/authorize",
 		"token_endpoint":                                 issuer + "/oauth2/token",
@@ -215,9 +268,16 @@ func (server *Server) discovery(response http.ResponseWriter, _ *http.Request) {
 		"jwks_uri":                                       issuer + "/.well-known/jwks.json",
 		"response_types_supported":                       []string{"code"},
 		"subject_types_supported":                        []string{"public"},
-		"id_token_signing_alg_values_supported":          []string{"RS256"},
+		"id_token_signing_alg_values_supported":          []string{string(server.algorithm)},
 		"authorization_response_iss_parameter_supported": !server.omitIssuer(),
-	})
+	}
+	if server.omitTokenEndpoint {
+		delete(document, "token_endpoint")
+	}
+	if server.omitEndSession {
+		delete(document, "end_session_endpoint")
+	}
+	writeJSON(response, http.StatusOK, document)
 }
 
 func (server *Server) omitIssuer() bool {
@@ -231,7 +291,7 @@ func (server *Server) keySet(response http.ResponseWriter, _ *http.Request) {
 	server.mu.Lock()
 	set := jose.JSONWebKeySet{}
 	for _, key := range server.keys {
-		set.Keys = append(set.Keys, jose.JSONWebKey{Key: &key.private.PublicKey, KeyID: key.id, Algorithm: "RS256", Use: "sig"})
+		set.Keys = append(set.Keys, jose.JSONWebKey{Key: key.private.Public(), KeyID: key.id, Algorithm: string(key.algorithm), Use: "sig"})
 	}
 	server.mu.Unlock()
 	writeJSON(response, http.StatusOK, set)
@@ -404,7 +464,13 @@ func (server *Server) tokenLifetime() time.Duration {
 func (server *Server) idToken(granted authorization, accessToken string) string {
 	claims := server.StandardClaims(granted.client.ID, time.Hour)
 	login := granted.login
-	claims["sub"], claims["sid"], claims["nonce"] = login.Subject, login.SessionID, granted.nonce
+	claims["sub"], claims["nonce"] = login.Subject, granted.nonce
+	switch {
+	case server.nullSessionID:
+		claims["sid"] = nil
+	case !server.omitSessionID:
+		claims["sid"] = login.SessionID
+	}
 	scopes := strings.Fields(granted.scope)
 	if slices.Contains(scopes, "profile") {
 		setUnlessEmpty(claims, "name", login.Name)
@@ -417,9 +483,21 @@ func (server *Server) idToken(granted authorization, accessToken string) string 
 	if slices.Contains(scopes, "groups") {
 		claims["groups"] = nonNil(login.Groups)
 	}
-	digest := sha256.Sum256([]byte(accessToken))
-	claims["at_hash"] = base64.RawURLEncoding.EncodeToString(digest[:len(digest)/2])
+	claims["at_hash"] = accessTokenHash(server.algorithm, accessToken)
 	return server.Sign("JWT", claims)
+}
+
+func accessTokenHash(algorithm jose.SignatureAlgorithm, accessToken string) string {
+	var digest []byte
+	switch algorithm {
+	case jose.EdDSA:
+		sum := sha512.Sum512([]byte(accessToken))
+		digest = sum[:]
+	default:
+		sum := sha256.Sum256([]byte(accessToken))
+		digest = sum[:]
+	}
+	return base64.RawURLEncoding.EncodeToString(digest[:len(digest)/2])
 }
 
 func nonNil(values []string) []string {

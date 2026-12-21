@@ -44,8 +44,11 @@ type errorResponse struct {
 	Description string `json:"error_description"`
 }
 
-func (issuer *Issuer) tokenEndpoint(clientID string, auth ClientAuth, dpop *dpopProver) *endpoint {
-	return &endpoint{issuer: issuer, url: issuer.metadata.TokenEndpoint, clientID: clientID, auth: auth, dpop: dpop}
+func (issuer *Issuer) tokenEndpoint(clientID string, auth ClientAuth, dpop *dpopProver) (*endpoint, error) {
+	if issuer.metadata.TokenEndpoint == "" {
+		return nil, errors.New("isis: the issuer metadata has no token_endpoint")
+	}
+	return &endpoint{issuer: issuer, url: issuer.metadata.TokenEndpoint, clientID: clientID, auth: auth, dpop: dpop}, nil
 }
 
 func (target *endpoint) token(ctx context.Context, form url.Values) (*oauth2.Token, error) {

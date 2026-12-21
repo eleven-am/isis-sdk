@@ -20,9 +20,9 @@ export class Introspector {
   readonly #issuer: Issuer;
   readonly #client: oauth.Client;
   readonly #auth: ClientAuth;
-  readonly #resourceUri: string;
+  readonly #audience: string;
 
-  constructor(issuer: Issuer, config: Introspection, resourceUri: string) {
+  constructor(issuer: Issuer, config: Introspection, audience: string) {
     if (config.clientId === '' || (config.auth as ClientAuth | undefined) === undefined) {
       throw new IsisError('isis: introspection needs a clientId and client authentication');
     }
@@ -32,7 +32,7 @@ export class Introspector {
     this.#issuer = issuer;
     this.#client = { client_id: config.clientId };
     this.#auth = config.auth;
-    this.#resourceUri = resourceUri;
+    this.#audience = audience;
   }
 
   async introspect(token: string): Promise<Introspected> {
@@ -40,16 +40,14 @@ export class Introspector {
     if (!response.active) {
       throw new InvalidTokenError('inactive');
     }
-    if (response.iss !== this.#issuer.url) {
-      throw new InvalidTokenError('wrong_iss');
-    }
+    this.#issuer.profile.checkIntrospectionIssuer(response.iss, this.#issuer.url);
     const audiences = Array.isArray(response.aud) ? response.aud : [response.aud];
-    if (!audiences.includes(this.#resourceUri)) {
+    if (!audiences.includes(this.#audience)) {
       throw new InvalidTokenError('wrong_aud');
     }
     const thumbprint = confirmationOf(response);
     requireMatchingTokenType(response.token_type, thumbprint);
-    return { caller: callerFromClaims(response, 'oauth'), thumbprint };
+    return { caller: callerFromClaims(response, this.#issuer.profile, 'oauth'), thumbprint };
   }
 
   async #request(token: string): Promise<oauth.IntrospectionResponse> {

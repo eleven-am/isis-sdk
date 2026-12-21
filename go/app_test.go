@@ -250,7 +250,7 @@ func TestCompleteSurfacesAuthorizationErrors(t *testing.T) {
 func TestCompleteAcceptsMissingIssuerWhenNotAdvertised(t *testing.T) {
 	w := newAppWorld(t)
 	w.fake.OmitIssuerParameter()
-	issuer, err := isis.Discover(t.Context(), w.fake.URL(), isis.WithHTTPClient(w.fake.HTTPClient()))
+	issuer, err := isis.Discover(t.Context(), w.fake.URL(), isis.WithHTTPClient(w.fake.HTTPClient()), isis.WithAllowInsecureRequests())
 	if err != nil {
 		t.Fatal(err)
 	}

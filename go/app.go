@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -67,6 +69,10 @@ func (issuer *Issuer) App(config AppConfig) (*App, error) {
 	if issuer.metadata.AuthorizationEndpoint == "" {
 		return nil, errors.New("isis: discovery document has no authorization_endpoint")
 	}
+	tokenEndpoint, err := issuer.tokenEndpoint(config.ClientID, config.Auth, nil)
+	if err != nil {
+		return nil, err
+	}
 	sealer, err := newFlowSealer(config.StateKey)
 	if err != nil {
 		return nil, err
@@ -75,7 +81,7 @@ func (issuer *Issuer) App(config AppConfig) (*App, error) {
 		issuer:   issuer,
 		config:   config,
 		scopes:   withOpenID(config.Scopes),
-		endpoint: issuer.tokenEndpoint(config.ClientID, config.Auth, nil),
+		endpoint: tokenEndpoint,
 		sealer:   sealer,
 		idTokens: issuer.idTokenVerifier(config.ClientID),
 	}, nil
@@ -91,7 +97,8 @@ func withOpenID(scopes []string) []string {
 func (issuer *Issuer) idTokenVerifier(clientID string) *oidc.IDTokenVerifier {
 	return oidc.NewVerifier(issuer.url, issuer.keys, &oidc.Config{
 		ClientID:             clientID,
-		SupportedSigningAlgs: []string{oidc.RS256},
+		SupportedSigningAlgs: issuer.profile.algorithmNames(),
+		SkipIssuerCheck:      true,
 		Now:                  func() time.Time { return issuer.now().Add(-issuer.leeway) },
 	})
 }
@@ -242,6 +249,9 @@ func (app *App) signedIn(request *http.Request, tokens *oauth2.Token, current fl
 	if err != nil {
 		return SignedIn{}, errors.Join(ErrInvalidToken, err)
 	}
+	if verified.Issuer != app.issuer.url {
+		return SignedIn{}, errTokenIssuer
+	}
 	if subtle.ConstantTimeCompare([]byte(verified.Nonce), []byte(current.Nonce)) != 1 {
 		return SignedIn{}, ErrNonceMismatch
 	}
@@ -250,16 +260,23 @@ func (app *App) signedIn(request *http.Request, tokens *oauth2.Token, current fl
 			return SignedIn{}, errors.Join(ErrInvalidToken, err)
 		}
 	}
-	var claims callerClaims
+	var payload json.RawMessage
+	if err := verified.Claims(&payload); err != nil {
+		return SignedIn{}, errors.Join(ErrMalformed, err)
+	}
+	claims, err := app.issuer.profile.decodeClaims(payload)
+	if err != nil {
+		return SignedIn{}, err
+	}
 	var session sessionClaim
-	if err := verified.Claims(&claims); err != nil {
+	if err := json.Unmarshal(payload, &session); err != nil {
 		return SignedIn{}, errors.Join(ErrMalformed, err)
 	}
-	if err := verified.Claims(&session); err != nil {
-		return SignedIn{}, errors.Join(ErrMalformed, err)
+	if app.issuer.profile.requiresSessionID() && session.SessionID == "" {
+		return SignedIn{}, fmt.Errorf("%w: sid is required", ErrMalformed)
 	}
-	claims.Credential, claims.SubjectType, claims.ClientID, claims.Scope, claims.Expiry = string(CredentialSession), string(SubjectUser), app.config.ClientID, "", 0
-	caller, err := claims.caller(CredentialSession)
+	claims.Credential, claims.SubjectType, claims.ClientID, claims.Scope, claims.ScopeList, claims.Expiry = string(CredentialSession), string(SubjectUser), app.config.ClientID, "", nil, 0
+	caller, err := claims.caller(app.issuer.profile, CredentialSession)
 	if err != nil {
 		return SignedIn{}, err
 	}
@@ -282,7 +299,7 @@ func (app *App) Refresh(ctx context.Context, refreshToken string) (*oauth2.Token
 
 func (app *App) SignOutURL(idToken string, postLogoutRedirect string, state string) (string, error) {
 	if app.issuer.metadata.EndSessionEndpoint == "" {
-		return "", errors.New("isis: the issuer does not advertise an end_session_endpoint")
+		return "", ErrNoEndSession
 	}
 	query := url.Values{"client_id": {app.config.ClientID}}
 	for name, value := range map[string]string{"id_token_hint": idToken, "post_logout_redirect_uri": postLogoutRedirect, "state": state} {

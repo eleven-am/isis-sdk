@@ -12,6 +12,7 @@ var (
 	ErrInvalidToken             = errors.New("isis: invalid token")
 	ErrMalformed                = fmt.Errorf("%w: malformed", ErrInvalidToken)
 	ErrWrongType                = fmt.Errorf("%w: wrong token type", ErrInvalidToken)
+	ErrDisallowedAlgorithm      = fmt.Errorf("%w: signing algorithm not allowed", ErrMalformed)
 	ErrExpired                  = fmt.Errorf("%w: expired", ErrInvalidToken)
 	ErrNotYetValid              = fmt.Errorf("%w: not yet valid", ErrInvalidToken)
 	ErrAudience                 = fmt.Errorf("%w: wrong audience", ErrInvalidToken)
@@ -23,6 +24,7 @@ var (
 	ErrIssuerMismatch           = errors.New("isis: issuer mismatch")
 	ErrKeysUnavailable          = errors.New("isis: issuer signing keys unavailable")
 	ErrIntrospectionUnavailable = errors.New("isis: token introspection unavailable")
+	ErrNoEndSession             = errors.New("isis: the issuer does not advertise an end_session_endpoint")
 	ErrInvalidReturnTo          = errors.New("isis: return path must be a local absolute path")
 )
 

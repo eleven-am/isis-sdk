@@ -223,7 +223,7 @@ func TestConcurrentVerificationsShareOneKeySetFetch(t *testing.T) {
 
 func TestDiscoverRefusesAMaxAgeShorterThanTheRefetchInterval(t *testing.T) {
 	fake := isistest.NewServer(t)
-	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithKeyMaxAge(10*time.Second), isis.WithKeyRefetchInterval(time.Minute))
+	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests(), isis.WithKeyMaxAge(10*time.Second), isis.WithKeyRefetchInterval(time.Minute))
 	if err == nil {
 		t.Fatal("a key max age below the refetch interval was accepted")
 	}
@@ -231,7 +231,7 @@ func TestDiscoverRefusesAMaxAgeShorterThanTheRefetchInterval(t *testing.T) {
 
 func TestIssuerRefusesAKeyExpiryShorterThanTheKeyMaxAge(t *testing.T) {
 	fake := isistest.NewServer(t)
-	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithKeyMaxAge(time.Hour), isis.WithKeyExpiry(time.Minute))
+	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests(), isis.WithKeyMaxAge(time.Hour), isis.WithKeyExpiry(time.Minute))
 	if err == nil {
 		t.Fatal("a key expiry below the key max age was accepted")
 	}

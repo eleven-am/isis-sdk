@@ -1,5 +1,5 @@
 import { clientSecret } from '../src/index.js';
-import type { App, Issuer, SignedIn, SignInOptions } from '../src/index.js';
+import type { App, DiscoverOptions, Issuer, SignedIn, SignInOptions } from '../src/index.js';
 import { FakeIssuer } from '../src/testing/index.js';
 import type { FakeIssuerOptions, FakeLogin } from '../src/testing/index.js';
 
@@ -38,10 +38,13 @@ export interface AppWorld {
   readonly app: App;
 }
 
-export async function newAppWorld(options: FakeIssuerOptions = {}): Promise<AppWorld> {
+export async function newAppWorld(
+  options: FakeIssuerOptions = {},
+  connection: DiscoverOptions = {},
+): Promise<AppWorld> {
   const fake = await FakeIssuer.create(options);
   fake.registerClient({ id: 'web', secret: 's3cret', redirectUri: REDIRECT_URL });
-  const issuer = await fake.connect();
+  const issuer = await fake.connect(connection);
   return { fake, issuer, app: issuer.app(webConfig()) };
 }
 

@@ -26,7 +26,7 @@ func gateRequest(assertion string) *http.Request {
 
 func TestGateVerifiesAssertionIntoCaller(t *testing.T) {
 	w := newWorld(t)
-	caller, err := w.issuer.Gate(origin).Verify(gateRequest(w.fake.AssertionFor(origin, userCaller())))
+	caller, err := gateOf(t, w.issuer, origin).Verify(gateRequest(w.fake.AssertionFor(origin, userCaller())))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestGateVerifiesAssertionIntoCaller(t *testing.T) {
 func TestGateVerifiesServiceAssertion(t *testing.T) {
 	w := newWorld(t)
 	service := isis.Caller{Subject: "svc-1", Kind: isis.SubjectService, Credential: isis.CredentialOAuth, ClientID: "svc", Scopes: []string{"read"}, Service: &isis.Service{Name: "Reports", Slug: "reports", OwnerID: "owner-1"}}
-	caller, err := w.issuer.Gate(origin).Verify(gateRequest(w.fake.AssertionFor(origin, service)))
+	caller, err := gateOf(t, w.issuer, origin).Verify(gateRequest(w.fake.AssertionFor(origin, service)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +63,11 @@ func TestGateMiddlewareRefusesPlainHeadersWithoutAssertion(t *testing.T) {
 	request.Header.Set("X-Isis-Subject-Type", "user")
 	request.Header.Set("X-Isis-Scopes", "admin")
 	called := false
-	recorder := serve(w.issuer.Gate(origin).Middleware(passthrough(&called)), request)
+	recorder := serve(gateOf(t, w.issuer, origin).Middleware(passthrough(&called)), request)
 	if recorder.Code != http.StatusUnauthorized || called {
 		t.Fatalf("status %d, handler called: %v", recorder.Code, called)
 	}
-	if _, err := w.issuer.Gate(origin).Verify(request); !errors.Is(err, isis.ErrNoCredential) {
+	if _, err := gateOf(t, w.issuer, origin).Verify(request); !errors.Is(err, isis.ErrNoCredential) {
 		t.Fatalf("expected ErrNoCredential, got %v", err)
 	}
 }
@@ -78,7 +78,7 @@ func TestGateMiddlewarePutsCallerInContext(t *testing.T) {
 	next := http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		seen, _ = isis.CallerFrom(request.Context())
 	})
-	serve(w.issuer.Gate(origin).Middleware(next), gateRequest(w.fake.AssertionFor(origin, userCaller())))
+	serve(gateOf(t, w.issuer, origin).Middleware(next), gateRequest(w.fake.AssertionFor(origin, userCaller())))
 	if seen.Subject != "user-1" {
 		t.Fatalf("caller not in context: %+v", seen)
 	}
@@ -86,7 +86,7 @@ func TestGateMiddlewarePutsCallerInContext(t *testing.T) {
 
 func TestGateRejectsForgedAndMismatchedAssertions(t *testing.T) {
 	w := newWorld(t)
-	gate := w.issuer.Gate(origin)
+	gate := gateOf(t, w.issuer, origin)
 	expired := w.fake.StandardClaims(origin, -time.Hour)
 	expired["sub"] = "user-1"
 	wrongIssuer := w.fake.StandardClaims(origin, time.Minute)
@@ -120,14 +120,14 @@ func TestGateRejectsTamperedSignature(t *testing.T) {
 	w := newWorld(t)
 	assertion := w.fake.AssertionFor(origin, userCaller())
 	tampered := assertion[:len(assertion)-4] + "AAAA"
-	if _, err := w.issuer.Gate(origin).Verify(gateRequest(tampered)); !errors.Is(err, isis.ErrSignature) {
+	if _, err := gateOf(t, w.issuer, origin).Verify(gateRequest(tampered)); !errors.Is(err, isis.ErrSignature) {
 		t.Fatalf("expected ErrSignature, got %v", err)
 	}
 }
 
 func TestGateRefetchesKeysOnceForRotatedKey(t *testing.T) {
 	w := newWorld(t, isis.WithKeyRefetchInterval(shortKeyInterval))
-	gate := w.issuer.Gate(origin)
+	gate := gateOf(t, w.issuer, origin)
 	if _, err := gate.Verify(gateRequest(w.fake.AssertionFor(origin, userCaller()))); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestGateReportsUnavailableKeysAsServiceUnavailable(t *testing.T) {
 	assertion := w.fake.AssertionFor(origin, userCaller())
 	w.fake.Close()
 	called := false
-	recorder := serve(w.issuer.Gate(origin).Middleware(passthrough(&called)), gateRequest(assertion))
+	recorder := serve(gateOf(t, w.issuer, origin).Middleware(passthrough(&called)), gateRequest(assertion))
 	if recorder.Code != http.StatusServiceUnavailable || called {
 		t.Fatalf("status %d", recorder.Code)
 	}

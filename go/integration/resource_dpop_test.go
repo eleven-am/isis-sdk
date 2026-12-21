@@ -45,7 +45,7 @@ func (world *stack) issuerBehindProxy(t *testing.T, backend *url.URL) (*isis.Iss
 		t.Fatal(err)
 	}
 	proxy := &tlsTerminatingProxy{publicHost: public.Host, backend: backend, envoy: envoyTransport{envoy: envoy, base: http.DefaultTransport}}
-	issuer, err := isis.Discover(t.Context(), world.Origins.Issuer, isis.WithHTTPClient(&http.Client{Timeout: 20 * time.Second, Transport: proxy}))
+	issuer, err := isis.Discover(t.Context(), world.Origins.Issuer, isis.WithHTTPClient(&http.Client{Timeout: 20 * time.Second, Transport: proxy}), isis.WithAllowInsecureRequests())
 	if err != nil {
 		t.Fatal(err)
 	}

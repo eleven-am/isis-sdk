@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 type Introspection struct {
@@ -17,11 +19,10 @@ type Introspection struct {
 }
 
 type introspectionResponse struct {
-	Active    bool     `json:"active"`
-	Issuer    string   `json:"iss"`
-	Audience  []string `json:"aud"`
-	TokenType string   `json:"token_type"`
-	callerClaims
+	Active    bool         `json:"active"`
+	Issuer    *string      `json:"iss"`
+	Audience  jwt.Audience `json:"aud"`
+	TokenType string       `json:"token_type"`
 }
 
 func (issuer *Issuer) introspectionEndpoint(config Introspection) (*endpoint, error) {
@@ -52,16 +53,20 @@ func (resource *Resource) introspect(ctx context.Context, token string) (callerC
 	if !decoded.Active {
 		return callerClaims{}, fmt.Errorf("%w: token is not active", ErrInvalidToken)
 	}
-	if decoded.Issuer != resource.issuer.url {
-		return callerClaims{}, errTokenIssuer
+	if err := resource.issuer.profile.checkIntrospectionIssuer(decoded.Issuer, resource.issuer.url); err != nil {
+		return callerClaims{}, err
 	}
-	if !slices.Contains(decoded.Audience, resource.uri) {
+	if !slices.Contains(decoded.Audience, resource.audience) {
 		return callerClaims{}, ErrAudience
 	}
-	if decoded.declaresDPoP() != (decoded.thumbprint() != "") {
+	claims, err := resource.issuer.profile.decodeClaims(response.body)
+	if err != nil {
+		return callerClaims{}, err
+	}
+	if decoded.declaresDPoP() != (claims.thumbprint() != "") {
 		return callerClaims{}, errBindingDisagrees
 	}
-	return decoded.callerClaims, nil
+	return claims, nil
 }
 
 func (response introspectionResponse) declaresDPoP() bool {

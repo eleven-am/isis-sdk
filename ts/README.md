@@ -22,6 +22,108 @@ const issuer = await discover('https://isis.example.com');
 
 All roles produce the same `Caller`: `subject`, `kind` (`user` or `service`), `credential`, `scopes`, `groups`, and `person` or `service` details.
 
+`discover` and `createIssuer` refuse an `http://` issuer or endpoint unless `allowInsecureRequests` is set; every endpoint you provide must be https.
+
+## Profiles
+
+An `Issuer` verifies tokens under one profile. `PROFILE_ISIS` is the default and needs no configuration. `standardProfile` builds a profile for any other OIDC or OAuth provider; pass it as `profile`.
+
+```ts
+import { discover, standardProfile } from '@eleven-am/isis-sdk';
+
+const profile = standardProfile({ accessTokenType: 'at+jwt' });
+const issuer = await discover('https://idp.example.com', { profile });
+```
+
+| Field             | Default                   | Meaning                                                                                                                |
+| ----------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `algorithms`      | `RS256`, `ES256`, `EdDSA` | Signing algorithms accepted. Only asymmetric algorithms are allowed; `none` and `HS*` throw when the profile is built. |
+| `accessTokenType` | required                  | The access token `typ` header: a media type such as `at+jwt`, or `JWT`. An empty value throws.                         |
+| `assertionType`   | none                      | The `typ` of the gate assertion. Set together with `assertionHeader`, or not at all.                                   |
+| `assertionHeader` | none                      | The request header that carries the assertion. Needed by `issuer.gate`, which throws without it.                       |
+| `groupsClaim`     | `['groups']`              | Where the groups are, as a list of object member names: `['realm_access', 'roles']` reads `realm_access.roles`.        |
+
+What each setting means:
+
+- `PROFILE_ISIS` accepts `RS256` only, `typ` `at+jwt` for access tokens and `isis-assertion+jwt` for assertions, the header `x-isis-assertion`, and the isis claims (`subject_type` and `credential`, and `sid` at sign-in) exactly as before.
+- `accessTokenType` is compared as a media type (RFC 7515 section 4.1.9): case-insensitive, and `at+jwt` equals `application/at+jwt`, in the configured value as well as in the token. The generic type `JWT` (or `application/jwt`) matches an absent `typ`, `JWT` or `application/jwt`; a `typ` that is present but not a string, or any other media type, is refused. `PROFILE_ISIS` compares `typ` exactly.
+- The audience rule: every token must carry the expected audience, as a string or as a member of a list. A resource expects `ResourceConfig.audience`; an empty or missing value means the resource `uri` is used. `issuer.gate` throws for an empty audience; a `standard` gate compares the audience literally, with no canonicalisation. An isis gate canonicalises its public origin.
+- An ID token is never an access token. Two defences apply, and the second is not complete. First, the resource audience must be an API identifier that never equals any client id (an ID token's audience is the client id). Second, the SDK refuses any access token that carries `nonce`, `at_hash` or `c_hash`, the claims OpenID Connect Core defines for ID tokens only, as malformed. A provider that issues ID tokens with none of these claims, for an audience shared with a resource, is prevented only by that audience separation.
+- `kind` under `standard`: a token whose `sub` equals its `client_id` is a service; anything else is a user. Keycloak service accounts have a `sub` that is the service account user, not the client, so they read as users there.
+- `credential` is fixed by the surface: `session` for `app` and `gate`, `oauth` for `resource`. The isis-only claims (`credential`, `subject_type`, `service_name`, `service_slug`, `owner_id`) are ignored, and a service has an empty `service` object.
+- Scopes come from `scope`; if that is absent, from `scp` as a list or a space-separated string. The members of an `scp` list are kept verbatim, with no splitting; a member that is not a string (or is `null`) is malformed.
+- The groups path is a list of names. A missing claim gives no groups; a value that is not an object partway along the path, or a final value that is not a list of strings, is malformed. Delimited strings are not split.
+- `SignedIn.sessionId` is always present under isis, and `undefined` when the provider sends no `sid` under `standard`.
+- With `introspection` configured on a resource, a token that is not a compact JWS is verified only by introspection; a compact JWS is exactly three non-empty base64url segments, and without introspection anything else is malformed. The response must be active and carry the expected audience. Its `iss` is required and must match under `PROFILE_ISIS`, and optional but must match when present under `standard`. A DPoP binding is checked against the introspected `cnf.jkt`.
+- A token without `kid` verifies only when the key set holds exactly one key; with several keys `kid` is required and a token without it fails as `unknown_kid`.
+- A provider with no `end_session_endpoint` makes `app.signOutUrl` throw `EndSessionUnavailableError`.
+- Back-channel logout works under every profile and requires `typ` `logout+jwt`.
+
+### Provider examples
+
+Check these against your deployment: provider settings differ between versions and configurations.
+
+Keycloak (access tokens use `typ` `JWT`; groups live in a role claim, not `groups`):
+
+```ts
+const profile = standardProfile({
+  accessTokenType: 'JWT',
+  groupsClaim: ['realm_access', 'roles'],
+});
+const issuer = await discover('https://keycloak.example.com/realms/main', { profile });
+```
+
+Authentik (the `groups` claim comes from its scope mapping; confirm the access token `typ`):
+
+```ts
+const profile = standardProfile({ accessTokenType: 'JWT' });
+const issuer = await discover('https://authentik.example.com/application/o/app/', { profile });
+```
+
+Google (sign-in with `app`; Google's access tokens are opaque, so do not use it as a `resource` issuer):
+
+```ts
+const profile = standardProfile({ accessTokenType: 'JWT' });
+const issuer = await discover('https://accounts.google.com', { profile });
+```
+
+Pomerium (`examples/pomerium.ts`): the assertion is ES256, in `X-Pomerium-Jwt-Assertion`, its audience is the route host, and its issuer is the bare route host.
+
+```ts
+const profile = standardProfile({
+  algorithms: ['ES256'],
+  accessTokenType: 'JWT',
+  assertionType: 'JWT',
+  assertionHeader: 'X-Pomerium-Jwt-Assertion',
+});
+const issuer = createIssuer(
+  { issuer: routeHost, jwksUri: `https://${routeHost}/.well-known/pomerium/jwks.json` },
+  { profile },
+);
+const gate = issuer.gate(routeHost);
+```
+
+Cloudflare Access (the assertion is RS256 in `Cf-Access-Jwt-Assertion`; the audience is the application's AUD tag, which Access may send as a list; keys at `/cdn-cgi/access/certs`):
+
+```ts
+const profile = standardProfile({
+  algorithms: ['RS256'],
+  accessTokenType: 'JWT',
+  assertionType: 'JWT',
+  assertionHeader: 'Cf-Access-Jwt-Assertion',
+});
+const issuer = createIssuer(
+  {
+    issuer: `https://${team}.cloudflareaccess.com`,
+    jwksUri: `https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`,
+  },
+  { profile },
+);
+const gate = issuer.gate(audTag);
+```
+
+For Cloudflare the `iat` is the start of the session, so a long session still verifies as long as `exp` has not passed. The Authentik and Google details above and the exact Keycloak claim layout are unverified against live deployments here.
+
 ## Role 1: application
 
 Authorization code flow with PKCE, ID token verification, refresh, RP-initiated logout and back-channel logout.
@@ -63,7 +165,7 @@ const gate = issuer.gate('https://app.example.com');
 const handler = gate.protect((request, caller) => Response.json({ subject: caller.subject }));
 ```
 
-`gate.verify(headers)` returns the `Caller` or throws; `gate.refusal(failure)` gives the status and headers to send.
+`issuer.gate` throws when the profile has no assertion settings. `gate.verify(headers)` returns the `Caller` or throws; `gate.refusal(failure)` gives the status and headers to send.
 
 ### What the isis gate answers, and browser clients
 
@@ -109,7 +211,7 @@ const exchanged = await service.exchange(
 - Redirects are not followed: the `3xx` response is returned to the caller, so credentials never go to another host.
 - Calls use the `fetch` you passed to `discover` and its `timeoutMs` (10 seconds by default); pass an `AbortSignal` in `init` to set a timeout of your own.
 
-A protected resource verifies bearer tokens locally, or by introspection when configured, and answers with RFC 6750 and RFC 9728 challenges.
+A protected resource verifies bearer tokens locally, or by introspection when configured (an opaque token is checked by introspection alone), and answers with RFC 6750 and RFC 9728 challenges. `audience` is the audience tokens must carry; it defaults to `uri`, which still drives the metadata URL and the DPoP `htu`.
 
 ```ts
 import { clientSecret, requireScope } from '@eleven-am/isis-sdk';
@@ -159,7 +261,7 @@ const issuer = createIssuer({
 });
 ```
 
-`introspectionEndpoint`, `authorizationEndpoint`, `endSessionEndpoint` and `issuerParameter` are optional and needed only by the roles that use them.
+`issuer` and `jwksUri` are required. `tokenEndpoint`, `introspectionEndpoint`, `authorizationEndpoint`, `endSessionEndpoint` and `issuerParameter` are optional and needed only by the roles that use them: `app` and `service` check for the token endpoint when created, and introspection checks for its endpoint. Under a `standard` profile `issuer` may be a bare host rather than a URL.
 
 ### Signing keys and outages
 
@@ -224,11 +326,11 @@ try {
 
 ## Errors
 
-Every failure extends `IsisError`: `InvalidTokenError` (with a `reason`), `NoCredentialError`, `KeysUnavailableError`, `IntrospectionUnavailableError`, `OAuthError` (with the OAuth `code`), `StateMismatchError`, `NonceMismatchError`, `IssuerMismatchError`, `InvalidReturnToError`. `refusal()` maps them to 401, 403 or 503 responses.
+Every failure extends `IsisError`: `InvalidTokenError` (with a `reason`), `NoCredentialError`, `KeysUnavailableError`, `IntrospectionUnavailableError`, `OAuthError` (with the OAuth `code`), `StateMismatchError`, `NonceMismatchError`, `IssuerMismatchError`, `InvalidReturnToError`, `EndSessionUnavailableError`. `refusal()` maps them to 401, 403 or 503 responses.
 
 ## Testing: `@eleven-am/isis-sdk/testing`
 
-`FakeIssuer` is an in-process issuer for your own tests. It signs assertions, access tokens and logout tokens, serves discovery, JWKS, token and introspection endpoints, and records token requests. `signDPoPProof` and `proofThumbprint` build DPoP proofs and bindings for resource tests; give `fake.accessToken` the `thumbprint` to mint a bound token.
+`FakeIssuer` is an in-process issuer for your own tests. It signs assertions, access tokens, ID tokens and logout tokens, serves discovery, JWKS, token and introspection endpoints, and records token requests. `signDPoPProof` and `proofThumbprint` build DPoP proofs and bindings for resource tests; give `fake.accessToken` the `thumbprint` to mint a bound token.
 
 ```ts
 import { FakeIssuer } from '@eleven-am/isis-sdk/testing';
@@ -246,6 +348,12 @@ const assertion = await fake.assertionFor('https://app.example.com', {
 });
 const caller = await gate.verify({ 'x-isis-assertion': assertion });
 ```
+
+For `standard` profiles the fake adds options and minting helpers:
+
+- Options on `FakeIssuer.create`: `signingAlgorithm` (`'ES256'` or `'EdDSA'`), `withoutSessionId`, `nullSessionId`, `omitEndSession` and `withoutTokenEndpoint`.
+- `fake.sign(type, claims)` signs claims as given; an empty `type` omits the header. `fake.standardClaims(audience, lifetimeSeconds)` returns the registered claims to start from.
+- `fake.standardAccessToken`, `fake.standardAssertion` and `fake.standardIDToken` take `{ audience, claims?, type?, lifetimeSeconds? }` and mint tokens with those claims merged over the registered ones.
 
 ## Development
 

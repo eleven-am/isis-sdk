@@ -1,7 +1,7 @@
 import { protectRequests } from './admission.js';
 import type { CallerHandler } from './admission.js';
 import { parseAddress } from './address.js';
-import type { Caller } from './caller.js';
+import type { Caller, Claims } from './caller.js';
 import { callerFromClaims, confirmationOf, hasScope } from './caller.js';
 import { formatChallenge, SCHEME_BEARER, SCHEME_DPOP } from './challenge.js';
 import type { ChallengeParameter } from './challenge.js';
@@ -19,12 +19,13 @@ import type { Refusal, ResourceRequest } from './http.js';
 import { Introspector } from './introspection.js';
 import type { Introspection } from './introspection.js';
 import type { Issuer } from './issuer.js';
-import { TYPE_ACCESS_TOKEN, TypedVerifier } from './jwt.js';
+import { TypedVerifier } from './jwt.js';
 
 export const METADATA_ROOT = '/.well-known/oauth-protected-resource';
 
 export interface ResourceConfig {
   readonly uri: string;
+  readonly audience?: string;
   readonly introspection?: Introspection;
   readonly publicUrl?: (request: ResourceRequest) => URL | string;
 }
@@ -57,6 +58,7 @@ export class Resource {
   readonly metadataUrl: string;
   readonly #origin: string;
   readonly #publicUrl: ((request: ResourceRequest) => URL | string) | undefined;
+  readonly #issuer: Issuer;
   readonly #verifier: TypedVerifier;
   readonly #proofs: DPoPVerifier;
   readonly #introspector: Introspector | undefined;
@@ -70,26 +72,43 @@ export class Resource {
     this.metadataUrl = `${address.origin}${METADATA_ROOT}${address.path.replace(/\/+$/, '')}`;
     this.#origin = address.origin;
     this.#publicUrl = config.publicUrl;
-    this.#verifier = new TypedVerifier(issuer, TYPE_ACCESS_TOKEN, this.uri);
+    this.#issuer = issuer;
+    const audience =
+      config.audience === undefined || config.audience === '' ? this.uri : config.audience;
+    this.#verifier = new TypedVerifier(issuer, issuer.profile.accessTokenType, audience);
     this.#proofs = new DPoPVerifier(() => issuer.now());
     this.#introspector =
       config.introspection === undefined
         ? undefined
-        : new Introspector(issuer, config.introspection, this.uri);
+        : new Introspector(issuer, config.introspection, audience);
   }
 
   async verify(request: ResourceRequest): Promise<Caller> {
     const credential = presentedCredential(readHeader(request.headers, 'authorization'));
+    if (this.#introspector !== undefined && !isCompactJws(credential.token)) {
+      return this.#verifyOpaque(this.#introspector, request, credential);
+    }
     const claims = await this.#verifier.verify(credential.token);
+    refuseIdToken(claims);
     const thumbprint = confirmationOf(claims);
     await this.#proveBinding(request, credential, thumbprint);
     if (this.#introspector === undefined) {
-      return callerFromClaims(claims, 'oauth');
+      return callerFromClaims(claims, this.#issuer.profile, 'oauth');
     }
     const introspected = await this.#introspector.introspect(credential.token);
     if (introspected.thumbprint !== thumbprint) {
       throw new InvalidTokenError('sender_constrained', 'introspection disagrees on the binding');
     }
+    return introspected.caller;
+  }
+
+  async #verifyOpaque(
+    introspector: Introspector,
+    request: ResourceRequest,
+    credential: PresentedCredential,
+  ): Promise<Caller> {
+    const introspected = await introspector.introspect(credential.token);
+    await this.#proveBinding(request, credential, introspected.thumbprint);
     return introspected.caller;
   }
 
@@ -192,6 +211,20 @@ export class Resource {
       ]),
     );
     return statusRefusal(status, { 'www-authenticate': lines });
+  }
+}
+
+const COMPACT_JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const IDENTITY_TOKEN_CLAIMS = ['nonce', 'at_hash', 'c_hash'];
+
+function isCompactJws(token: string): boolean {
+  return COMPACT_JWS.test(token);
+}
+
+function refuseIdToken(claims: Claims): void {
+  const carried = IDENTITY_TOKEN_CLAIMS.find((name) => name in claims);
+  if (carried !== undefined) {
+    throw new InvalidTokenError('malformed', `an access token must not carry ${carried}`);
   }
 }
 

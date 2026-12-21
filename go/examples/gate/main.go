@@ -15,7 +15,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	gate := issuer.Gate(os.Getenv("APP_PUBLIC_ORIGIN"))
+	gate, err := issuer.Gate(os.Getenv("APP_PUBLIC_ORIGIN"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(response http.ResponseWriter, request *http.Request) {
 		caller, _ := isis.CallerFrom(request.Context())

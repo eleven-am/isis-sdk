@@ -49,7 +49,11 @@ func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
 			return nil, err
 		}
 	}
-	return &ServiceClient{issuer: issuer, endpoint: issuer.tokenEndpoint(config.ClientID, config.Auth, prover), prover: prover}, nil
+	tokenEndpoint, err := issuer.tokenEndpoint(config.ClientID, config.Auth, prover)
+	if err != nil {
+		return nil, err
+	}
+	return &ServiceClient{issuer: issuer, endpoint: tokenEndpoint, prover: prover}, nil
 }
 
 type clientCredentialsSource struct {

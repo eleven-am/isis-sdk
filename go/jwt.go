@@ -16,8 +16,6 @@ const (
 	typeLogoutToken = "logout+jwt"
 )
 
-var signingAlgorithms = []jose.SignatureAlgorithm{jose.RS256}
-
 type typedVerifier struct {
 	issuer   *Issuer
 	typ      string
@@ -28,28 +26,35 @@ func (issuer *Issuer) typedVerifier(typ string, audience string) typedVerifier {
 	return typedVerifier{issuer: issuer, typ: typ, audience: audience}
 }
 
-func (verifier typedVerifier) verify(ctx context.Context, raw string, extra any) (jwt.Claims, error) {
-	signed, err := jose.ParseSignedCompact(raw, signingAlgorithms)
+func (verifier typedVerifier) verify(ctx context.Context, raw string) ([]byte, error) {
+	profile := verifier.issuer.profile
+	signed, err := jose.ParseSignedCompact(raw, profile.algorithms)
 	if err != nil || len(signed.Signatures) != 1 {
-		return jwt.Claims{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+		return nil, parseFailure(err)
 	}
-	if signed.Signatures[0].Header.ExtraHeaders[jose.HeaderType] != verifier.typ {
-		return jwt.Claims{}, fmt.Errorf("%w: expected %s", ErrWrongType, verifier.typ)
+	if !profile.matchesType(verifier.typ, signed.Signatures[0].Header.ExtraHeaders) {
+		return nil, fmt.Errorf("%w: expected %s", ErrWrongType, verifier.typ)
 	}
 	payload, err := verifier.issuer.keys.verify(ctx, signed)
 	if err != nil {
-		return jwt.Claims{}, err
+		return nil, err
 	}
 	var standard jwt.Claims
 	if err := json.Unmarshal(payload, &standard); err != nil {
-		return jwt.Claims{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+		return nil, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
-	if extra != nil {
-		if err := json.Unmarshal(payload, extra); err != nil {
-			return jwt.Claims{}, fmt.Errorf("%w: %v", ErrMalformed, err)
-		}
+	if err := verifier.validate(standard); err != nil {
+		return nil, err
 	}
-	return standard, verifier.validate(standard)
+	return payload, nil
+}
+
+func parseFailure(err error) error {
+	var unexpected *jose.ErrUnexpectedSignatureAlgorithm
+	if errors.As(err, &unexpected) {
+		return fmt.Errorf("%w: %v", ErrDisallowedAlgorithm, err)
+	}
+	return fmt.Errorf("%w: %v", ErrMalformed, err)
 }
 
 func (verifier typedVerifier) validate(claims jwt.Claims) error {
