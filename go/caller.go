@@ -3,6 +3,7 @@ package isis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -55,6 +56,14 @@ type Caller struct {
 	Expires    time.Time
 	AuthTime   time.Time
 	ACR        string
+	claims     json.RawMessage
+}
+
+func (caller Caller) Claims(into any) error {
+	if len(caller.claims) == 0 {
+		return errors.New("isis: the caller has no verified claims")
+	}
+	return json.Unmarshal(caller.claims, into)
 }
 
 func (caller Caller) HasScope(scope string) bool {
@@ -80,20 +89,35 @@ type confirmationClaim struct {
 	Thumbprint string `json:"jkt"`
 }
 
+type verifiedFlag bool
+
+func (flag *verifiedFlag) UnmarshalJSON(value []byte) error {
+	switch string(value) {
+	case `true`, `"true"`:
+		*flag = true
+	case `false`, `"false"`, `null`:
+		*flag = false
+	default:
+		return errors.New("email_verified must be a boolean")
+	}
+	return nil
+}
+
 type callerClaims struct {
 	Subject       string             `json:"sub"`
 	Credential    string             `json:"credential"`
 	ClientID      string             `json:"client_id"`
 	SubjectType   string             `json:"subject_type"`
-	Scope         string             `json:"scope"`
+	Scope         json.RawMessage    `json:"scope"`
 	ScopeList     json.RawMessage    `json:"scp"`
 	Groups        []string           `json:"-"`
 	Nonce         json.RawMessage    `json:"nonce"`
 	AccessHash    json.RawMessage    `json:"at_hash"`
 	CodeHash      json.RawMessage    `json:"c_hash"`
 	Email         string             `json:"email"`
-	EmailVerified bool               `json:"email_verified"`
+	EmailVerified verifiedFlag       `json:"email_verified"`
 	Name          string             `json:"name"`
+	Username      json.RawMessage    `json:"preferred_username"`
 	GivenName     string             `json:"given_name"`
 	FamilyName    string             `json:"family_name"`
 	Picture       string             `json:"picture"`
@@ -106,6 +130,7 @@ type callerClaims struct {
 	Expiry        jwt.NumericDate    `json:"exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
 	ACR           string             `json:"acr"`
+	verified      json.RawMessage
 }
 
 func (claims callerClaims) carriesIdentityTokenClaims() bool {
@@ -124,11 +149,15 @@ func (profile Profile) decodeClaims(payload []byte) (callerClaims, error) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return callerClaims{}, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
-	groups, err := groupsAt(payload, profile.groupsPath)
+	groups, err := groupsAt(payload, profile.groupsPath, profile.isStandard())
 	if err != nil {
 		return callerClaims{}, err
 	}
+	if claims.Confirmation != nil && claims.Confirmation.Thumbprint == "" {
+		return callerClaims{}, fmt.Errorf("%w: cnf must carry a jkt", ErrMalformed)
+	}
 	claims.Groups = groups
+	claims.verified = slices.Clone(payload)
 	return claims, nil
 }
 
@@ -152,6 +181,8 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		Scopes:     scopes,
 		Groups:     slices.Clone(claims.Groups),
 		TokenID:    claims.TokenID,
+		ACR:        claims.ACR,
+		claims:     claims.verified,
 	}
 	if claims.Actor != nil {
 		caller.Actor = claims.Actor.Subject
@@ -159,15 +190,18 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 	if claims.Expiry != 0 {
 		caller.Expires = claims.Expiry.Time()
 	}
+	if claims.AuthTime != 0 {
+		caller.AuthTime = claims.AuthTime.Time()
+	}
 	if kind == SubjectService {
 		caller.Service = claims.service(profile)
 		return caller, nil
 	}
-	caller.Person = claims.person()
-	caller.ACR = claims.ACR
-	if claims.AuthTime != 0 {
-		caller.AuthTime = claims.AuthTime.Time()
+	name, err := profile.displayName(claims.Name, claims.Username)
+	if err != nil {
+		return Caller{}, err
 	}
+	caller.Person = claims.person(name)
 	return caller, nil
 }
 
@@ -191,25 +225,52 @@ func (claims callerClaims) standardKind() SubjectKind {
 }
 
 func (claims callerClaims) scopes(profile Profile) ([]string, error) {
-	if !profile.isStandard() || claims.Scope != "" || len(claims.ScopeList) == 0 {
-		return strings.Fields(claims.Scope), nil
+	if profile.isStandard() {
+		return claims.standardScopes()
 	}
-	var list []*string
-	if json.Unmarshal(claims.ScopeList, &list) == nil {
-		return scopeList(list)
+	return claims.isisScopes()
+}
+
+func (claims callerClaims) isisScopes() ([]string, error) {
+	if isAbsent(claims.Scope) {
+		return []string{}, nil
 	}
 	var text string
-	if err := json.Unmarshal(claims.ScopeList, &text); err != nil {
-		return nil, fmt.Errorf("%w: scp is neither a list nor a string", ErrMalformed)
+	if err := json.Unmarshal(claims.Scope, &text); err != nil {
+		return nil, fmt.Errorf("%w: scope must be a string", ErrMalformed)
 	}
 	return strings.Fields(text), nil
 }
 
-func scopeList(members []*string) ([]string, error) {
+func (claims callerClaims) standardScopes() ([]string, error) {
+	if !isAbsent(claims.Scope) {
+		var text string
+		if json.Unmarshal(claims.Scope, &text) != nil {
+			return namedScopes("scope", claims.Scope)
+		}
+		if text != "" {
+			return strings.Fields(text), nil
+		}
+	}
+	if len(claims.ScopeList) == 0 {
+		return []string{}, nil
+	}
+	var text string
+	if json.Unmarshal(claims.ScopeList, &text) == nil {
+		return strings.Fields(text), nil
+	}
+	return namedScopes("scp", claims.ScopeList)
+}
+
+func namedScopes(claim string, value json.RawMessage) ([]string, error) {
+	var members []*string
+	if err := json.Unmarshal(value, &members); err != nil {
+		return nil, fmt.Errorf("%w: %s is neither a list nor a string", ErrMalformed, claim)
+	}
 	scopes := make([]string, len(members))
 	for position, member := range members {
 		if member == nil {
-			return nil, fmt.Errorf("%w: scp holds a member that is not a string", ErrMalformed)
+			return nil, fmt.Errorf("%w: %s holds a member that is not a string", ErrMalformed, claim)
 		}
 		scopes[position] = *member
 	}
@@ -248,8 +309,8 @@ func (claims callerClaims) credential(fallback Credential) (Credential, error) {
 	return "", fmt.Errorf("%w: unknown credential %q", ErrMalformed, claims.Credential)
 }
 
-func (claims callerClaims) person() *Person {
-	person := Person{Email: claims.Email, EmailVerified: claims.EmailVerified, Name: claims.Name, GivenName: claims.GivenName, FamilyName: claims.FamilyName, Picture: claims.Picture}
+func (claims callerClaims) person(name string) *Person {
+	person := Person{Email: claims.Email, EmailVerified: bool(claims.EmailVerified), Name: name, GivenName: claims.GivenName, FamilyName: claims.FamilyName, Picture: claims.Picture}
 	if person == (Person{}) {
 		return nil
 	}

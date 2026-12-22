@@ -1,3 +1,4 @@
+import { decodeJwt } from 'jose';
 import { describe, expect, test } from 'vitest';
 import { clientSecret, discover } from '../src/index.js';
 import type { LogoutNotice } from '../src/index.js';
@@ -37,7 +38,11 @@ function text(claims: Record<string, unknown>, name: string): string | undefined
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-function expectedCaller(claims: Record<string, unknown>, fallback: Credential): Caller {
+function expectedCaller(
+  claims: Record<string, unknown>,
+  fallback: Credential,
+  token: string,
+): Caller {
   const kind = text(claims, 'subject_type') as Caller['kind'];
   const credential = (text(claims, 'credential') ?? fallback) as Credential;
   const scope = text(claims, 'scope') ?? '';
@@ -45,6 +50,7 @@ function expectedCaller(claims: Record<string, unknown>, fallback: Credential): 
   const authTime = claims.auth_time;
   const actor = claims.act as Record<string, unknown> | undefined;
   const base = {
+    claims: decodeJwt(token),
     subject: text(claims, 'sub') as string,
     kind,
     credential,
@@ -108,7 +114,7 @@ describe('conformance', () => {
         const declared = callers.get(entry.name);
         expect(declared?.audience).toBe(entry.verify.aud);
         const want = {
-          ...expectedCaller((declared as VectorCaller).claims, 'session'),
+          ...expectedCaller((declared as VectorCaller).claims, 'session', entry.token),
           ...defined({ tokenId: text(entry.expected_claims ?? {}, 'jti') }),
           expiresAt: new Date(((entry.expected_claims ?? {}).exp as number) * 1000),
         };
@@ -140,7 +146,9 @@ describe('conformance', () => {
           });
           return;
         }
-        expect(await resource.verify(request)).toEqual(expectedCaller(claims, 'oauth'));
+        expect(await resource.verify(request)).toEqual(
+          expectedCaller(claims, 'oauth', entry.token),
+        );
       });
     }
   });

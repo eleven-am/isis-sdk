@@ -32,6 +32,7 @@ export function omit(claims: Record<string, unknown>, name: string): Record<stri
 
 export function userCaller(): Caller {
   return {
+    claims: {},
     subject: 'user-1',
     kind: 'user',
     credential: 'session',
@@ -51,6 +52,7 @@ export function userCaller(): Caller {
 
 export function oauthCaller(): Caller {
   return {
+    claims: {},
     subject: 'user-1',
     kind: 'user',
     credential: 'oauth',

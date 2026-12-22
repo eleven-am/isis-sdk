@@ -1,0 +1,97 @@
+[
+  {
+    "name": "openid_configuration_is_preferred",
+    "claimSet": "standard",
+    "issuer": "https://idp.example.test",
+    "openidStatus": 200,
+    "oauthStatus": 200,
+    "documentIssuer": "https://idp.example.test",
+    "requests": [
+      "https://idp.example.test/.well-known/openid-configuration"
+    ],
+    "outcome": "discovered",
+    "signIn": true
+  },
+  {
+    "name": "oauth_metadata_when_openid_is_not_found",
+    "claimSet": "standard",
+    "issuer": "https://idp.example.test",
+    "openidStatus": 404,
+    "oauthStatus": 200,
+    "documentIssuer": "https://idp.example.test",
+    "requests": [
+      "https://idp.example.test/.well-known/openid-configuration",
+      "https://idp.example.test/.well-known/oauth-authorization-server"
+    ],
+    "outcome": "discovered",
+    "signIn": false
+  },
+  {
+    "name": "oauth_metadata_path_insertion",
+    "claimSet": "standard",
+    "issuer": "https://idp.example.test/tenant/",
+    "openidStatus": 404,
+    "oauthStatus": 200,
+    "documentIssuer": "https://idp.example.test/tenant/",
+    "requests": [
+      "https://idp.example.test/tenant/.well-known/openid-configuration",
+      "https://idp.example.test/.well-known/oauth-authorization-server/tenant"
+    ],
+    "outcome": "discovered",
+    "signIn": false
+  },
+  {
+    "name": "oauth_metadata_for_another_issuer",
+    "claimSet": "standard",
+    "issuer": "https://idp.example.test/tenant/",
+    "openidStatus": 404,
+    "oauthStatus": 200,
+    "documentIssuer": "https://idp.example.test",
+    "requests": [
+      "https://idp.example.test/tenant/.well-known/openid-configuration",
+      "https://idp.example.test/.well-known/oauth-authorization-server/tenant"
+    ],
+    "outcome": "issuer_mismatch",
+    "signIn": false
+  },
+  {
+    "name": "neither_document_is_found",
+    "claimSet": "standard",
+    "issuer": "https://idp.example.test",
+    "openidStatus": 404,
+    "oauthStatus": 404,
+    "documentIssuer": "https://idp.example.test",
+    "requests": [
+      "https://idp.example.test/.well-known/openid-configuration",
+      "https://idp.example.test/.well-known/oauth-authorization-server"
+    ],
+    "outcome": "failed",
+    "signIn": false
+  },
+  {
+    "name": "no_fallback_on_a_server_error",
+    "claimSet": "standard",
+    "issuer": "https://idp.example.test",
+    "openidStatus": 500,
+    "oauthStatus": 200,
+    "documentIssuer": "https://idp.example.test",
+    "requests": [
+      "https://idp.example.test/.well-known/openid-configuration"
+    ],
+    "outcome": "failed",
+    "signIn": false
+  },
+  {
+    "name": "isis_uses_openid_configuration_only",
+    "claimSet": "isis",
+    "issuer": "https://idp.example.test",
+    "openidStatus": 404,
+    "oauthStatus": 200,
+    "documentIssuer": "https://idp.example.test",
+    "requests": [
+      "https://idp.example.test/.well-known/openid-configuration"
+    ],
+    "outcome": "failed",
+    "signIn": false
+  }
+]

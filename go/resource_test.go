@@ -250,3 +250,22 @@ func TestResourceAndGateNormaliseTheirAddressTheSameWay(t *testing.T) {
 		t.Fatalf("gate origin was not canonicalised: %v", err)
 	}
 }
+
+func TestIntrospectionDoesNotFollowRedirects(t *testing.T) {
+	sink, requests := countingSink(t)
+	redirector := redirectingTo(t, http.StatusTemporaryRedirect, sink.URL)
+	issuer, err := isis.NewIssuer(isis.IssuerMetadata{Issuer: redirector.URL, JWKSURI: redirector.URL + "/jwks", IntrospectionEndpoint: redirector.URL + "/introspect"}, isis.WithAllowInsecureRequests())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource, err := issuer.Resource(isis.ResourceConfig{URI: resourceURI, Introspection: &isis.Introspection{ClientID: "api", Auth: isis.ClientSecret("api-secret")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resource.Verify(bearerRequest("opaque-token")); !errors.Is(err, isis.ErrIntrospectionUnavailable) {
+		t.Fatalf("expected ErrIntrospectionUnavailable, got %v", err)
+	}
+	if seen := requests.Load(); seen != 0 {
+		t.Fatalf("%d requests reached the redirect target", seen)
+	}
+}

@@ -6,7 +6,11 @@ import (
 )
 
 func canonicalAddress(location *url.URL) string {
-	return strings.ToLower(location.Scheme) + "://" + canonicalAuthority(location) + location.EscapedPath()
+	return originOf(location) + location.EscapedPath()
+}
+
+func originOf(location *url.URL) string {
+	return strings.ToLower(location.Scheme) + "://" + canonicalAuthority(location)
 }
 
 func canonicalAuthority(location *url.URL) string {

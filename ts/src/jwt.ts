@@ -7,6 +7,7 @@ import type { Profile } from './profile.js';
 export interface VerifierContext {
   readonly url: string;
   readonly profile: Profile;
+  readonly algorithms: readonly string[];
   readonly keys: KeySet;
   readonly leewaySeconds: number;
   now(): Date;
@@ -14,18 +15,18 @@ export interface VerifierContext {
 
 export class TypedVerifier {
   readonly #context: VerifierContext;
-  readonly #type: string;
+  readonly #types: readonly string[];
   readonly #audience: string;
 
-  constructor(context: VerifierContext, type: string, audience: string) {
+  constructor(context: VerifierContext, audience: string, ...types: string[]) {
     this.#context = context;
-    this.#type = type;
+    this.#types = types;
     this.#audience = audience;
   }
 
   async verify(token: string): Promise<Claims> {
     this.#checkHeader(token);
-    const payload = await this.#context.keys.verify(token, this.#context.profile.algorithms);
+    const payload = await this.#context.keys.verify(token, this.#context.algorithms);
     const claims = parseClaims(payload);
     this.#checkClaims(claims);
     return claims;
@@ -33,11 +34,11 @@ export class TypedVerifier {
 
   #checkHeader(token: string): void {
     const header = decodeHeader(token);
-    if (typeof header.alg !== 'string' || !this.#context.profile.algorithms.includes(header.alg)) {
+    if (typeof header.alg !== 'string' || !this.#context.algorithms.includes(header.alg)) {
       throw new InvalidTokenError('disallowed_alg', `alg ${String(header.alg)} is not accepted`);
     }
-    if (!this.#context.profile.typeMatches(this.#type, header.typ)) {
-      throw new InvalidTokenError('wrong_typ', `expected ${this.#type}`);
+    if (!this.#context.profile.typeMatches(this.#types, header.typ)) {
+      throw new InvalidTokenError('wrong_typ', `expected ${this.#types.join(' or ')}`);
     }
   }
 

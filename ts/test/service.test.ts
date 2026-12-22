@@ -1,8 +1,18 @@
-import { describe, expect, test } from 'vitest';
-import { clientSecret, IsisError, privateKey } from '../src/index.js';
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+  clientSecret,
+  createIssuer,
+  IsisError,
+  OAuthError,
+  privateKey,
+  publicClient,
+  TargetOutsideResourceError,
+} from '../src/index.js';
 import type { ClientAuth, FetchLike, ServiceConfig } from '../src/index.js';
 import { accessTokenHash, FakeIssuer, proofOf } from '../src/testing/index.js';
 import type { DPoPProof, FakeClient } from '../src/testing/index.js';
+import { ManualClock } from './appworld.js';
+import { closeServers, countingSink, redirectingTo } from './servers.js';
 
 const RESOURCE_URI = 'https://api.example.com/v1';
 const RESOURCE_HOST = 'api.example.com';
@@ -58,6 +68,8 @@ async function dpopWorld(): Promise<ServiceWorld> {
   ]);
   return secretWorld({ dpopKey });
 }
+
+afterEach(closeServers);
 
 describe('service client', () => {
   test('token source fetches once under concurrency', async () => {
@@ -259,5 +271,115 @@ describe('service client', () => {
     expect((await service.fetch(RESOURCE_URI)(request)).status).toBe(204);
     expect(echoed).toBe('from a request');
     expect(contentType).toBe('text/plain');
+  });
+});
+
+function recordingIssuer(expiresIn: number | undefined, now?: () => Date) {
+  const sent: string[] = [];
+  const fetch: FetchLike = (input, init) => {
+    const request = new Request(input, init);
+    sent.push(request.url);
+    return Promise.resolve(
+      request.url.endsWith('/token')
+        ? Response.json({
+            access_token: 'access',
+            token_type: 'Bearer',
+            ...(expiresIn === undefined ? {} : { expires_in: expiresIn }),
+          })
+        : Response.json({}),
+    );
+  };
+  const issuer = createIssuer(
+    {
+      issuer: 'https://auth.example.test',
+      jwksUri: 'https://auth.example.test/jwks',
+      tokenEndpoint: 'https://auth.example.test/token',
+    },
+    { fetch, ...(now === undefined ? {} : { now }) },
+  );
+  return { sent, service: issuer.service({ clientId: 'svc', auth: clientSecret('s3cret') }) };
+}
+
+describe('service client targets', () => {
+  const admitted: readonly [string, string, string][] = [
+    ['same origin', 'https://api.example.com/v1', 'https://api.example.com/other'],
+    ['default port', 'https://api.example.com/v1', 'HTTPS://API.Example.com:443/v1'],
+  ];
+  const refused: readonly [string, string, string][] = [
+    ['another host', 'https://api.example.com/v1', 'https://evil.example.com/v1'],
+    ['another port', 'https://api.example.com/v1', 'https://api.example.com:8443/v1'],
+    ['downgraded to http', 'https://api.example.com/v1', 'http://api.example.com/v1'],
+    ['http resource', 'http://api.example.com/v1', 'http://api.example.com/v1'],
+    ['unreadable resource', 'api', 'https://api.example.com/v1'],
+  ];
+
+  test.each(admitted)('sends the token to the %s', async (_name, resource, target) => {
+    const { sent, service } = recordingIssuer(3600);
+    await service.fetch(resource)(target);
+    expect(sent).toHaveLength(2);
+  });
+
+  test.each(refused)('sends nothing to %s', async (_name, resource, target) => {
+    const { sent, service } = recordingIssuer(3600);
+    await expect(service.fetch(resource)(target)).rejects.toBeInstanceOf(
+      TargetOutsideResourceError,
+    );
+    expect(sent).toEqual([]);
+  });
+
+  test('public clients are refused for client credentials and introspection', async () => {
+    const fake = await FakeIssuer.create();
+    const issuer = await fake.connect();
+    expect(() => issuer.service({ clientId: 'cli', auth: publicClient() })).toThrow(/confidential/);
+    expect(() =>
+      issuer.resource({
+        uri: RESOURCE_URI,
+        introspection: { clientId: 'cli', auth: publicClient() },
+      }),
+    ).toThrow(/confidential/);
+  });
+
+  test('the token endpoint does not follow redirects', async () => {
+    const sink = await countingSink();
+    const redirector = await redirectingTo(sink.url);
+    const issuer = createIssuer(
+      { issuer: redirector, jwksUri: `${redirector}/jwks`, tokenEndpoint: `${redirector}/token` },
+      { allowInsecureRequests: true },
+    );
+    const service = issuer.service({ clientId: 'svc', auth: clientSecret('s3cret') });
+    await expect(service.tokenSource(RESOURCE_URI).token()).rejects.toBeInstanceOf(OAuthError);
+    await expect(service.tokenSource(RESOURCE_URI).token()).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+    expect(sink.requests()).toBe(0);
+  });
+});
+
+describe('token reuse', () => {
+  test('a token without expires_in is not reused', async () => {
+    const { sent, service } = recordingIssuer(undefined);
+    const source = service.tokenSource(RESOURCE_URI);
+    await source.token();
+    await source.token();
+    expect(sent).toHaveLength(2);
+  });
+
+  test('concurrent callers do not share a token without expires_in', async () => {
+    const { sent, service } = recordingIssuer(undefined);
+    const source = service.tokenSource(RESOURCE_URI);
+    await Promise.all([source.token(), source.token(), source.token()]);
+    expect(sent).toHaveLength(3);
+  });
+
+  test('a token is renewed on the issuer clock', async () => {
+    const clock = new ManualClock();
+    const { sent, service } = recordingIssuer(3600, clock.now);
+    const source = service.tokenSource(RESOURCE_URI);
+    await source.token();
+    await source.token();
+    expect(sent).toHaveLength(1);
+    clock.advance((3600 - 59) * 1000);
+    await source.token();
+    expect(sent).toHaveLength(2);
   });
 });

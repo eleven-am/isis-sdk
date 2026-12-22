@@ -1,0 +1,37 @@
+[
+  {
+    "name": "listed_types_are_accepted",
+    "accessTokenTypes": [
+      "at+jwt",
+      "JWT"
+    ],
+    "outcome": "accepted"
+  },
+  {
+    "name": "an_empty_list_is_refused",
+    "accessTokenTypes": [],
+    "outcome": "refused"
+  },
+  {
+    "name": "an_empty_type_is_refused",
+    "accessTokenTypes": [
+      ""
+    ],
+    "outcome": "refused"
+  },
+  {
+    "name": "a_space_only_type_is_refused",
+    "accessTokenTypes": [
+      " "
+    ],
+    "outcome": "refused"
+  },
+  {
+    "name": "a_whitespace_only_type_is_refused",
+    "accessTokenTypes": [
+      "at+jwt",
+      "\t\r\n"
+    ],
+    "outcome": "refused"
+  }
+]

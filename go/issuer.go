@@ -2,18 +2,24 @@ package isis
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
+	jose "github.com/go-jose/go-jose/v4"
 )
 
 const (
 	defaultLeeway  = 30 * time.Second
 	defaultTimeout = 10 * time.Second
+
+	openIDDiscoveryPath = "/.well-known/openid-configuration"
+	oauthMetadataPath   = "/.well-known/oauth-authorization-server"
 )
 
 type options struct {
@@ -24,6 +30,7 @@ type options struct {
 	profile Profile
 
 	allowInsecure bool
+	replays       ReplayStore
 
 	keyMaxAge          time.Duration
 	keyRefetchInterval time.Duration
@@ -38,6 +45,10 @@ func WithHTTPClient(client *http.Client) Option {
 
 func WithAllowInsecureRequests() Option {
 	return func(settings *options) { settings.allowInsecure = true }
+}
+
+func WithReplayStore(store ReplayStore) Option {
+	return func(settings *options) { settings.replays = store }
 }
 
 func WithProfile(profile Profile) Option {
@@ -72,17 +83,24 @@ type IssuerMetadata struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	EndSessionEndpoint    string `json:"end_session_endpoint"`
 	IssuerParameter       bool   `json:"authorization_response_iss_parameter_supported"`
+
+	SigningAlgorithms                []string `json:"id_token_signing_alg_values_supported"`
+	TokenEndpointAuthMethods         []string `json:"token_endpoint_auth_methods_supported"`
+	IntrospectionEndpointAuthMethods []string `json:"introspection_endpoint_auth_methods_supported"`
 }
 
 type Issuer struct {
-	url      string
-	metadata IssuerMetadata
-	client   *http.Client
-	leeway   time.Duration
-	clock    func() time.Time
-	profile  Profile
-	keys     *keySet
-	proofs   *dpopVerifier
+	url           string
+	openIDConnect bool
+	algorithms    []jose.SignatureAlgorithm
+	metadata      IssuerMetadata
+	client        *http.Client
+	leeway        time.Duration
+	clock         func() time.Time
+	profile       Profile
+	allowInsecure bool
+	keys          *keySet
+	proofs        *dpopVerifier
 }
 
 func Discover(ctx context.Context, issuerURL string, settings ...Option) (*Issuer, error) {
@@ -90,17 +108,70 @@ func Discover(ctx context.Context, issuerURL string, settings ...Option) (*Issue
 	if err != nil {
 		return nil, err
 	}
-	issuerURL = strings.TrimRight(issuerURL, "/")
-	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, configured.client), issuerURL)
+	if !configured.allowInsecure && !usesHTTPS(issuerURL) {
+		return nil, insecureAddress("the issuer URL")
+	}
+	discovered, err := discoverMetadata(ctx, configured, issuerURL)
 	if err != nil {
 		return nil, fmt.Errorf("isis: discovery of %s failed: %w", issuerURL, err)
 	}
-	var document IssuerMetadata
-	if err := provider.Claims(&document); err != nil {
-		return nil, fmt.Errorf("isis: discovery document unreadable: %w", err)
+	if discovered.document.Issuer != issuerURL {
+		return nil, fmt.Errorf("%w: the discovery document of %s names %s", ErrIssuerMismatch, issuerURL, discovered.document.Issuer)
 	}
-	document.Issuer = issuerURL
-	return newIssuer(document, configured)
+	return newIssuer(discovered.document, discovered.openIDConnect, configured)
+}
+
+var errMetadataNotFound = errors.New("the discovery endpoint answered 404")
+
+type discoveredMetadata struct {
+	document      IssuerMetadata
+	openIDConnect bool
+}
+
+func discoverMetadata(ctx context.Context, configured options, issuerURL string) (discoveredMetadata, error) {
+	document, err := readMetadata(ctx, configured.client, strings.TrimSuffix(issuerURL, "/")+openIDDiscoveryPath)
+	if !errors.Is(err, errMetadataNotFound) || !configured.profile.acceptsDiscoveryFallback() {
+		return discoveredMetadata{document: document, openIDConnect: true}, err
+	}
+	location, err := oauthMetadataLocation(issuerURL)
+	if err != nil {
+		return discoveredMetadata{}, err
+	}
+	document, err = readMetadata(ctx, configured.client, location)
+	return discoveredMetadata{document: document}, err
+}
+
+func oauthMetadataLocation(issuerURL string) (string, error) {
+	issuer, err := url.Parse(issuerURL)
+	if err != nil {
+		return "", err
+	}
+	return issuer.Scheme + "://" + issuer.Host + oauthMetadataPath + strings.TrimSuffix(issuer.EscapedPath(), "/"), nil
+}
+
+func readMetadata(ctx context.Context, client *http.Client, location string) (IssuerMetadata, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
+	if err != nil {
+		return IssuerMetadata{}, err
+	}
+	request.Header.Set("Accept", "application/json")
+	response, err := client.Do(request)
+	if err != nil {
+		return IssuerMetadata{}, err
+	}
+	defer response.Body.Close()
+	switch response.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return IssuerMetadata{}, errMetadataNotFound
+	default:
+		return IssuerMetadata{}, fmt.Errorf("the discovery endpoint answered %d", response.StatusCode)
+	}
+	var document IssuerMetadata
+	if err := json.NewDecoder(io.LimitReader(response.Body, responseLimit)).Decode(&document); err != nil {
+		return IssuerMetadata{}, fmt.Errorf("discovery document unreadable: %w", err)
+	}
+	return document, nil
 }
 
 func NewIssuer(metadata IssuerMetadata, settings ...Option) (*Issuer, error) {
@@ -108,7 +179,7 @@ func NewIssuer(metadata IssuerMetadata, settings ...Option) (*Issuer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newIssuer(metadata, configured)
+	return newIssuer(metadata, true, configured)
 }
 
 func resolveOptions(settings []Option) (options, error) {
@@ -126,9 +197,7 @@ func resolveOptions(settings []Option) (options, error) {
 	if !configured.profile.isBuilt() {
 		return options{}, errors.New("isis: the profile must come from ProfileIsis or Standard")
 	}
-	if configured.client == nil {
-		configured.client = &http.Client{Timeout: defaultTimeout}
-	}
+	configured.client = withoutRedirects(configured.client)
 	switch {
 	case configured.keyMaxAge < configured.keyRefetchInterval:
 		return options{}, fmt.Errorf("isis: the key max age %s is shorter than the key refetch interval %s", configured.keyMaxAge, configured.keyRefetchInterval)
@@ -138,8 +207,20 @@ func resolveOptions(settings []Option) (options, error) {
 	return configured, nil
 }
 
-func newIssuer(document IssuerMetadata, configured options) (*Issuer, error) {
-	document.Issuer = strings.TrimRight(document.Issuer, "/")
+func withoutRedirects(supplied *http.Client) *http.Client {
+	if supplied == nil {
+		supplied = &http.Client{Timeout: defaultTimeout}
+	}
+	client := *supplied
+	client.CheckRedirect = refuseRedirects
+	return &client
+}
+
+func refuseRedirects(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
+func newIssuer(document IssuerMetadata, openIDConnect bool, configured options) (*Issuer, error) {
 	if err := document.require(); err != nil {
 		return nil, err
 	}
@@ -148,15 +229,26 @@ func newIssuer(document IssuerMetadata, configured options) (*Issuer, error) {
 			return nil, err
 		}
 	}
+	algorithms, err := configured.profile.signingAlgorithms(document.SigningAlgorithms)
+	if err != nil {
+		return nil, err
+	}
+	replays := configured.replays
+	if replays == nil {
+		replays = clockedReplays{replays: processReplays, now: configured.clock}
+	}
 	return &Issuer{
-		url:      document.Issuer,
-		metadata: document,
-		client:   configured.client,
-		leeway:   configured.leeway,
-		clock:    configured.clock,
-		profile:  configured.profile,
-		proofs:   newDPoPVerifier(configured.clock, processReplays),
-		keys:     newKeySet(document.JWKSURI, configured.client, configured.profile.algorithms, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
+		url:           document.Issuer,
+		openIDConnect: openIDConnect,
+		algorithms:    algorithms,
+		metadata:      document,
+		client:        configured.client,
+		leeway:        configured.leeway,
+		clock:         configured.clock,
+		profile:       configured.profile,
+		allowInsecure: configured.allowInsecure,
+		proofs:        newDPoPVerifier(configured.clock, replays),
+		keys:          newKeySet(document.JWKSURI, configured.client, algorithms, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
 	}, nil
 }
 
@@ -182,15 +274,36 @@ func (document IssuerMetadata) requireSecure(profile Profile) error {
 		addresses = append(addresses, struct{ name, address string }{"issuer", document.Issuer})
 	}
 	for _, entry := range addresses {
-		if entry.address != "" && !strings.HasPrefix(strings.ToLower(entry.address), "https://") {
-			return fmt.Errorf("isis: %s must use https unless WithAllowInsecureRequests is set", entry.name)
+		if entry.address != "" && !usesHTTPS(entry.address) {
+			return insecureAddress(entry.name)
 		}
 	}
 	return nil
 }
 
+func usesHTTPS(address string) bool {
+	return strings.HasPrefix(strings.ToLower(address), "https://")
+}
+
+func insecureAddress(name string) error {
+	return fmt.Errorf("isis: %s must use https unless WithAllowInsecureRequests is set", name)
+}
+
+func (issuer *Issuer) Ready(ctx context.Context) error {
+	_, err := issuer.keys.held(ctx)
+	return err
+}
+
 func (issuer *Issuer) URL() string {
 	return issuer.url
+}
+
+func (issuer *Issuer) algorithmNames() []string {
+	names := make([]string, len(issuer.algorithms))
+	for position, algorithm := range issuer.algorithms {
+		names[position] = string(algorithm)
+	}
+	return names
 }
 
 func (issuer *Issuer) now() time.Time {

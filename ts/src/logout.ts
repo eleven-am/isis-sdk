@@ -22,7 +22,7 @@ export function backChannelLogout(
   clientId: string,
   handle: LogoutHandler,
 ): (request: Request) => Promise<Response> {
-  const verifier = new TypedVerifier(issuer, TYPE_LOGOUT_TOKEN, clientId);
+  const verifier = new TypedVerifier(issuer, clientId, TYPE_LOGOUT_TOKEN);
   return async (request) => {
     if (request.method !== 'POST') {
       return methodNotAllowed();

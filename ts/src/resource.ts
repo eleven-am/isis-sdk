@@ -13,6 +13,7 @@ import {
   IsisError,
   KeysUnavailableError,
   NoCredentialError,
+  ReplayUnavailableError,
 } from './errors.js';
 import { readHeader, statusRefusal } from './http.js';
 import type { Refusal, ResourceRequest } from './http.js';
@@ -75,8 +76,8 @@ export class Resource {
     this.#issuer = issuer;
     const audience =
       config.audience === undefined || config.audience === '' ? this.uri : config.audience;
-    this.#verifier = new TypedVerifier(issuer, issuer.profile.accessTokenType, audience);
-    this.#proofs = new DPoPVerifier(() => issuer.now());
+    this.#verifier = new TypedVerifier(issuer, audience, ...issuer.profile.accessTokenTypes);
+    this.#proofs = new DPoPVerifier(() => issuer.now(), issuer.replayStore);
     this.#introspector =
       config.introspection === undefined
         ? undefined
@@ -89,7 +90,9 @@ export class Resource {
       return this.#verifyOpaque(this.#introspector, request, credential);
     }
     const claims = await this.#verifier.verify(credential.token);
-    refuseIdToken(claims);
+    if (this.#issuer.profile.refusesIdentityTokenClaims()) {
+      refuseIdToken(claims);
+    }
     const thumbprint = confirmationOf(claims);
     await this.#proveBinding(request, credential, thumbprint);
     if (this.#introspector === undefined) {
@@ -115,7 +118,8 @@ export class Resource {
   refusal(failure: unknown, request?: ResourceRequest): Refusal {
     if (
       failure instanceof KeysUnavailableError ||
-      failure instanceof IntrospectionUnavailableError
+      failure instanceof IntrospectionUnavailableError ||
+      failure instanceof ReplayUnavailableError
     ) {
       return statusRefusal(503);
     }

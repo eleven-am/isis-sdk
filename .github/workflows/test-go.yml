@@ -1,0 +1,61 @@
+name: Test Go SDK
+
+on:
+  push:
+    branches: [main, develop]
+    paths: ["go/**", "spec/**", ".github/workflows/test-go.yml"]
+  pull_request:
+    paths: ["go/**", "spec/**", ".github/workflows/test-go.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go vet -tags integration ./...
+      - run: go test -race ./...
+      - name: Build the examples
+        run: go build ./examples/...
+
+  vectors:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spec/profiles/generator
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: spec/profiles/generator/go.mod
+          cache: false
+      - name: Formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Committed vectors match the generator
+        run: |
+          go run . -out "$RUNNER_TEMP/profiles"
+          diff -r -x README.md "$RUNNER_TEMP/profiles" ../v1

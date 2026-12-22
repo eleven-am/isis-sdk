@@ -58,7 +58,7 @@ func (issuer *Issuer) Resource(config ResourceConfig) (*Resource, error) {
 		issuer:       issuer,
 		audience:     audience,
 		metadataURL:  canonicalAddress(&url.URL{Scheme: location.Scheme, Host: location.Host}) + metadataRoot + strings.TrimRight(location.EscapedPath(), "/"),
-		verifier:     issuer.typedVerifier(issuer.profile.accessTokenType, audience),
+		verifier:     issuer.typedVerifier(audience, issuer.profile.accessTokenTypes...),
 		publicTarget: publicTargetOf(config.PublicURL, location),
 	}
 	if config.Introspection != nil {
@@ -126,7 +126,7 @@ func (resource *Resource) verifiedClaims(ctx context.Context, token string) (cal
 	if err != nil {
 		return callerClaims{}, err
 	}
-	if claims.carriesIdentityTokenClaims() {
+	if claims.carriesIdentityTokenClaims() && resource.issuer.profile.refusesIdentityTokenClaims() {
 		return callerClaims{}, fmt.Errorf("%w: an identity token cannot be used as an access token", ErrMalformed)
 	}
 	return claims, nil
@@ -168,7 +168,7 @@ func (resource *Resource) checkSender(request *http.Request, presented presented
 	case len(proofs) > 1:
 		return proofFailure(ProofTooMany, "the request carries more than one DPoP proof")
 	}
-	return resource.issuer.proofs.verify(dpopPresentation{
+	return resource.issuer.proofs.verify(request.Context(), dpopPresentation{
 		proof:       proofs[0],
 		method:      request.Method,
 		target:      resource.publicTarget(request),
@@ -196,7 +196,7 @@ func (resource *Resource) Middleware(next http.Handler, requirements ...Requirem
 
 func (resource *Resource) refuse(response http.ResponseWriter, request *http.Request, err error) {
 	switch {
-	case errors.Is(err, ErrKeysUnavailable), errors.Is(err, ErrIntrospectionUnavailable):
+	case errors.Is(err, ErrKeysUnavailable), errors.Is(err, ErrIntrospectionUnavailable), errors.Is(err, ErrReplayUnavailable):
 		http.Error(response, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 	case errors.Is(err, ErrNoCredential):
 		resource.challenge(response, http.StatusUnauthorized, resource.challengeLine(schemeBearer), resource.challengeLine(schemeDPoP))

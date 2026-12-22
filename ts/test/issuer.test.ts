@@ -1,8 +1,26 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { FakeIssuer } from '../src/testing/index.js';
-import { clientSecret, createIssuer, discover, InvalidTokenError } from '../src/index.js';
+import {
+  clientSecret,
+  createIssuer,
+  discover,
+  InvalidTokenError,
+  IssuerMismatchError,
+  KeysUnavailableError,
+} from '../src/index.js';
 import type { IssuerMetadata } from '../src/index.js';
-import { gateRequest, ORIGIN, userCaller } from './helpers.js';
+import {
+  bearerRequest,
+  gateRequest,
+  oauthCaller,
+  ORIGIN,
+  RESOURCE_URI,
+  userCaller,
+} from './helpers.js';
+import { ada, completeSignIn, REDIRECT_URL, startSignIn, webConfig } from './appworld.js';
+import { closeServers, countingSink, listen, redirectingTo } from './servers.js';
+
+afterEach(closeServers);
 
 describe('issuer', () => {
   test('discover rejects an issuer that does not match its document', async () => {
@@ -146,5 +164,84 @@ describe('issuer', () => {
         }),
       ).not.toThrow();
     });
+  });
+});
+
+describe('exact issuer identifiers', () => {
+  test('a path issuer with a trailing slash is kept and signs in', async () => {
+    const fake = await FakeIssuer.create({ issuerPath: '/application/o/app/' });
+    const issuer = await fake.connect();
+    expect(issuer.url).toBe(fake.url);
+    expect(issuer.url.endsWith('/')).toBe(true);
+    fake.registerClient({ id: 'web', secret: 's3cret', redirectUri: REDIRECT_URL });
+    const app = issuer.app(webConfig());
+    const started = await startSignIn(app, {});
+    const callback = fake.authorize(started.location, ada);
+    await expect(
+      completeSignIn({ fake, issuer, app }, callback, started.cookie),
+    ).resolves.toMatchObject({
+      caller: { subject: ada.subject },
+    });
+  });
+
+  const origin = 'https://isis.test';
+  const mismatches: readonly [string, string, string][] = [
+    ['document adds a slash', origin, `${origin}/`],
+    ['configured adds a slash', `${origin}/`, origin],
+    ['one character differs', `${origin}/app/`, `${origin}/apq/`],
+    ['path slash missing in the document', `${origin}/app/`, `${origin}/app`],
+  ];
+
+  test.each(mismatches)('refuses when the %s', async (_name, configured, documented) => {
+    const stub = () =>
+      Promise.resolve(Response.json({ issuer: documented, jwks_uri: `${origin}/jwks` }));
+    await expect(discover(configured, { fetch: stub })).rejects.toBeInstanceOf(IssuerMismatchError);
+  });
+});
+
+describe('redirects on issuer calls', () => {
+  test('discovery does not follow them', async () => {
+    const sink = await countingSink();
+    const redirector = await redirectingTo(sink.url);
+    await expect(discover(redirector, { allowInsecureRequests: true })).rejects.toThrow(
+      /discovery/,
+    );
+    expect(sink.requests()).toBe(0);
+  });
+
+  test('the key set fetch does not follow them', async () => {
+    const fake = await FakeIssuer.create();
+    let fetched = 0;
+    const keys = await (await fake.fetch(`${fake.url}/.well-known/jwks.json`)).text();
+    const published = await listen((_request, response) => {
+      fetched++;
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(keys);
+    });
+    const redirector = await redirectingTo(published);
+    const issuer = createIssuer(
+      { issuer: fake.url, jwksUri: `${redirector}/.well-known/jwks.json` },
+      { allowInsecureRequests: true },
+    );
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    await expect(
+      issuer.resource({ uri: RESOURCE_URI }).verify(bearerRequest(token)),
+    ).rejects.toBeInstanceOf(KeysUnavailableError);
+    expect(fetched).toBe(0);
+  });
+});
+
+describe('ready', () => {
+  test('fetches the keys once and reports failures', async () => {
+    const fake = await FakeIssuer.create();
+    const issuer = await fake.connect();
+    expect(fake.jwksFetches).toBe(0);
+    await issuer.ready();
+    await issuer.ready();
+    expect(fake.jwksFetches).toBe(1);
+    const broken = await FakeIssuer.create();
+    const unreachable = await broken.connect();
+    broken.close();
+    await expect(unreachable.ready()).rejects.toBeInstanceOf(KeysUnavailableError);
   });
 });

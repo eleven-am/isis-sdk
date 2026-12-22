@@ -8,6 +8,7 @@ import { ORIGIN, RESOURCE_URI } from './helpers.js';
 const REDIRECT_URL = 'https://app.example.com/callback';
 
 const bare: Caller = {
+  claims: {},
   subject: 'user-1',
   kind: 'user',
   credential: 'oauth',

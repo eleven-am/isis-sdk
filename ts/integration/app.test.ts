@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { describe, expect, test } from 'vitest';
-import { clientSecret } from '@eleven-am/isis-sdk';
+import { clientSecret, publicClient } from '@eleven-am/isis-sdk';
 import type { LogoutNotice } from '@eleven-am/isis-sdk';
 import { toNodeHandler } from '@eleven-am/isis-sdk/node';
 import {
@@ -86,6 +86,31 @@ describe.skipIf(!stackAvailable)('application', () => {
     } finally {
       await browser.close();
       await closeServer(server);
+    }
+  });
+
+  test('signs a public client in with PKCE only and refreshes', async () => {
+    const stack = stackOf();
+    const { world } = stack;
+    const issuer = await issuerFor(world);
+    const app = issuer.app({
+      clientId: world.applications.public.client_id,
+      auth: publicClient(),
+      redirectUrl: world.origins.web_redirect,
+      scopes: ['email', 'offline_access'],
+      stateKey: STATE_KEY,
+    });
+    const browser = await openBrowser(stack);
+    try {
+      const headers = new Headers();
+      const authorization = await app.signIn(headers);
+      const callbackUrl = await browser.browse(authorization, world.origins.web_redirect);
+      const signedIn = await app.complete(callbackRequest(callbackUrl, headers), new Headers());
+      expect(signedIn.caller.person?.email).toBe(ADMIN_EMAIL);
+      const refreshed = await app.refresh(signedIn.tokens.refreshToken ?? '');
+      expect(refreshed.accessToken).not.toBe(signedIn.tokens.accessToken);
+    } finally {
+      await browser.close();
     }
   });
 });

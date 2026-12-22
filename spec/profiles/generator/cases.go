@@ -7,6 +7,8 @@ type vectorInput struct {
 	Token    string `json:"token"`
 	Nonce    string `json:"nonce,omitempty"`
 	VerifyAt int64  `json:"verifyAt"`
+
+	ACRValues []string `json:"acrValues,omitempty"`
 }
 
 type personJSON struct {
@@ -77,6 +79,12 @@ func input(name, profile, surface, token string) vectorInput {
 func identityInput(name, profile, token string) vectorInput {
 	vector := input(name, profile, surfaceID, token)
 	vector.Nonce = idTokenNonce
+	return vector
+}
+
+func stepUpInput(name, profile, token string, acrValues ...string) vectorInput {
+	vector := identityInput(name, profile, token)
+	vector.ACRValues = acrValues
 	return vector
 }
 

@@ -1,6 +1,7 @@
 import * as oauth from 'oauth4webapi';
 import { callerFromClaims, confirmationOf } from './caller.js';
 import type { Caller } from './caller.js';
+import { authFor, isConfidential } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
 import { IntrospectionUnavailableError, InvalidTokenError, IsisError } from './errors.js';
 import type { Issuer } from './issuer.js';
@@ -26,12 +27,20 @@ export class Introspector {
     if (config.clientId === '' || (config.auth as ClientAuth | undefined) === undefined) {
       throw new IsisError('isis: introspection needs a clientId and client authentication');
     }
+    if (!isConfidential(config.auth)) {
+      throw new IsisError('isis: client credentials and introspection need a confidential client');
+    }
     if (!issuer.metadata.introspection_endpoint) {
       throw new IsisError('isis: the issuer does not advertise an introspection_endpoint');
     }
     this.#issuer = issuer;
     this.#client = { client_id: config.clientId };
-    this.#auth = config.auth;
+    this.#auth = authFor(
+      config.auth,
+      issuer.profile,
+      issuer.metadata.introspection_endpoint_auth_methods_supported ??
+        issuer.metadata.token_endpoint_auth_methods_supported,
+    );
     this.#audience = audience;
   }
 

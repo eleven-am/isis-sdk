@@ -1,11 +1,13 @@
 package isis
 
 import (
+	"context"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"math"
 	"math/bits"
 	"net/url"
@@ -105,15 +107,15 @@ type dpopPresentation struct {
 }
 
 type dpopVerifier struct {
-	replays *proofReplays
+	replays ReplayStore
 	now     func() time.Time
 }
 
-func newDPoPVerifier(now func() time.Time, replays *proofReplays) *dpopVerifier {
+func newDPoPVerifier(now func() time.Time, replays ReplayStore) *dpopVerifier {
 	return &dpopVerifier{replays: replays, now: now}
 }
 
-type verifiedClaims struct {
+type proofClaims struct {
 	id          string
 	method      string
 	target      string
@@ -121,7 +123,7 @@ type verifiedClaims struct {
 	accessToken string
 }
 
-func (verifier *dpopVerifier) verify(presentation dpopPresentation) error {
+func (verifier *dpopVerifier) verify(ctx context.Context, presentation dpopPresentation) error {
 	key, claims, err := parseDPoPProof(presentation.proof)
 	if err != nil {
 		return err
@@ -138,7 +140,11 @@ func (verifier *dpopVerifier) verify(presentation dpopPresentation) error {
 		return proofFailure(ProofWrongKey, "the proof key is not the key the access token is bound to")
 	}
 	expiresAt := time.UnixMilli(int64((claims.issuedAt + dpopReplayLifetime.Seconds()) * 1000))
-	if !verifier.replays.remember(encoded+"."+claims.id, expiresAt, verifier.now()) {
+	fresh, err := verifier.replays.Remember(ctx, encoded+"."+claims.id, expiresAt)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrReplayUnavailable, err)
+	}
+	if !fresh {
 		return proofFailure(ProofReplayed, "the proof has been used before")
 	}
 	return nil
@@ -154,38 +160,38 @@ var dpopKeyFamilies = map[jose.SignatureAlgorithm]struct{ keyType, curve string 
 	jose.EdDSA: {"OKP", "Ed25519"},
 }
 
-func parseDPoPProof(proof string) (*jose.JSONWebKey, verifiedClaims, error) {
+func parseDPoPProof(proof string) (*jose.JSONWebKey, proofClaims, error) {
 	if proof == "" {
-		return nil, verifiedClaims{}, proofFailure(ProofMissing, "the request carries no DPoP proof")
+		return nil, proofClaims{}, proofFailure(ProofMissing, "the request carries no DPoP proof")
 	}
 	if len(proof) > dpopMaximumProofBytes {
-		return nil, verifiedClaims{}, proofFailure(ProofMalformed, "the proof is too large")
+		return nil, proofClaims{}, proofFailure(ProofMalformed, "the proof is too large")
 	}
 	if strings.Contains(proof, ",") {
-		return nil, verifiedClaims{}, proofFailure(ProofTooMany, "the request carries more than one DPoP proof")
+		return nil, proofClaims{}, proofFailure(ProofTooMany, "the request carries more than one DPoP proof")
 	}
 	header, err := parseProofHeader(proof)
 	if err != nil {
-		return nil, verifiedClaims{}, err
+		return nil, proofClaims{}, err
 	}
 	key, err := header.publicKey()
 	if err != nil {
-		return nil, verifiedClaims{}, err
+		return nil, proofClaims{}, err
 	}
 	if weakRSAKey(key) {
-		return nil, verifiedClaims{}, proofFailure(ProofWeakKey, "the proof key is too small")
+		return nil, proofClaims{}, proofFailure(ProofWeakKey, "the proof key is too small")
 	}
 	signed, err := jose.ParseSignedCompact(proof, dpopAlgorithms)
 	if err != nil {
-		return nil, verifiedClaims{}, proofFailure(ProofBadSignature, "the proof signature does not verify")
+		return nil, proofClaims{}, proofFailure(ProofBadSignature, "the proof signature does not verify")
 	}
 	payload, err := signed.Verify(key)
 	if err != nil {
-		return nil, verifiedClaims{}, proofFailure(ProofBadSignature, "the proof signature does not verify")
+		return nil, proofClaims{}, proofFailure(ProofBadSignature, "the proof signature does not verify")
 	}
 	claims, err := parseProofClaims(payload)
 	if err != nil {
-		return nil, verifiedClaims{}, err
+		return nil, proofClaims{}, err
 	}
 	return key, claims, nil
 }
@@ -366,10 +372,10 @@ func weakRSAKey(key *jose.JSONWebKey) bool {
 	return isRSA && public.N.BitLen() < dpopMinimumRSABits
 }
 
-func parseProofClaims(payload []byte) (verifiedClaims, error) {
+func parseProofClaims(payload []byte) (proofClaims, error) {
 	members, strict := parseStrictObject(payload)
 	if !strict {
-		return verifiedClaims{}, proofFailure(ProofMalformed, "the proof claims are malformed")
+		return proofClaims{}, proofFailure(ProofMalformed, "the proof claims are malformed")
 	}
 	var issuedAt float64
 	_ = json.Unmarshal(members["iat"], &issuedAt)
@@ -377,10 +383,10 @@ func parseProofClaims(payload []byte) (verifiedClaims, error) {
 	method, _ := stringMember(members["htm"])
 	target, _ := stringMember(members["htu"])
 	accessToken, _ := stringMember(members["ath"])
-	return verifiedClaims{id: id, method: method, target: target, issuedAt: issuedAt, accessToken: accessToken}, nil
+	return proofClaims{id: id, method: method, target: target, issuedAt: issuedAt, accessToken: accessToken}, nil
 }
 
-func (verifier *dpopVerifier) checkBinding(claims verifiedClaims, presentation dpopPresentation) error {
+func (verifier *dpopVerifier) checkBinding(claims proofClaims, presentation dpopPresentation) error {
 	claimedTarget := normalizedTarget(claims.target)
 	ageSeconds := float64(verifier.now().UnixMilli())/1000 - claims.issuedAt
 	switch {

@@ -28,7 +28,7 @@ type logoutClaims struct {
 }
 
 func (app *App) verifyLogoutToken(ctx context.Context, raw string) (LogoutNotice, error) {
-	payload, err := app.issuer.typedVerifier(typeLogoutToken, app.config.ClientID).verify(ctx, raw)
+	payload, err := app.issuer.typedVerifier(app.config.ClientID, typeLogoutToken).verify(ctx, raw)
 	if err != nil {
 		return LogoutNotice{}, err
 	}

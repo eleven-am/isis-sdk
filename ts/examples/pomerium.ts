@@ -5,7 +5,7 @@ import { callerOf, gateMiddleware } from '@eleven-am/isis-sdk/node';
 const routeHost = requiredEnv('POMERIUM_ROUTE_HOST');
 const profile = standardProfile({
   algorithms: ['ES256'],
-  accessTokenType: 'JWT',
+  accessTokenTypes: ['JWT'],
   assertionType: 'JWT',
   assertionHeader: 'X-Pomerium-Jwt-Assertion',
 });

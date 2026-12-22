@@ -17,11 +17,12 @@ import (
 const responseLimit = 1 << 20
 
 type endpoint struct {
-	issuer   *Issuer
-	url      string
-	clientID string
-	auth     ClientAuth
-	dpop     *dpopProver
+	issuer     *Issuer
+	url        string
+	clientID   string
+	auth       ClientAuth
+	postSecret bool
+	dpop       *dpopProver
 }
 
 type endpointResponse struct {
@@ -48,7 +49,14 @@ func (issuer *Issuer) tokenEndpoint(clientID string, auth ClientAuth, dpop *dpop
 	if issuer.metadata.TokenEndpoint == "" {
 		return nil, errors.New("isis: the issuer metadata has no token_endpoint")
 	}
-	return &endpoint{issuer: issuer, url: issuer.metadata.TokenEndpoint, clientID: clientID, auth: auth, dpop: dpop}, nil
+	return &endpoint{
+		issuer:     issuer,
+		url:        issuer.metadata.TokenEndpoint,
+		clientID:   clientID,
+		auth:       auth,
+		postSecret: issuer.profile.postsClientSecret(issuer.metadata.TokenEndpointAuthMethods),
+		dpop:       dpop,
+	}, nil
 }
 
 func (target *endpoint) token(ctx context.Context, form url.Values) (*oauth2.Token, error) {
@@ -86,7 +94,7 @@ func (target *endpoint) attempt(ctx context.Context, form url.Values) (endpointR
 	signed := cloneForm(form)
 	signed.Set("client_id", target.clientID)
 	header := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Accept": {"application/json"}}
-	authentication := &clientRequest{clientID: target.clientID, issuer: target.issuer.url, now: target.issuer.now(), form: signed, header: header}
+	authentication := &clientRequest{clientID: target.clientID, issuer: target.issuer.url, now: target.issuer.now(), postSecret: target.postSecret, form: signed, header: header}
 	if err := target.auth.apply(authentication); err != nil {
 		return endpointResponse{}, err
 	}

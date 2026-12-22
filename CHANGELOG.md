@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.3.0
+
+Applies to the Go module (`go/v0.3.0`) and the TypeScript package (`ts/v0.3.0`).
+
+### Breaking
+
+- `StandardProfile.AccessTokenType` (`accessTokenType`) is replaced by the optional `AccessTokenTypes` (`accessTokenTypes`), a list that defaults to `["at+jwt"]`. An access token carrying `nonce`, `at_hash` or `c_hash` is refused only when every configured type is `at+jwt`.
+- A `Standard` profile without `Algorithms` now accepts the asymmetric algorithms discovery advertises (RS, PS and ES 256, 384 and 512, and `EdDSA`), not a fixed list. With none advertised, including through `NewIssuer` / `createIssuer` without `SigningAlgorithms`, only `RS256` is accepted. An issuer advertising only unusable algorithms is a construction error.
+- The issuer is compared exactly, including a trailing slash. A discovery document naming a different issuer is refused.
+- A token whose `cnf` claim has no `jkt` is refused on every surface.
+- `groups` is always a list, empty when the claim is absent. Read the raw claims to tell an absent claim from an empty one.
+- Sign-in enforces the `MaxAge` and `ACRValues` it asked for: a missing or old `auth_time`, or a missing or different `acr`, fails.
+- `ReturnTo` is limited to 2048 bytes.
+- `ACRValues` joined with spaces are limited to 256 bytes (`ErrInvalidACRValues`, `InvalidAcrValuesError`).
+- A positive `MaxAge` below one second is sent as `max_age=1`, never `max_age=0`.
+- A blank access token type is a configuration error in both SDKs.
+- An ID token with a claim of the wrong type is refused as malformed even when it also fails the requested authentication.
+- The service client sends its token only to the origin of the resource, and never over `http://` unless insecure requests are allowed.
+- DPoP replay protection fails closed: a replay store that errors or is full refuses the request with 503. The default store holds at most 65536 unexpired proofs and no longer evicts the oldest. It is shared by the whole process, so one client with a valid bound token can fill it and cause 503 for all DPoP requests until entries expire; for exposed resources use a shared replay store sized for the traffic and rate limit requests.
+- TypeScript: `Caller` has a required `claims` field, so code that builds a `Caller` itself (for example for `FakeIssuer`) must pass `claims: {}`.
+
+### Added
+
+- Public clients: `isis.PublicClient()` / `publicClient()` for sign-in with PKCE only. `Service` and introspection refuse them.
+- TypeScript exports the `Claims` type.
+- `Caller.Claims(&into)` in Go and `caller.claims` in TypeScript expose the verified claims. Go returns an error for a `Caller` you built yourself.
+- `WithReplayStore` / `replayStore`: supply a shared store (`Remember` / `remember`) for DPoP proofs.
+- `Issuer.Ready(ctx)` / `issuer.ready()` loads the signing keys for readiness checks.
+- `IssuerMetadata` takes `SigningAlgorithms`, `TokenEndpointAuthMethods` and `IntrospectionEndpointAuthMethods` (TypeScript `signingAlgorithms`, `tokenEndpointAuthMethods`, `introspectionEndpointAuthMethods`); TypeScript `Issuer` exposes `algorithms` and `openIdConnect`.
+- Under `Standard`: RFC 8414 discovery for resources and service clients when there is no OpenID Connect document (`App` refuses such issuers); `client_secret_post` when the provider does not offer `client_secret_basic`; `preferred_username` as the display name when `name` is absent; a single-string groups claim as a one-item list; a list-valued `scope`.
+- `email_verified` accepts `"true"` and `"false"`.
+- Errors: `ErrStaleAuthentication`, `ErrUnmetACR`, `ErrReplayUnavailable`, `ErrTargetOutsideResource` in Go; `ReplayUnavailableError`, `TargetOutsideResourceError` and the reasons `stale_authentication` and `unmet_acr` in TypeScript.
+- Test fakes: public clients and `WithIssuerPath` / `issuerPath`.
+- Profile vectors: `client-auth.json`, `discovery.json`, an `authentik` profile and new token and groups cases. The generator moved to `spec/profiles/generator`.
+
+### Fixed
+
+- Providers whose issuer ends in a slash, such as Authentik, can be discovered and verified.
+- Requests to the issuer no longer follow redirects, and Go checks the issuer URL before fetching anything.
+- A token response without `expires_in` is no longer cached or shared.
+- Go reports `AuthTime` and `ACR` the same way as TypeScript.
+
+### CI
+
+- Go and TypeScript tests run on every relevant change, and the profile vectors are checked against the generator.
+- Publishing runs only from a tag matching the package version. Actions are pinned by commit (checkout v7.0.1, setup-node v7.2.0, setup-go v6.5.0, setup-bun v2.2.0) and npm to 11.16.0.
+
 ## 0.2.0
 
 Applies to the Go module (`go/v0.2.0`) and the TypeScript package (`ts/v0.2.0`).

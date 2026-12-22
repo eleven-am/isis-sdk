@@ -31,7 +31,7 @@ function introspecting(issuer: Awaited<ReturnType<typeof connected>>['issuer']) 
 describe('identity token claims on an access token', () => {
   test.each([
     ['isis', PROFILE_ISIS],
-    ['standard', standardProfile({ accessTokenType: 'at+jwt' })],
+    ['standard', standardProfile({ accessTokenTypes: ['at+jwt'] })],
   ])('%s refuses nonce, at_hash and c_hash', async (_name, profile) => {
     const { fake, issuer } = await connected(profile);
     const resource = issuer.resource({ uri: RESOURCE_URI });
@@ -61,7 +61,7 @@ describe('profile construction', () => {
     const forged = {
       name: 'standard',
       algorithms: ['none'],
-      accessTokenType: 'JWT',
+      accessTokenTypes: ['JWT'],
       assertion: undefined,
       groupsPath: ['groups'],
       gateCredential: 'session',
@@ -75,7 +75,7 @@ describe('profile construction', () => {
 describe('empty audiences', () => {
   test('a gate needs an audience', async () => {
     const { issuer } = await connected(
-      standardProfile({ accessTokenType: 'JWT', assertionType: 'JWT', assertionHeader: 'x-a' }),
+      standardProfile({ accessTokenTypes: ['JWT'], assertionType: 'JWT', assertionHeader: 'x-a' }),
     );
     expect(() => issuer.gate('')).toThrow(IsisError);
     const isis = await connected(PROFILE_ISIS);
@@ -84,7 +84,7 @@ describe('empty audiences', () => {
   });
 
   test('an empty resource audience falls back to the resource uri', async () => {
-    const { fake, issuer } = await connected(standardProfile({ accessTokenType: 'JWT' }));
+    const { fake, issuer } = await connected(standardProfile({ accessTokenTypes: ['JWT'] }));
     const token = await fake.standardAccessToken({
       audience: RESOURCE_URI,
       type: '',
@@ -101,13 +101,13 @@ describe('introspection issuer', () => {
     ['isis without iss', PROFILE_ISIS, undefined, false],
     ['isis with the issuer', PROFILE_ISIS, 'issuer', true],
     ['isis with another issuer', PROFILE_ISIS, 'https://evil.example.test', false],
-    ['standard without iss', standardProfile({ accessTokenType: 'JWT' }), undefined, true],
-    ['standard with a null iss', standardProfile({ accessTokenType: 'JWT' }), null, true],
+    ['standard without iss', standardProfile({ accessTokenTypes: ['JWT'] }), undefined, true],
+    ['standard with a null iss', standardProfile({ accessTokenTypes: ['JWT'] }), null, true],
     ['isis with a null iss', PROFILE_ISIS, null, false],
-    ['standard with an empty iss', standardProfile({ accessTokenType: 'JWT' }), '', false],
+    ['standard with an empty iss', standardProfile({ accessTokenTypes: ['JWT'] }), '', false],
     [
       'standard with another issuer',
-      standardProfile({ accessTokenType: 'JWT' }),
+      standardProfile({ accessTokenTypes: ['JWT'] }),
       'https://evil.example.test',
       false,
     ],
@@ -161,7 +161,9 @@ describe('token type matching', () => {
     ['AT+JWT', 'application/at+jwt', true],
     ['at+jwt', '', false],
   ])('a profile of %s given a typ of "%s"', async (accessTokenType, type, accepted) => {
-    const { fake, issuer } = await connected(standardProfile({ accessTokenType }));
+    const { fake, issuer } = await connected(
+      standardProfile({ accessTokenTypes: [accessTokenType] }),
+    );
     const token = await fake.standardAccessToken({
       audience: RESOURCE_URI,
       type,
@@ -176,11 +178,13 @@ describe('token type matching', () => {
   });
 
   test('a null typ is an absent typ under the standard profile only', () => {
-    const profile = standardProfile({ accessTokenType: 'JWT' });
-    expect(profile.typeMatches('JWT', null)).toBe(true);
-    expect(profile.typeMatches('JWT', undefined)).toBe(true);
-    expect(standardProfile({ accessTokenType: 'at+jwt' }).typeMatches('at+jwt', null)).toBe(false);
-    expect(PROFILE_ISIS.typeMatches('at+jwt', null)).toBe(false);
+    const profile = standardProfile({ accessTokenTypes: ['JWT'] });
+    expect(profile.typeMatches(['JWT'], null)).toBe(true);
+    expect(profile.typeMatches(['JWT'], undefined)).toBe(true);
+    expect(standardProfile({ accessTokenTypes: ['at+jwt'] }).typeMatches(['at+jwt'], null)).toBe(
+      false,
+    );
+    expect(PROFILE_ISIS.typeMatches(['at+jwt'], null)).toBe(false);
   });
 });
 
@@ -196,9 +200,9 @@ describe('key id rule', () => {
       })),
     );
     const issuer = createIssuer(
-      { issuer: IDP, jwksUri: `${IDP}/jwks` },
+      { issuer: IDP, jwksUri: `${IDP}/jwks`, signingAlgorithms: ['ES256'] },
       {
-        profile: standardProfile({ accessTokenType: 'JWT' }),
+        profile: standardProfile({ accessTokenTypes: ['JWT'] }),
         fetch: () => Promise.resolve(Response.json({ keys })),
       },
     );

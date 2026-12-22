@@ -1,19 +1,20 @@
 export { createIssuer, discover, Issuer } from './issuer.js';
 export type { DiscoverOptions, IssuerMetadata, IssuerOptions } from './issuer.js';
 export { hasScope } from './caller.js';
-export type { Caller, Credential, Person, Service, SubjectKind } from './caller.js';
+export type { Caller, Claims, Credential, Person, Service, SubjectKind } from './caller.js';
 export { App, isLocalPath } from './app.js';
 export type { AppConfig, HeaderSink, SignedIn, SignInOptions } from './app.js';
 export type { LogoutHandler, LogoutNotice } from './logout.js';
 export { ServiceClient, TokenSource } from './service.js';
 export type { ResourceFetch, ServiceConfig } from './service.js';
 export type { Tokens } from './tokenendpoint.js';
-export { clientSecret, privateKey } from './clientauth.js';
+export { clientSecret, privateKey, publicClient } from './clientauth.js';
 export type { ClientAuth } from './clientauth.js';
 export { parseChallenge } from './challenge.js';
 export {
   DPoPProofError,
   EndSessionUnavailableError,
+  InvalidAcrValuesError,
   InvalidReturnToError,
   InvalidTokenError,
   IntrospectionUnavailableError,
@@ -23,10 +24,13 @@ export {
   NonceMismatchError,
   NoCredentialError,
   OAuthError,
+  ReplayUnavailableError,
   StateMismatchError,
+  TargetOutsideResourceError,
 } from './errors.js';
 export type { InvalidTokenReason, ProofReason } from './errors.js';
 export { Gate } from './gate.js';
+export type { ReplayStore } from './replay.js';
 export { PROFILE_ISIS, standardProfile } from './profile.js';
 export type { Profile, StandardProfileConfig } from './profile.js';
 export type { CallerHandler } from './admission.js';

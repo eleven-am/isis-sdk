@@ -3,15 +3,40 @@ import type { IDToken } from 'oauth4webapi';
 import { InvalidTokenError } from './errors.js';
 import type { Issuer } from './issuer.js';
 
+export interface RequestedAuthentication {
+  readonly maxAgeSeconds?: number;
+  readonly acrValues?: readonly string[];
+}
+
 export async function checkIdToken(
   issuer: Issuer,
   idToken: string,
   accessToken: string,
   claims: IDToken,
 ): Promise<void> {
-  await issuer.keys.verify(idToken, issuer.profile.algorithms);
+  await issuer.keys.verify(idToken, issuer.algorithms);
   if (claims.at_hash !== undefined) {
     await checkAccessTokenHash(claims.at_hash, accessToken, decodeProtectedHeader(idToken).alg);
+  }
+}
+
+export function checkAuthentication(
+  issuer: Issuer,
+  claims: IDToken,
+  { maxAgeSeconds, acrValues }: RequestedAuthentication,
+): void {
+  if (maxAgeSeconds !== undefined) {
+    const authTime = claims.auth_time;
+    if (typeof authTime !== 'number' || authTime === 0) {
+      throw new InvalidTokenError('malformed', 'auth_time is required when max_age is sent');
+    }
+    const oldest = issuer.now().getTime() / 1000 - issuer.leewaySeconds;
+    if (oldest > Math.floor(authTime) + maxAgeSeconds) {
+      throw new InvalidTokenError('stale_authentication');
+    }
+  }
+  if (acrValues !== undefined && !acrValues.some((value) => value === claims.acr)) {
+    throw new InvalidTokenError('unmet_acr');
   }
 }
 

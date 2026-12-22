@@ -46,7 +46,7 @@ func mustStandard(t *testing.T, config isis.StandardProfile) isis.Profile {
 
 func pomeriumProfile(t *testing.T) isis.Profile {
 	t.Helper()
-	return mustStandard(t, isis.StandardProfile{AccessTokenType: "JWT", AssertionType: "JWT", AssertionHeader: pomeriumHeader})
+	return mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"JWT"}, AssertionType: "JWT", AssertionHeader: pomeriumHeader})
 }
 
 func registerWebClient(w world) {
@@ -83,7 +83,7 @@ func TestIsisProfileRefusesAnIDTokenWithoutASessionID(t *testing.T) {
 
 func TestStandardSignInTreatsANullSessionIDAsAbsentAndIsisRefusesIt(t *testing.T) {
 	standard := newWorldWith(t, []isistest.Option{isistest.WithSigningAlgorithm(isistest.AlgorithmES256), isistest.WithNullSessionID()},
-		isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenType: "at+jwt"})))
+		isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"at+jwt"}})))
 	signedIn, err := completeSignIn(t, standard, webApp(t, standard))
 	if err != nil || signedIn.SessionID != "" || signedIn.Caller.Subject != "user-1" {
 		t.Fatalf("a null sid under the standard profile: %+v, %v", signedIn, err)
@@ -144,15 +144,16 @@ func TestStandardGateReadsTheConfiguredAssertionHeader(t *testing.T) {
 
 func TestStandardProfileRefusesUnsafeOrIncompleteConfiguration(t *testing.T) {
 	for name, config := range map[string]isis.StandardProfile{
-		"none":                   {AccessTokenType: "JWT", Algorithms: []string{"none"}},
-		"hmac":                   {AccessTokenType: "JWT", Algorithms: []string{"HS256"}},
-		"unknown":                {AccessTokenType: "JWT", Algorithms: []string{"RS999"}},
-		"no access token type":   {},
-		"assertion without name": {AccessTokenType: "JWT", AssertionType: "JWT"},
-		"name without assertion": {AccessTokenType: "JWT", AssertionHeader: pomeriumHeader},
-		"empty algorithms":       {AccessTokenType: "JWT", Algorithms: []string{}},
-		"empty groups claim":     {AccessTokenType: "JWT", GroupsClaim: []string{}},
-		"empty groups segment":   {AccessTokenType: "JWT", GroupsClaim: []string{"realm_access", ""}},
+		"none":                    {AccessTokenTypes: []string{"JWT"}, Algorithms: []string{"none"}},
+		"hmac":                    {AccessTokenTypes: []string{"JWT"}, Algorithms: []string{"HS256"}},
+		"unknown":                 {AccessTokenTypes: []string{"JWT"}, Algorithms: []string{"RS999"}},
+		"no access token types":   {AccessTokenTypes: []string{}},
+		"empty access token type": {AccessTokenTypes: []string{"at+jwt", ""}},
+		"assertion without name":  {AccessTokenTypes: []string{"JWT"}, AssertionType: "JWT"},
+		"name without assertion":  {AccessTokenTypes: []string{"JWT"}, AssertionHeader: pomeriumHeader},
+		"empty algorithms":        {AccessTokenTypes: []string{"JWT"}, Algorithms: []string{}},
+		"empty groups claim":      {AccessTokenTypes: []string{"JWT"}, GroupsClaim: []string{}},
+		"empty groups segment":    {AccessTokenTypes: []string{"JWT"}, GroupsClaim: []string{"realm_access", ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := isis.Standard(config); err == nil {
@@ -160,14 +161,14 @@ func TestStandardProfileRefusesUnsafeOrIncompleteConfiguration(t *testing.T) {
 			}
 		})
 	}
-	if _, err := isis.Standard(isis.StandardProfile{AccessTokenType: "at+jwt"}); err != nil {
+	if _, err := isis.Standard(isis.StandardProfile{}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func standardWorld(t *testing.T, accessTokenType string, fakeOptions ...isistest.Option) world {
 	t.Helper()
-	return newWorldWith(t, fakeOptions, isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenType: accessTokenType})))
+	return newWorldWith(t, fakeOptions, isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{accessTokenType}})))
 }
 
 func plainResource(t *testing.T, w world, audience string) *isis.Resource {
@@ -192,7 +193,7 @@ func TestStandardResourceAcceptsEachSigningAlgorithm(t *testing.T) {
 }
 
 func TestProfilesRefuseAnAlgorithmOutsideTheirAllowlist(t *testing.T) {
-	restricted := mustStandard(t, isis.StandardProfile{AccessTokenType: "at+jwt", Algorithms: []string{"RS256"}})
+	restricted := mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"at+jwt"}, Algorithms: []string{"RS256"}})
 	for name, profile := range map[string]isis.Profile{"standard": restricted, "isis": isis.ProfileIsis()} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorldWith(t, []isistest.Option{isistest.WithSigningAlgorithm(isistest.AlgorithmES256)}, isis.WithProfile(profile))
@@ -228,7 +229,7 @@ func TestStandardResourceReadsScopesGroupsAndKindFromStandardClaims(t *testing.T
 }
 
 func TestStandardGroupsClaimFollowsTheConfiguredPath(t *testing.T) {
-	profile := mustStandard(t, isis.StandardProfile{AccessTokenType: "JWT", GroupsClaim: []string{"realm_access", "roles"}})
+	profile := mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"JWT"}, GroupsClaim: []string{"realm_access", "roles"}})
 	w := newWorldWith(t, nil, isis.WithProfile(profile))
 	token := w.fake.StandardAccessToken("", resourceURI, map[string]any{"sub": "user-1", "realm_access": map[string]any{"roles": []string{"admin", "user"}}})
 	caller, err := plainResource(t, w, "").Verify(bearerRequest(token))
@@ -270,11 +271,26 @@ func TestAccessTokenTypeMatchingFollowsTheProfile(t *testing.T) {
 	}
 }
 
-func TestStandardResourceRefusesAnIdentityTokenAsAnAccessToken(t *testing.T) {
-	w := standardWorld(t, "JWT")
+func TestStandardResourceAcceptsOnlyAtJWTWhenNoTokenTypeIsConfigured(t *testing.T) {
+	w := newWorldWith(t, nil, isis.WithProfile(mustStandard(t, isis.StandardProfile{})))
+	resource := plainResource(t, w, "")
+	typed := w.fake.StandardAccessToken("at+jwt", resourceURI, map[string]any{"sub": "user-1"})
+	if _, err := resource.Verify(bearerRequest(typed)); err != nil {
+		t.Fatal(err)
+	}
 	identity := w.fake.StandardAccessToken("JWT", resourceURI, map[string]any{"sub": "user-1", "nonce": "n"})
-	if _, err := plainResource(t, w, "").Verify(bearerRequest(identity)); !errors.Is(err, isis.ErrMalformed) {
-		t.Fatalf("a token carrying a nonce was accepted as an access token: %v", err)
+	if _, err := resource.Verify(bearerRequest(identity)); !errors.Is(err, isis.ErrWrongType) {
+		t.Fatalf("an identity token was accepted as an access token: %v", err)
+	}
+}
+
+func TestStandardResourceAcceptsIdentityTokenClaimsOnceAnotherTypeIsConfigured(t *testing.T) {
+	for _, types := range [][]string{{"JWT"}, {"at+jwt", "JWT"}} {
+		w := newWorldWith(t, nil, isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: types})))
+		derived := w.fake.StandardAccessToken("JWT", resourceURI, map[string]any{"sub": "user-1", "nonce": "n", "at_hash": "h"})
+		if _, err := plainResource(t, w, "").Verify(bearerRequest(derived)); err != nil {
+			t.Fatalf("%v: %v", types, err)
+		}
 	}
 }
 
@@ -303,7 +319,7 @@ func TestGateNeedsAssertionSettingsAndAnAudience(t *testing.T) {
 
 func TestStandardAppSignsInWithoutASessionIDAndSignsOutOnlyWhereTheIssuerAllows(t *testing.T) {
 	w := newWorldWith(t, []isistest.Option{isistest.WithSigningAlgorithm(isistest.AlgorithmES256), isistest.WithoutSessionID(), isistest.OmitEndSession()},
-		isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenType: "at+jwt"})))
+		isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"at+jwt"}})))
 	app := webApp(t, w)
 	signedIn, err := completeSignIn(t, w, app)
 	if err != nil {
@@ -328,7 +344,7 @@ func TestIDTokenIssuerMustMatchExactly(t *testing.T) {
 	t.Cleanup(tokens.Close)
 	issuer, err := isis.NewIssuer(isis.IssuerMetadata{
 		Issuer: googleIssuer, JWKSURI: fake.URL() + "/.well-known/jwks.json", TokenEndpoint: tokens.URL, AuthorizationEndpoint: googleIssuer + "/authorize",
-	}, isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests(), isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenType: "JWT"})))
+	}, isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests(), isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"JWT"}})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +440,7 @@ func TestResourceRefusesAnAccessTokenCarryingANonceUnderEveryProfile(t *testing.
 func TestStandardAppVerifiesTheAccessTokenHashForTheAlgorithmInTheTokenHeader(t *testing.T) {
 	for _, algorithm := range []string{isistest.AlgorithmES256, isistest.AlgorithmEdDSA} {
 		t.Run(algorithm, func(t *testing.T) {
-			w := newWorldWith(t, []isistest.Option{isistest.WithSigningAlgorithm(algorithm)}, isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenType: "at+jwt"})))
+			w := newWorldWith(t, []isistest.Option{isistest.WithSigningAlgorithm(algorithm)}, isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"at+jwt"}})))
 			if _, err := completeSignIn(t, w, webApp(t, w)); err != nil {
 				t.Fatal(err)
 			}

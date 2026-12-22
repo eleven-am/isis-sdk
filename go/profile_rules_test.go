@@ -217,8 +217,8 @@ func TestAKeyIDIsRequiredOnlyWhenTheKeySetHoldsSeveralKeys(t *testing.T) {
 		t.Run(entry.name, func(t *testing.T) {
 			published := publishKeys(t, entry.keys)
 			issuer, err := isis.NewIssuer(
-				isis.IssuerMetadata{Issuer: "https://idp.example.test", JWKSURI: published.servers.URL},
-				isis.WithAllowInsecureRequests(), isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenType: "JWT"})),
+				isis.IssuerMetadata{Issuer: "https://idp.example.test", JWKSURI: published.servers.URL, SigningAlgorithms: []string{"ES256"}},
+				isis.WithAllowInsecureRequests(), isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{"JWT"}})),
 			)
 			if err != nil {
 				t.Fatal(err)
@@ -277,8 +277,8 @@ func TestStandardTreatsAnEmptyKeyIDAndANullTypeAsAbsent(t *testing.T) {
 		t.Run(entry.name, func(t *testing.T) {
 			published := publishKeys(t, entry.keys)
 			issuer, err := isis.NewIssuer(
-				isis.IssuerMetadata{Issuer: "https://idp.example.test", JWKSURI: published.servers.URL},
-				isis.WithAllowInsecureRequests(), isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenType: entry.accessType})),
+				isis.IssuerMetadata{Issuer: "https://idp.example.test", JWKSURI: published.servers.URL, SigningAlgorithms: []string{"ES256"}},
+				isis.WithAllowInsecureRequests(), isis.WithProfile(mustStandard(t, isis.StandardProfile{AccessTokenTypes: []string{entry.accessType}})),
 			)
 			if err != nil {
 				t.Fatal(err)

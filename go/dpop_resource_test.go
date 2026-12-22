@@ -323,3 +323,79 @@ func TestCallerReadsFractionalExpiryAndAuthTimeFromIntrospection(t *testing.T) {
 		t.Fatalf("caller %+v, err %v", caller, err)
 	}
 }
+
+type scriptedReplays struct {
+	fresh   bool
+	failure error
+	keys    []string
+	expires []time.Time
+}
+
+func (store *scriptedReplays) Remember(_ context.Context, key string, expires time.Time) (bool, error) {
+	store.keys = append(store.keys, key)
+	store.expires = append(store.expires, expires)
+	return store.fresh, store.failure
+}
+
+func TestAFullReplayStoreRefusesNewProofsAndStillRefusesReplays(t *testing.T) {
+	clock := newManualClock()
+	w := newWorld(t, isis.WithClock(clock.Now), isis.WithReplayStore(isis.NewCappedReplayStore(1, clock.Now)))
+	key := ecKey(t)
+	token := boundToken(t, w, key)
+	resource := newResource(t, w)
+	signed := func() string {
+		return isistest.SignDPoPProof(t, isistest.ProofSpec{Key: key, Method: http.MethodGet, URL: proofTarget, AccessToken: token, IssuedAt: clock.Now()})
+	}
+	first := signed()
+	if _, err := resource.Verify(dpopRequest(token, first)); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	recorder := serve(resource.Middleware(passthrough(&called)), dpopRequest(token, signed()))
+	if recorder.Code != http.StatusServiceUnavailable || called {
+		t.Fatalf("a full store admitted a new proof: status %d", recorder.Code)
+	}
+	var failure *isis.DPoPProofError
+	if _, err := resource.Verify(dpopRequest(token, first)); !errors.As(err, &failure) || failure.ProofReason != isis.ProofReplayed {
+		t.Fatalf("expected the replay to be refused, got %v", err)
+	}
+	clock.Advance(3 * time.Minute)
+	if _, err := resource.Verify(dpopRequest(token, signed())); err != nil {
+		t.Fatalf("an expired entry still occupied the store: %v", err)
+	}
+}
+
+func TestACustomReplayStoreDecidesProofUse(t *testing.T) {
+	cases := map[string]struct {
+		store     scriptedReplays
+		status    int
+		challenge string
+	}{
+		"accepts":     {scriptedReplays{fresh: true}, http.StatusNoContent, ""},
+		"replayed":    {scriptedReplays{fresh: false}, http.StatusUnauthorized, `DPoP error="invalid_dpop_proof", algs="ES256 RS256 EdDSA", ` + wantMetadata},
+		"unavailable": {scriptedReplays{fresh: true, failure: errors.New("store down")}, http.StatusServiceUnavailable, ""},
+	}
+	for name, entry := range cases {
+		t.Run(name, func(t *testing.T) {
+			store := entry.store
+			w := newWorld(t, isis.WithReplayStore(&store))
+			key := ecKey(t)
+			token := boundToken(t, w, key)
+			issued := time.Now().Truncate(time.Second)
+			proof := isistest.SignDPoPProof(t, isistest.ProofSpec{Key: key, Method: http.MethodGet, URL: proofTarget, AccessToken: token, IssuedAt: issued})
+			identity, err := isistest.ParseDPoPProof(proof)
+			if err != nil {
+				t.Fatal(err)
+			}
+			called := false
+			recorder := serve(newResource(t, w).Middleware(passthrough(&called)), dpopRequest(token, proof))
+			if recorder.Code != entry.status || recorder.Header().Get("WWW-Authenticate") != entry.challenge {
+				t.Fatalf("status %d challenge %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"))
+			}
+			want := []string{isistest.ProofThumbprint(t, key) + "." + identity.ID}
+			if !slices.Equal(store.keys, want) || !store.expires[0].Equal(issued.Add(2*time.Minute)) {
+				t.Fatalf("store saw %q until %v", store.keys, store.expires)
+			}
+		})
+	}
+}

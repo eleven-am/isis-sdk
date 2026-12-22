@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -19,6 +20,8 @@ const (
 	grantTokenExchange     = "urn:ietf:params:oauth:grant-type:token-exchange"
 	tokenTypeAccessToken   = "urn:ietf:params:oauth:token-type:access_token"
 )
+
+var errPublicClient = errors.New("isis: client credentials and introspection need a confidential client")
 
 type ServiceConfig struct {
 	ClientID string
@@ -38,6 +41,9 @@ func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
 	}
 	if config.Auth == nil {
 		return nil, errors.New("isis: client authentication is required")
+	}
+	if !config.Auth.confidential() {
+		return nil, errPublicClient
 	}
 	if err := config.Auth.validate(); err != nil {
 		return nil, err
@@ -71,9 +77,35 @@ func (source clientCredentialsSource) Token() (*oauth2.Token, error) {
 	return source.endpoint.token(source.ctx, form)
 }
 
+type renewingSource struct {
+	fetch oauth2.TokenSource
+	now   func() time.Time
+
+	mu      sync.Mutex
+	current *oauth2.Token
+}
+
+func (source *renewingSource) Token() (*oauth2.Token, error) {
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	if source.reusable() {
+		return source.current, nil
+	}
+	token, err := source.fetch.Token()
+	if err != nil {
+		return nil, err
+	}
+	source.current = token
+	return token, nil
+}
+
+func (source *renewingSource) reusable() bool {
+	return source.current != nil && !source.current.Expiry.IsZero() && source.current.Expiry.Add(-tokenRenewalMargin).After(source.now())
+}
+
 func (client *ServiceClient) TokenSource(ctx context.Context, resourceURI string, scopes ...string) oauth2.TokenSource {
 	source := clientCredentialsSource{ctx: ctx, endpoint: client.endpoint, resource: resourceURI, scopes: scopes}
-	return oauth2.ReuseTokenSourceWithExpiry(nil, source, tokenRenewalMargin)
+	return &renewingSource{fetch: source, now: client.issuer.now}
 }
 
 func (client *ServiceClient) Client(ctx context.Context, resourceURI string, scopes ...string) *http.Client {
@@ -86,12 +118,9 @@ func (client *ServiceClient) Client(ctx context.Context, resourceURI string, sco
 			source: client.TokenSource(ctx, resourceURI, scopes...),
 			prover: client.prover,
 			clock:  client.issuer.now,
+			target: resourceTarget{resourceURI: resourceURI, allowInsecure: client.issuer.allowInsecure},
 		},
 	}
-}
-
-func refuseRedirects(*http.Request, []*http.Request) error {
-	return http.ErrUseLastResponse
 }
 
 func (client *ServiceClient) Exchange(ctx context.Context, subjectToken string, targetURI string, scopes ...string) (*oauth2.Token, error) {
@@ -113,9 +142,29 @@ type authorizingTransport struct {
 	source oauth2.TokenSource
 	prover *dpopProver
 	clock  func() time.Time
+	target resourceTarget
+}
+
+type resourceTarget struct {
+	resourceURI   string
+	allowInsecure bool
+}
+
+func (target resourceTarget) admits(requested *url.URL) bool {
+	resource, err := url.Parse(target.resourceURI)
+	if err != nil || resource.Host == "" || originOf(resource) != originOf(requested) {
+		return false
+	}
+	return target.allowInsecure || strings.EqualFold(requested.Scheme, "https")
 }
 
 func (transport *authorizingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if !transport.target.admits(request.URL) {
+		if request.Body != nil {
+			request.Body.Close()
+		}
+		return nil, ErrTargetOutsideResource
+	}
 	token, err := transport.source.Token()
 	if err != nil {
 		return nil, err

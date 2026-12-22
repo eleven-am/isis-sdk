@@ -19,7 +19,7 @@ const POMERIUM_HEADER = 'x-pomerium-jwt-assertion';
 function pomerium(): Profile {
   return standardProfile({
     algorithms: ['ES256'],
-    accessTokenType: 'JWT',
+    accessTokenTypes: ['JWT'],
     assertionType: 'JWT',
     assertionHeader: POMERIUM_HEADER,
   });
@@ -27,7 +27,7 @@ function pomerium(): Profile {
 
 function keycloak(overrides: Partial<StandardProfileConfig> = {}): Profile {
   return standardProfile({
-    accessTokenType: 'JWT',
+    accessTokenTypes: ['JWT'],
     groupsClaim: ['realm_access', 'roles'],
     ...overrides,
   });
@@ -45,21 +45,27 @@ function expectReason(failure: Promise<unknown>, reason: string): Promise<void> 
 
 describe('standard profile configuration', () => {
   test.each([
-    ['an empty access token type', { accessTokenType: '' }, /accessTokenType/],
-    ['alg none', { accessTokenType: 'JWT', algorithms: ['none'] }, /none/],
-    ['an HMAC algorithm', { accessTokenType: 'JWT', algorithms: ['HS256'] }, /HS256/],
-    ['no algorithms', { accessTokenType: 'JWT', algorithms: [] }, /algorithms/],
-    ['an assertion type alone', { accessTokenType: 'JWT', assertionType: 'JWT' }, /together/],
-    ['an assertion header alone', { accessTokenType: 'JWT', assertionHeader: 'x-a' }, /together/],
-    ['an empty groups path', { accessTokenType: 'JWT', groupsClaim: [] }, /groupsClaim/],
+    ['an empty access token type', { accessTokenTypes: [''] }, /accessTokenTypes/],
+    ['no access token types', { accessTokenTypes: [] }, /accessTokenTypes/],
+    ['alg none', { accessTokenTypes: ['JWT'], algorithms: ['none'] }, /none/],
+    ['an HMAC algorithm', { accessTokenTypes: ['JWT'], algorithms: ['HS256'] }, /HS256/],
+    ['no algorithms', { accessTokenTypes: ['JWT'], algorithms: [] }, /algorithms/],
+    ['an assertion type alone', { accessTokenTypes: ['JWT'], assertionType: 'JWT' }, /together/],
+    [
+      'an assertion header alone',
+      { accessTokenTypes: ['JWT'], assertionHeader: 'x-a' },
+      /together/,
+    ],
+    ['an empty groups path', { accessTokenTypes: ['JWT'], groupsClaim: [] }, /groupsClaim/],
   ])('refuses %s', (_name, config, message) => {
     expect(() => standardProfile(config)).toThrow(message);
     expect(() => standardProfile(config)).toThrow(IsisError);
   });
 
   test('defaults to the asymmetric algorithms and the groups claim', () => {
-    const profile = standardProfile({ accessTokenType: 'at+jwt' });
-    expect(profile.algorithms).toEqual(['RS256', 'ES256', 'EdDSA']);
+    const profile = standardProfile({});
+    expect(profile.algorithms).toBeUndefined();
+    expect(profile.accessTokenTypes).toEqual(['at+jwt']);
     expect(profile.groupsPath).toEqual(['groups']);
     expect(profile.assertion).toBeUndefined();
   });
@@ -199,7 +205,7 @@ describe('resource under the standard profile', () => {
     await expect(resource.verify(bearerRequest(machine))).rejects.toMatchObject({
       reason: 'wrong_typ',
     });
-    const typed = await connected(standardProfile({ accessTokenType: 'at+jwt' }));
+    const typed = await connected(standardProfile({ accessTokenTypes: ['at+jwt'] }));
     const service = await typed.issuer.resource({ uri: RESOURCE_URI }).verify(
       bearerRequest(
         await typed.fake.standardAccessToken({
@@ -261,23 +267,36 @@ describe('resource under the standard profile', () => {
     );
   });
 
-  test('refuses an ID token presented as an access token', async () => {
-    const { fake, issuer } = await connected(keycloak());
+  async function identityToken(fake: FakeIssuer, audience: string): Promise<string> {
+    return fake.standardIDToken({ audience, claims: { sub: 'u', nonce: 'n-1' } });
+  }
+
+  test('refuses an ID token presented as an access token when only at+jwt is accepted', async () => {
+    const { fake, issuer } = await connected(standardProfile({}));
     const resource = issuer.resource({ uri: RESOURCE_URI });
-    const asSeparateAudience = await fake.standardIDToken({
-      audience: 'web',
-      claims: { sub: 'u', nonce: 'n-1' },
-    });
-    await expectReason(resource.verify(bearerRequest(asSeparateAudience)), 'wrong_aud');
-    const sameAudience = await fake.standardIDToken({
-      audience: RESOURCE_URI,
-      claims: { sub: 'u', nonce: 'n-1' },
-    });
-    await expectReason(resource.verify(bearerRequest(sameAudience)), 'malformed');
+    await expectReason(
+      resource.verify(bearerRequest(await identityToken(fake, RESOURCE_URI))),
+      'wrong_typ',
+    );
   });
 
+  test.each([[['JWT']], [['at+jwt', 'JWT']]])(
+    'accepts identity token claims once %j is accepted, keeping the audience rule',
+    async (accessTokenTypes) => {
+      const { fake, issuer } = await connected(standardProfile({ accessTokenTypes }));
+      const resource = issuer.resource({ uri: RESOURCE_URI });
+      await expectReason(
+        resource.verify(bearerRequest(await identityToken(fake, 'web'))),
+        'wrong_aud',
+      );
+      await expect(
+        resource.verify(bearerRequest(await identityToken(fake, RESOURCE_URI))),
+      ).resolves.toMatchObject({ subject: 'u' });
+    },
+  );
+
   test('refuses a logout token presented as an access token', async () => {
-    const { fake, issuer } = await connected(standardProfile({ accessTokenType: 'at+jwt' }));
+    const { fake, issuer } = await connected(standardProfile({ accessTokenTypes: ['at+jwt'] }));
     const token = await fake.logoutToken({ clientId: RESOURCE_URI, subject: 'u' });
     await expectReason(
       issuer.resource({ uri: RESOURCE_URI }).verify(bearerRequest(token)),
@@ -286,7 +305,7 @@ describe('resource under the standard profile', () => {
   });
 
   test('accepts a media type in its application/ form', async () => {
-    const { fake, issuer } = await connected(standardProfile({ accessTokenType: 'at+jwt' }));
+    const { fake, issuer } = await connected(standardProfile({ accessTokenTypes: ['at+jwt'] }));
     const token = await fake.standardAccessToken({
       audience: RESOURCE_URI,
       type: 'application/AT+JWT',
@@ -300,7 +319,7 @@ describe('resource under the standard profile', () => {
   test('refuses a groups claim of the wrong shape', async () => {
     const { fake, issuer } = await connected(keycloak());
     const resource = issuer.resource({ uri: RESOURCE_URI });
-    for (const claims of [{ realm_access: 'admin' }, { realm_access: { roles: 'admin' } }]) {
+    for (const claims of [{ realm_access: 'admin' }, { realm_access: { roles: 7 } }]) {
       const token = await fake.standardAccessToken({
         audience: RESOURCE_URI,
         type: '',
@@ -388,7 +407,7 @@ describe('opaque tokens', () => {
 
 describe('app under the profiles', () => {
   async function standardWorld(options: FakeIssuerOptions = {}) {
-    return newAppWorld(options, { profile: standardProfile({ accessTokenType: 'JWT' }) });
+    return newAppWorld(options, { profile: standardProfile({ accessTokenTypes: ['JWT'] }) });
   }
 
   async function signIn(world: Awaited<ReturnType<typeof newAppWorld>>) {
@@ -436,7 +455,7 @@ describe('app under the profiles', () => {
     async (algorithm) => {
       const world = await newAppWorld(
         { signingAlgorithm: algorithm },
-        { profile: standardProfile({ accessTokenType: 'JWT', algorithms: [algorithm] }) },
+        { profile: standardProfile({ accessTokenTypes: ['JWT'], algorithms: [algorithm] }) },
       );
       expect((await signIn(world)).caller.subject).toBe('user-1');
     },
@@ -445,7 +464,7 @@ describe('app under the profiles', () => {
   test('an ID token signed outside the profile algorithms is refused', async () => {
     const world = await newAppWorld(
       { signingAlgorithm: 'ES256' },
-      { profile: standardProfile({ accessTokenType: 'JWT', algorithms: ['RS256'] }) },
+      { profile: standardProfile({ accessTokenTypes: ['JWT'], algorithms: ['RS256'] }) },
     );
     await expect(signIn(world)).rejects.toBeDefined();
   });
@@ -477,3 +496,24 @@ describe('app under the profiles', () => {
 });
 
 export type { Issuer };
+
+describe('issuer metadata', () => {
+  test.each([
+    ['isis', PROFILE_ISIS],
+    ['standard', keycloak()],
+  ])('reports the advertised client authentication methods under %s', (_name, profile) => {
+    const issuer = createIssuer(
+      {
+        issuer: 'https://idp.example.com',
+        jwksUri: 'https://idp.example.com/jwks',
+        tokenEndpointAuthMethods: ['client_secret_post'],
+        introspectionEndpointAuthMethods: ['client_secret_post'],
+      },
+      { profile },
+    );
+    expect(issuer.metadata.token_endpoint_auth_methods_supported).toEqual(['client_secret_post']);
+    expect(issuer.metadata.introspection_endpoint_auth_methods_supported).toEqual([
+      'client_secret_post',
+    ]);
+  });
+});

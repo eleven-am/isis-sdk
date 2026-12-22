@@ -1,9 +1,12 @@
 package isis_test
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -176,7 +179,7 @@ func TestClientSendsDPoPProofBoundToTheTokenAndRetriesOnNonceDemand(t *testing.T
 		response.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(resource.Close)
-	client := service.Client(t.Context(), resourceURI, "read")
+	client := service.Client(t.Context(), resource.URL, "read")
 	reply, err := client.Post(resource.URL+"/things?x=1", "text/plain", stringsReader("payload"))
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +214,7 @@ func TestClientDoesNotRetryNonRewindableBodies(t *testing.T) {
 	}))
 	t.Cleanup(resource.Close)
 	request, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, resource.URL, opaqueReader{})
-	reply, err := service.Client(t.Context(), resourceURI).Do(request)
+	reply, err := service.Client(t.Context(), resource.URL).Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +245,7 @@ func TestClientReturnsRedirectsWithoutForwardingCredentials(t *testing.T) {
 				http.Redirect(response, request, foreign.URL+"/stolen", http.StatusFound)
 			}))
 			t.Cleanup(api.Close)
-			reply, err := service.Client(t.Context(), resourceURI, "read").Get(api.URL)
+			reply, err := service.Client(t.Context(), api.URL, "read").Get(api.URL)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -252,4 +255,143 @@ func TestClientReturnsRedirectsWithoutForwardingCredentials(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTokenEndpointDoesNotFollowRedirects(t *testing.T) {
+	sink, requests := countingSink(t)
+	redirector := redirectingTo(t, http.StatusTemporaryRedirect, sink.URL)
+	issuer, err := isis.NewIssuer(isis.IssuerMetadata{Issuer: redirector.URL, JWKSURI: redirector.URL + "/jwks", TokenEndpoint: redirector.URL + "/token"}, isis.WithAllowInsecureRequests())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := issuer.Service(isis.ServiceConfig{ClientID: "svc", Auth: isis.ClientSecret("s3cret")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.TokenSource(t.Context(), resourceURI).Token()
+	var failure *isis.OAuthError
+	if !errors.As(err, &failure) || failure.Code != "invalid_response" {
+		t.Fatalf("expected invalid_response, got %v", err)
+	}
+	if seen := requests.Load(); seen != 0 {
+		t.Fatalf("%d requests reached the redirect target", seen)
+	}
+}
+
+func TestPublicClientsAreRefusedForClientCredentialsAndIntrospection(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.issuer.Service(isis.ServiceConfig{ClientID: "cli", Auth: isis.PublicClient()}); err == nil {
+		t.Error("a public client was accepted as a service client")
+	}
+	if _, err := w.issuer.Resource(isis.ResourceConfig{URI: resourceURI, Introspection: &isis.Introspection{ClientID: "cli", Auth: isis.PublicClient()}}); err == nil {
+		t.Error("a public client was accepted for introspection")
+	}
+}
+
+type recordingTransport struct {
+	mu        sync.Mutex
+	requests  []string
+	expiresIn int
+}
+
+func (transport *recordingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	transport.mu.Lock()
+	defer transport.mu.Unlock()
+	transport.requests = append(transport.requests, request.URL.String())
+	body := `{}`
+	if strings.HasSuffix(request.URL.Path, "/token") {
+		grant := map[string]any{"access_token": "access", "token_type": "Bearer"}
+		if transport.expiresIn > 0 {
+			grant["expires_in"] = transport.expiresIn
+		}
+		encoded, _ := json.Marshal(grant)
+		body = string(encoded)
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
+}
+
+func (transport *recordingTransport) seen() []string {
+	transport.mu.Lock()
+	defer transport.mu.Unlock()
+	return append([]string(nil), transport.requests...)
+}
+
+func recordedService(t *testing.T, transport *recordingTransport, options ...isis.Option) *isis.ServiceClient {
+	t.Helper()
+	options = append([]isis.Option{isis.WithHTTPClient(&http.Client{Transport: transport})}, options...)
+	issuer, err := isis.NewIssuer(isis.IssuerMetadata{Issuer: "https://auth.example.test", JWKSURI: "https://auth.example.test/jwks", TokenEndpoint: "https://auth.example.test/token"}, options...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := issuer.Service(isis.ServiceConfig{ClientID: "svc", Auth: isis.ClientSecret("s3cret")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
+func TestClientSendsItsTokenOnlyToTheResourceOrigin(t *testing.T) {
+	cases := map[string]struct {
+		resource, target string
+		allowed          bool
+	}{
+		"same origin":         {"https://api.example.com/v1", "https://api.example.com/other", true},
+		"default port":        {"https://api.example.com/v1", "HTTPS://API.Example.com:443/v1", true},
+		"another host":        {"https://api.example.com/v1", "https://evil.example.com/v1", false},
+		"another port":        {"https://api.example.com/v1", "https://api.example.com:8443/v1", false},
+		"downgraded to http":  {"https://api.example.com/v1", "http://api.example.com/v1", false},
+		"http resource":       {"http://api.example.com/v1", "http://api.example.com/v1", false},
+		"unreadable resource": {"api", "https://api.example.com/v1", false},
+	}
+	for name, entry := range cases {
+		t.Run(name, func(t *testing.T) {
+			transport := &recordingTransport{expiresIn: 3600}
+			reply, err := recordedService(t, transport).Client(t.Context(), entry.resource).Get(entry.target)
+			if entry.allowed {
+				if err != nil {
+					t.Fatal(err)
+				}
+				reply.Body.Close()
+				return
+			}
+			if !errors.Is(err, isis.ErrTargetOutsideResource) {
+				t.Fatalf("expected ErrTargetOutsideResource, got %v", err)
+			}
+			if sent := transport.seen(); len(sent) != 0 {
+				t.Fatalf("requests were sent: %q", sent)
+			}
+		})
+	}
+}
+
+func TestTokensWithoutExpiresInAreNotReused(t *testing.T) {
+	transport := &recordingTransport{}
+	source := recordedService(t, transport).TokenSource(t.Context(), resourceURI)
+	for range 2 {
+		if _, err := source.Token(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fetched := len(transport.seen()); fetched != 2 {
+		t.Fatalf("expected two token requests, saw %d", fetched)
+	}
+}
+
+func TestTokenSourceRenewsOnTheIssuerClock(t *testing.T) {
+	clock := newManualClock()
+	transport := &recordingTransport{expiresIn: 3600}
+	source := recordedService(t, transport, isis.WithClock(clock.Now)).TokenSource(t.Context(), resourceURI)
+	fetch := func(want int) {
+		t.Helper()
+		if _, err := source.Token(); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(transport.seen()); got != want {
+			t.Fatalf("expected %d token requests, saw %d", want, got)
+		}
+	}
+	fetch(1)
+	fetch(1)
+	clock.Advance(3600*time.Second - 59*time.Second)
+	fetch(2)
 }

@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	output := flag.String("out", "../spec/profiles/v1", "directory receiving the vector files")
+	output := flag.String("out", "../v1", "directory receiving the vector files")
 	flag.Parse()
 	if err := run(*output); err != nil {
 		log.Fatal(err)
@@ -31,6 +31,12 @@ func run(output string) error {
 		{"positive.json", positiveCases(ring)},
 		{"negative.json", negativeCases(ring)},
 		{"groups.json", groupsCases()},
+		{"client-auth.json", clientAuthCases()},
+		{"discovery.json", discoveryCases()},
+		{"configuration.json", configurationCases()},
+	}
+	if err := os.MkdirAll(output, 0o755); err != nil {
+		return err
 	}
 	for _, file := range files {
 		if err := writeJSON(filepath.Join(output, file.name), file.value); err != nil {

@@ -2,7 +2,11 @@ import { InvalidTokenError } from './errors.js';
 
 export type ClaimPath = readonly string[];
 
-export function groupsAt(claims: Readonly<Record<string, unknown>>, path: ClaimPath): string[] {
+export function groupsAt(
+  claims: Readonly<Record<string, unknown>>,
+  path: ClaimPath,
+  acceptsSingle: boolean,
+): string[] {
   let node: unknown = claims;
   for (const [depth, segment] of path.entries()) {
     if (!isObject(node)) {
@@ -12,6 +16,9 @@ export function groupsAt(claims: Readonly<Record<string, unknown>>, path: ClaimP
     if (node === undefined || node === null) {
       return [];
     }
+  }
+  if (acceptsSingle && typeof node === 'string') {
+    return [node];
   }
   if (!Array.isArray(node) || !node.every((member) => typeof member === 'string')) {
     throw malformed(path, 'must be a list of strings');

@@ -63,14 +63,15 @@ func TestDPoPVectorsMatchTheVerifier(t *testing.T) {
 	}
 	for _, entry := range vectors {
 		t.Run(entry.Name, func(t *testing.T) {
-			verifier := newDPoPVerifier(func() time.Time { return entry.Verify.At }, newProofReplays())
+			clock := func() time.Time { return entry.Verify.At }
+			verifier := newDPoPVerifier(clock, NewCappedReplayStore(maxRememberedProofs, clock))
 			presentation := dpopPresentation{proof: entry.Proof, method: entry.Verify.Method, target: entry.Verify.URL, accessToken: entry.Verify.AccessToken, thumbprint: entry.Verify.Thumbprint}
 			for range entry.Presentations - 1 {
-				if err := verifier.verify(presentation); err != nil {
+				if err := verifier.verify(t.Context(), presentation); err != nil {
 					t.Fatalf("an earlier presentation was refused: %v", err)
 				}
 			}
-			err = verifier.verify(presentation)
+			err = verifier.verify(t.Context(), presentation)
 			if entry.Failure == "" {
 				if err != nil {
 					t.Fatalf("a valid proof was refused: %v", err)

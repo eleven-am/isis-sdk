@@ -32,10 +32,23 @@ func (issuer *Issuer) introspectionEndpoint(config Introspection) (*endpoint, er
 	case issuer.metadata.IntrospectionEndpoint == "":
 		return nil, errors.New("isis: the issuer does not advertise an introspection_endpoint")
 	}
+	if !config.Auth.confidential() {
+		return nil, errPublicClient
+	}
 	if err := config.Auth.validate(); err != nil {
 		return nil, err
 	}
-	return &endpoint{issuer: issuer, url: issuer.metadata.IntrospectionEndpoint, clientID: config.ClientID, auth: config.Auth}, nil
+	methods := issuer.metadata.IntrospectionEndpointAuthMethods
+	if methods == nil {
+		methods = issuer.metadata.TokenEndpointAuthMethods
+	}
+	return &endpoint{
+		issuer:     issuer,
+		url:        issuer.metadata.IntrospectionEndpoint,
+		clientID:   config.ClientID,
+		auth:       config.Auth,
+		postSecret: issuer.profile.postsClientSecret(methods),
+	}, nil
 }
 
 func (resource *Resource) introspect(ctx context.Context, token string) (callerClaims, error) {

@@ -92,3 +92,41 @@ func TestApplicationSignInRefreshAndLogoutWithBackChannelDelivery(t *testing.T) 
 		t.Fatal("no back-channel logout notice arrived")
 	}
 }
+
+func TestPublicApplicationSignsInWithPKCEOnlyAndRefreshes(t *testing.T) {
+	world := requireStack(t)
+	app, err := world.issuerFor(t).App(isis.AppConfig{
+		ClientID: world.Applications.Public.ClientID, Auth: isis.PublicClient(), RedirectURL: itstack.WebRedirect,
+		Scopes: []string{"email", "offline_access"}, StateKey: [32]byte{8},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser := world.signedInBrowser(t)
+	started := httptest.NewRecorder()
+	if err := app.SignIn(started, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18091/login", nil), isis.SignIn{}); err != nil {
+		t.Fatal(err)
+	}
+	callbackURL, err := browser.Browse(started.Result().Header.Get("Location"), itstack.WebRedirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callback := httptest.NewRequest(http.MethodGet, callbackURL, nil)
+	for _, cookie := range started.Result().Cookies() {
+		callback.AddCookie(cookie)
+	}
+	signedIn, err := app.Complete(httptest.NewRecorder(), callback)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signedIn.Caller.Person == nil || signedIn.Caller.Person.Email != itstack.AdminEmail {
+		t.Fatalf("unexpected sign-in %+v", signedIn)
+	}
+	refreshed, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refreshed.AccessToken == signedIn.Tokens.AccessToken {
+		t.Fatalf("refresh did not rotate: %+v", refreshed)
+	}
+}

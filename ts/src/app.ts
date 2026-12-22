@@ -3,6 +3,7 @@ import { callerFromClaims } from './caller.js';
 import type { Caller } from './caller.js';
 import type { ClientAuth } from './clientauth.js';
 import {
+  InvalidAcrValuesError,
   InvalidReturnToError,
   InvalidTokenError,
   EndSessionUnavailableError,
@@ -19,7 +20,7 @@ import {
   sameSecret,
 } from './flowcookie.js';
 import type { Flow } from './flowcookie.js';
-import { checkIdToken } from './idtoken.js';
+import { checkAuthentication, checkIdToken } from './idtoken.js';
 import type { Issuer } from './issuer.js';
 import { backChannelLogout } from './logout.js';
 import type { LogoutHandler } from './logout.js';
@@ -28,6 +29,8 @@ import { TokenEndpoint } from './tokenendpoint.js';
 import type { AuthorizationCodeTokens, Tokens } from './tokenendpoint.js';
 
 const OPENID_SCOPE = 'openid';
+const MAX_RETURN_TO_BYTES = 2048;
+const MAX_ACR_VALUES_BYTES = 256;
 
 export interface HeaderSink {
   append(name: string, value: string): void;
@@ -73,6 +76,9 @@ export class App {
     if ((config.auth as ClientAuth | undefined) === undefined) {
       throw new IsisError('isis: client authentication is required');
     }
+    if (!issuer.openIdConnect) {
+      throw new IsisError('isis: sign-in needs an OpenID Connect discovery document');
+    }
     const authorizationEndpoint = issuer.metadata.authorization_endpoint;
     if (!authorizationEndpoint) {
       throw new IsisError('isis: discovery document has no authorization_endpoint');
@@ -88,14 +94,18 @@ export class App {
 
   async signIn(response: HeaderSink, options: SignInOptions = {}): Promise<string> {
     const returnTo = options.returnTo ?? '';
-    if (!isLocalPath(returnTo)) {
+    if (utf8Length(returnTo) > MAX_RETURN_TO_BYTES || !isLocalPath(returnTo)) {
       throw new InvalidReturnToError();
+    }
+    if (utf8Length(options.acrValues?.join(' ') ?? '') > MAX_ACR_VALUES_BYTES) {
+      throw new InvalidAcrValuesError();
     }
     const flow: Flow = {
       state: oauth.generateRandomState(),
       nonce: oauth.generateRandomNonce(),
       verifier: oauth.generateRandomCodeVerifier(),
       returnTo,
+      ...requestedAuthentication(options),
     };
     const sealed = await this.#sealer.seal(flow, this.#issuer.now());
     response.append('set-cookie', flowCookie(sealed));
@@ -169,16 +179,30 @@ export class App {
     if (options.prompt !== undefined && options.prompt !== '') {
       query.set('prompt', options.prompt);
     }
-    if (options.maxAgeSeconds !== undefined && options.maxAgeSeconds > 0) {
-      query.set('max_age', String(Math.floor(options.maxAgeSeconds)));
+    if (flow.maxAgeSeconds !== undefined) {
+      query.set('max_age', String(flow.maxAgeSeconds));
     }
-    if (options.acrValues !== undefined && options.acrValues.length > 0) {
-      query.set('acr_values', options.acrValues.join(' '));
+    if (flow.acrValues !== undefined) {
+      query.set('acr_values', flow.acrValues.join(' '));
     }
     return location.href;
   }
 
+  #checkIssuerParameter(parameters: URLSearchParams): void {
+    const reported = parameters.get('iss');
+    if (reported === null) {
+      if (this.#issuer.metadata.authorization_response_iss_parameter_supported === true) {
+        throw new IssuerMismatchError('the authorization response has no iss parameter');
+      }
+      return;
+    }
+    if (reported !== this.#issuer.url) {
+      throw new IssuerMismatchError('the authorization response names another issuer');
+    }
+  }
+
   #authorizationResponse(parameters: URLSearchParams, flow: Flow): URLSearchParams {
+    this.#checkIssuerParameter(parameters);
     let validated: URLSearchParams;
     try {
       validated = oauth.validateAuthResponse(
@@ -202,14 +226,16 @@ export class App {
     const { tokens, idToken, idClaims } = result;
     await checkIdToken(this.#issuer, idToken, tokens.accessToken, idClaims);
     const identity = Object.fromEntries(
-      Object.entries(idClaims).filter(([name]) => name !== 'scope' && name !== 'exp'),
+      Object.entries(idClaims).filter(([name]) => !['scope', 'scp', 'exp'].includes(name)),
     );
     const caller = callerFromClaims(
       { ...identity, credential: 'session', subject_type: 'user', client_id: this.#clientId },
       this.#issuer.profile,
       'session',
+      idClaims,
     );
     const sessionId = this.#sessionIdOf(idClaims);
+    checkAuthentication(this.#issuer, idClaims, flow);
     return {
       caller,
       tokens,
@@ -233,6 +259,20 @@ export class App {
   }
 }
 
+function requestedAuthentication(options: SignInOptions) {
+  const { maxAgeSeconds, acrValues } = options;
+  return {
+    ...(maxAgeSeconds !== undefined && maxAgeSeconds > 0
+      ? { maxAgeSeconds: Math.max(1, Math.floor(maxAgeSeconds)) }
+      : {}),
+    ...(acrValues !== undefined && acrValues.length > 0 ? { acrValues } : {}),
+  };
+}
+
+function utf8Length(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
 function withOpenId(scopes: readonly string[]): readonly string[] {
   return scopes.includes(OPENID_SCOPE) ? [...scopes] : [OPENID_SCOPE, ...scopes];
 }
@@ -244,9 +284,6 @@ function authorizationFailure(failure: unknown): unknown {
       { description: failure.error_description },
       { cause: failure },
     );
-  }
-  if (failure instanceof oauth.OperationProcessingError && failure.message.includes('"iss"')) {
-    return new IssuerMismatchError(failure.message);
   }
   if (
     failure instanceof oauth.OperationProcessingError ||

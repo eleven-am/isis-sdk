@@ -36,6 +36,10 @@ export interface World {
       readonly client_id: string;
       readonly client_secret: string;
     };
+    readonly public: {
+      readonly id: string;
+      readonly client_id: string;
+    };
   };
   readonly resources: {
     readonly vault: Resource;

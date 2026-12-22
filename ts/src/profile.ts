@@ -9,7 +9,7 @@ export const TYPE_LOGOUT_TOKEN = 'logout+jwt';
 export const ASSERTION_HEADER = 'x-isis-assertion';
 export const GENERIC_JWT_TYPE = 'JWT';
 
-const DEFAULT_ALGORITHMS: readonly string[] = ['RS256', 'ES256', 'EdDSA'];
+const UNADVERTISED_ALGORITHMS: readonly string[] = Object.freeze(['RS256']);
 const ACCEPTED_ALGORITHMS: readonly string[] = [
   'RS256',
   'RS384',
@@ -24,6 +24,8 @@ const ACCEPTED_ALGORITHMS: readonly string[] = [
 ];
 const DEFAULT_GROUPS_PATH: ClaimPath = ['groups'];
 const MEDIA_TYPE_PREFIX = 'application/';
+const METHOD_BASIC = 'client_secret_basic';
+const METHOD_POST = 'client_secret_post';
 
 export interface AssertionSettings {
   readonly type: string;
@@ -32,8 +34,8 @@ export interface AssertionSettings {
 
 interface ProfileSettings {
   readonly name: 'isis' | 'standard';
-  readonly algorithms: readonly string[];
-  readonly accessTokenType: string;
+  readonly algorithms: readonly string[] | undefined;
+  readonly accessTokenTypes: readonly string[];
   readonly assertion: AssertionSettings | undefined;
   readonly groupsPath: ClaimPath;
   readonly gateCredential: Credential | undefined;
@@ -41,7 +43,7 @@ interface ProfileSettings {
 
 export interface StandardProfileConfig {
   readonly algorithms?: readonly string[];
-  readonly accessTokenType: string;
+  readonly accessTokenTypes?: readonly string[];
   readonly assertionType?: string;
   readonly assertionHeader?: string;
   readonly groupsClaim?: ClaimPath;
@@ -64,7 +66,7 @@ export class Profile {
     return new Profile(SEAL, {
       name: 'isis',
       algorithms: Object.freeze(['RS256']),
-      accessTokenType: TYPE_ACCESS_TOKEN,
+      accessTokenTypes: Object.freeze([TYPE_ACCESS_TOKEN]),
       assertion: Object.freeze({ type: TYPE_ASSERTION, header: ASSERTION_HEADER }),
       groupsPath: DEFAULT_GROUPS_PATH,
       gateCredential: undefined,
@@ -78,8 +80,9 @@ export class Profile {
     }
     return new Profile(SEAL, {
       name: 'standard',
-      algorithms: standardAlgorithms(config.algorithms ?? DEFAULT_ALGORITHMS),
-      accessTokenType: requireText(config.accessTokenType, 'accessTokenType'),
+      algorithms:
+        config.algorithms === undefined ? undefined : standardAlgorithms(config.algorithms),
+      accessTokenTypes: standardAccessTokenTypes(config.accessTokenTypes ?? [TYPE_ACCESS_TOKEN]),
       assertion: assertionSettings(config),
       groupsPath: Object.freeze([...groupsPath]),
       gateCredential: 'session',
@@ -90,12 +93,12 @@ export class Profile {
     return this.#settings.name;
   }
 
-  get algorithms(): readonly string[] {
+  get algorithms(): readonly string[] | undefined {
     return this.#settings.algorithms;
   }
 
-  get accessTokenType(): string {
-    return this.#settings.accessTokenType;
+  get accessTokenTypes(): readonly string[] {
+    return this.#settings.accessTokenTypes;
   }
 
   get assertion(): AssertionSettings | undefined {
@@ -110,7 +113,47 @@ export class Profile {
     return this.#settings.gateCredential;
   }
 
-  typeMatches(expected: string, declared: unknown): boolean {
+  signingAlgorithms(advertised: readonly string[] | undefined): readonly string[] {
+    const configured = this.algorithms;
+    if (configured !== undefined) {
+      return configured;
+    }
+    if (advertised === undefined || advertised.length === 0) {
+      return UNADVERTISED_ALGORITHMS;
+    }
+    const accepted = ACCEPTED_ALGORITHMS.filter((algorithm) => advertised.includes(algorithm));
+    if (accepted.length === 0) {
+      throw new IsisError(
+        `isis: the issuer advertises no accepted signing algorithm, only ${advertised.join(', ')}`,
+      );
+    }
+    return Object.freeze(accepted);
+  }
+
+  typeMatches(expected: readonly string[], declared: unknown): boolean {
+    return expected.some((candidate) => this.#matchesOneType(candidate, declared));
+  }
+
+  refusesIdentityTokenClaims(): boolean {
+    return this.accessTokenTypes.every(
+      (accepted) => mediaType(accepted) === mediaType(TYPE_ACCESS_TOKEN),
+    );
+  }
+
+  postsClientSecret(advertised: readonly string[] | undefined): boolean {
+    return (
+      this.name === 'standard' &&
+      advertised !== undefined &&
+      !advertised.includes(METHOD_BASIC) &&
+      advertised.includes(METHOD_POST)
+    );
+  }
+
+  acceptsDiscoveryFallback(): boolean {
+    return this.name === 'standard';
+  }
+
+  #matchesOneType(expected: string, declared: unknown): boolean {
     if (this.name === 'isis') {
       return declared === expected;
     }
@@ -176,6 +219,13 @@ function standardAlgorithms(requested: readonly string[]): readonly string[] {
     }
   }
   return Object.freeze([...requested]);
+}
+
+function standardAccessTokenTypes(types: readonly string[]): readonly string[] {
+  if (types.length === 0 || types.some((type) => type.trim() === '')) {
+    throw new IsisError('isis: accessTokenTypes needs at least one non-empty type');
+  }
+  return Object.freeze([...types]);
 }
 
 function assertionSettings(config: StandardProfileConfig): AssertionSettings | undefined {

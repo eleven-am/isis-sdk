@@ -41,6 +41,7 @@ describe('gate', () => {
       scopes: ['read'],
       groups: [],
       service: { name: 'Reports', slug: 'reports', ownerId: 'owner-1' },
+      claims: {},
     };
     const caller = await gate.verify(gateRequest(await fake.assertionFor(ORIGIN, service)));
     expect(caller.kind).toBe('service');

@@ -1,6 +1,7 @@
 package isis
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,14 +19,15 @@ import (
 const vectorLeeway = 30 * time.Second
 
 type profileVector struct {
-	ClaimSet        string   `json:"claimSet"`
-	Algorithms      []string `json:"algorithms"`
-	AccessTokenType string   `json:"accessTokenType"`
-	AssertionType   string   `json:"assertionType"`
-	AssertionHeader string   `json:"assertionHeader"`
-	GroupsClaim     []string `json:"groupsClaim"`
-	Audience        string   `json:"audience"`
-	Issuer          string   `json:"issuer"`
+	ClaimSet             string   `json:"claimSet"`
+	Algorithms           []string `json:"algorithms"`
+	AdvertisedAlgorithms []string `json:"advertisedAlgorithms"`
+	AccessTokenTypes     []string `json:"accessTokenTypes"`
+	AssertionType        string   `json:"assertionType"`
+	AssertionHeader      string   `json:"assertionHeader"`
+	GroupsClaim          []string `json:"groupsClaim"`
+	Audience             string   `json:"audience"`
+	Issuer               string   `json:"issuer"`
 }
 
 type profileCase struct {
@@ -34,6 +37,9 @@ type profileCase struct {
 	Token    string `json:"token"`
 	Nonce    string `json:"nonce"`
 	VerifyAt int64  `json:"verifyAt"`
+
+	ACRValues []string `json:"acrValues"`
+
 	Expected struct {
 		Caller    *vectorCallerShape `json:"caller"`
 		SessionID string             `json:"sessionId"`
@@ -74,6 +80,7 @@ type vectorOwned struct {
 
 type groupsCase struct {
 	Name     string         `json:"name"`
+	ClaimSet string         `json:"claimSet"`
 	Claims   map[string]any `json:"claims"`
 	Path     []string       `json:"path"`
 	Expected struct {
@@ -101,11 +108,11 @@ func vectorProfile(t *testing.T, definition profileVector) Profile {
 		return ProfileIsis()
 	}
 	profile, err := Standard(StandardProfile{
-		Algorithms:      definition.Algorithms,
-		AccessTokenType: definition.AccessTokenType,
-		AssertionType:   definition.AssertionType,
-		AssertionHeader: definition.AssertionHeader,
-		GroupsClaim:     definition.GroupsClaim,
+		Algorithms:       definition.Algorithms,
+		AccessTokenTypes: definition.AccessTokenTypes,
+		AssertionType:    definition.AssertionType,
+		AssertionHeader:  definition.AssertionHeader,
+		GroupsClaim:      definition.GroupsClaim,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -130,6 +137,7 @@ func vectorIssuerFor(t *testing.T, definition profileVector, at int64) *Issuer {
 		JWKSURI:               keys.URL,
 		TokenEndpoint:         "https://idp.example.test/token",
 		AuthorizationEndpoint: "https://idp.example.test/authorize",
+		SigningAlgorithms:     definition.AdvertisedAlgorithms,
 	}, WithHTTPClient(keys.Client()), WithAllowInsecureRequests(), WithProfile(vectorProfile(t, definition)), WithLeeway(vectorLeeway), WithClock(func() time.Time { return time.Unix(at, 0) }))
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +197,7 @@ func verifyVectorIDToken(t *testing.T, issuer *Issuer, definition profileVector,
 	}
 	tokens := (&oauth2.Token{AccessToken: "access", TokenType: "Bearer"}).WithExtra(map[string]any{"id_token": entry.Token})
 	request := httptest.NewRequest(http.MethodGet, "https://app.example.test/callback", nil)
-	signedIn, err := app.signedIn(request, tokens, flow{Nonce: entry.Nonce})
+	signedIn, err := app.signedIn(request, tokens, flow{Nonce: entry.Nonce, ACRValues: entry.ACRValues})
 	caller := signedIn.Caller
 	caller.ClientID, caller.Expires = "", time.Time{}
 	return vectorOutcome{caller: caller, sessionID: signedIn.SessionID}, err
@@ -223,8 +231,8 @@ func shapeOf(caller Caller) vectorCallerShape {
 		Kind:       string(caller.Kind),
 		Credential: string(caller.Credential),
 		ClientID:   caller.ClientID,
-		Scopes:     nonNilStrings(caller.Scopes),
-		Groups:     nonNilStrings(caller.Groups),
+		Scopes:     caller.Scopes,
+		Groups:     caller.Groups,
 		Actor:      caller.Actor,
 		TokenID:    caller.TokenID,
 		ACR:        caller.ACR,
@@ -244,13 +252,6 @@ func shapeOf(caller Caller) vectorCallerShape {
 	return shape
 }
 
-func nonNilStrings(values []string) []string {
-	if values == nil {
-		return []string{}
-	}
-	return values
-}
-
 func TestProfileVectorsAcceptEveryPositiveCase(t *testing.T) {
 	definitions := readProfileVectors[map[string]profileVector](t, "profiles.json")
 	for _, entry := range readProfileVectors[[]profileCase](t, "positive.json") {
@@ -263,6 +264,7 @@ func TestProfileVectorsAcceptEveryPositiveCase(t *testing.T) {
 			if entry.Surface == "id" {
 				want.ClientID, want.Expires = "", 0
 			}
+			requireRawClaims(t, outcome.caller, entry.Token)
 			if got := shapeOf(outcome.caller); !reflect.DeepEqual(got, want) {
 				t.Fatalf("caller mismatch\n got  %+v\n want %+v", got, want)
 			}
@@ -270,6 +272,25 @@ func TestProfileVectorsAcceptEveryPositiveCase(t *testing.T) {
 				t.Fatalf("session id %q, want %q", outcome.sessionID, entry.Expected.SessionID)
 			}
 		})
+	}
+}
+
+func requireRawClaims(t *testing.T, caller Caller, token string) {
+	t.Helper()
+	segments := strings.Split(token, ".")
+	payload, err := base64.RawURLEncoding.DecodeString(segments[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got map[string]any
+	if err := json.Unmarshal(payload, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := caller.Claims(&got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("raw claims mismatch\n got  %v\n want %v", got, want)
 	}
 }
 
@@ -295,7 +316,7 @@ func TestProfileVectorsReadGroupsAlongTheClaimPath(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			groups, err := groupsAt(payload, entry.Path)
+			groups, err := groupsAt(payload, entry.Path, entry.ClaimSet == "standard")
 			if entry.Expected.Error != "" {
 				if !errors.Is(err, ErrMalformed) {
 					t.Fatalf("expected a malformed refusal, got groups %v, error %v", groups, err)
@@ -305,8 +326,24 @@ func TestProfileVectorsReadGroupsAlongTheClaimPath(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(nonNilStrings(groups), nonNilStrings(entry.Expected.Groups)) {
+			if !reflect.DeepEqual(groups, entry.Expected.Groups) {
 				t.Fatalf("groups %v, want %v", groups, entry.Expected.Groups)
+			}
+		})
+	}
+}
+
+func TestProfileVectorsAgreeOnConfiguration(t *testing.T) {
+	type configurationCase struct {
+		Name             string   `json:"name"`
+		AccessTokenTypes []string `json:"accessTokenTypes"`
+		Outcome          string   `json:"outcome"`
+	}
+	for _, entry := range readProfileVectors[[]configurationCase](t, "configuration.json") {
+		t.Run(entry.Name, func(t *testing.T) {
+			_, err := Standard(StandardProfile{AccessTokenTypes: entry.AccessTokenTypes})
+			if refused := err != nil; refused != (entry.Outcome == "refused") {
+				t.Fatalf("error %v, want %s", err, entry.Outcome)
 			}
 		})
 	}

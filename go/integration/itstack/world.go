@@ -34,6 +34,11 @@ type WebApplication struct {
 	ClientSecret string `json:"client_secret"`
 }
 
+type PublicApplication struct {
+	ID       string `json:"id"`
+	ClientID string `json:"client_id"`
+}
+
 type Resource struct {
 	ID           string   `json:"id"`
 	URI          string   `json:"uri"`
@@ -58,9 +63,10 @@ type KeyService struct {
 }
 
 type Applications struct {
-	Plain HostedApplication `json:"plain"`
-	Vault HostedApplication `json:"vault"`
-	Web   WebApplication    `json:"web"`
+	Plain  HostedApplication `json:"plain"`
+	Vault  HostedApplication `json:"vault"`
+	Web    WebApplication    `json:"web"`
+	Public PublicApplication `json:"public"`
 }
 
 type Resources struct {

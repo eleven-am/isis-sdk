@@ -34,6 +34,11 @@ type SignIn struct {
 	ACRValues []string
 }
 
+const (
+	maxReturnToBytes  = 2048
+	maxACRValuesBytes = 256
+)
+
 type SignedIn struct {
 	Caller    Caller
 	Tokens    *oauth2.Token
@@ -66,6 +71,9 @@ func (issuer *Issuer) App(config AppConfig) (*App, error) {
 	if err := config.Auth.validate(); err != nil {
 		return nil, err
 	}
+	if !issuer.openIDConnect {
+		return nil, errors.New("isis: sign-in needs an OpenID Connect discovery document")
+	}
 	if issuer.metadata.AuthorizationEndpoint == "" {
 		return nil, errors.New("isis: discovery document has no authorization_endpoint")
 	}
@@ -97,17 +105,20 @@ func withOpenID(scopes []string) []string {
 func (issuer *Issuer) idTokenVerifier(clientID string) *oidc.IDTokenVerifier {
 	return oidc.NewVerifier(issuer.url, issuer.keys, &oidc.Config{
 		ClientID:             clientID,
-		SupportedSigningAlgs: issuer.profile.algorithmNames(),
+		SupportedSigningAlgs: issuer.algorithmNames(),
 		SkipIssuerCheck:      true,
 		Now:                  func() time.Time { return issuer.now().Add(-issuer.leeway) },
 	})
 }
 
 func (app *App) SignIn(response http.ResponseWriter, request *http.Request, signIn SignIn) error {
-	if !isLocalPath(signIn.ReturnTo) {
+	if len(signIn.ReturnTo) > maxReturnToBytes || !isLocalPath(signIn.ReturnTo) {
 		return ErrInvalidReturnTo
 	}
-	current, err := newFlow(signIn.ReturnTo, app.issuer.now())
+	if len(strings.Join(signIn.ACRValues, " ")) > maxACRValuesBytes {
+		return ErrInvalidACRValues
+	}
+	current, err := newFlow(signIn, app.issuer.now())
 	if err != nil {
 		return err
 	}
@@ -135,7 +146,7 @@ func isControlOrBackslash(character rune) bool {
 	return character < 0x20 || character == 0x7f || character == '\\'
 }
 
-func newFlow(returnTo string, now time.Time) (flow, error) {
+func newFlow(signIn SignIn, now time.Time) (flow, error) {
 	state, err := randomToken()
 	if err != nil {
 		return flow{}, err
@@ -145,7 +156,12 @@ func newFlow(returnTo string, now time.Time) (flow, error) {
 		return flow{}, err
 	}
 	verifier := oauth2.GenerateVerifier()
-	return flow{State: state, Nonce: nonce, Verifier: verifier, ReturnTo: returnTo, Expires: now.Add(flowCookieLifetime).Unix()}, nil
+	current := flow{State: state, Nonce: nonce, Verifier: verifier, ReturnTo: signIn.ReturnTo, ACRValues: signIn.ACRValues, Expires: now.Add(flowCookieLifetime).Unix()}
+	if signIn.MaxAge > 0 {
+		seconds := max(int64(signIn.MaxAge/time.Second), 1)
+		current.MaxAge = &seconds
+	}
+	return current, nil
 }
 
 func (app *App) authorizationURL(current flow, signIn SignIn) string {
@@ -163,11 +179,11 @@ func (app *App) authorizationURL(current flow, signIn SignIn) string {
 	if signIn.Prompt != "" {
 		query.Set("prompt", signIn.Prompt)
 	}
-	if signIn.MaxAge > 0 {
-		query.Set("max_age", strconv.FormatInt(int64(signIn.MaxAge.Seconds()), 10))
+	if current.MaxAge != nil {
+		query.Set("max_age", strconv.FormatInt(*current.MaxAge, 10))
 	}
-	if len(signIn.ACRValues) > 0 {
-		query.Set("acr_values", strings.Join(signIn.ACRValues, " "))
+	if len(current.ACRValues) > 0 {
+		query.Set("acr_values", strings.Join(current.ACRValues, " "))
 	}
 	return app.issuer.metadata.AuthorizationEndpoint + "?" + query.Encode()
 }
@@ -275,12 +291,31 @@ func (app *App) signedIn(request *http.Request, tokens *oauth2.Token, current fl
 	if app.issuer.profile.requiresSessionID() && session.SessionID == "" {
 		return SignedIn{}, fmt.Errorf("%w: sid is required", ErrMalformed)
 	}
-	claims.Credential, claims.SubjectType, claims.ClientID, claims.Scope, claims.ScopeList, claims.Expiry = string(CredentialSession), string(SubjectUser), app.config.ClientID, "", nil, 0
+	claims.Credential, claims.SubjectType, claims.ClientID, claims.Scope, claims.ScopeList, claims.Expiry = string(CredentialSession), string(SubjectUser), app.config.ClientID, nil, nil, 0
 	caller, err := claims.caller(app.issuer.profile, CredentialSession)
 	if err != nil {
 		return SignedIn{}, err
 	}
+	if err := app.checkAuthentication(claims, current); err != nil {
+		return SignedIn{}, err
+	}
 	return SignedIn{Caller: caller, Tokens: tokens, IDToken: raw, Scopes: scopesOf(tokens), SessionID: session.SessionID, ReturnTo: current.ReturnTo}, nil
+}
+
+func (app *App) checkAuthentication(claims callerClaims, current flow) error {
+	if current.MaxAge != nil {
+		if claims.AuthTime == 0 {
+			return fmt.Errorf("%w: auth_time is required when max_age is sent", ErrMalformed)
+		}
+		deadline := claims.AuthTime.Time().Add(time.Duration(*current.MaxAge) * time.Second)
+		if app.issuer.now().Add(-app.issuer.leeway).After(deadline) {
+			return ErrStaleAuthentication
+		}
+	}
+	if len(current.ACRValues) > 0 && !slices.Contains(current.ACRValues, claims.ACR) {
+		return ErrUnmetACR
+	}
+	return nil
 }
 
 func (app *App) Refresh(ctx context.Context, refreshToken string) (*oauth2.Token, error) {

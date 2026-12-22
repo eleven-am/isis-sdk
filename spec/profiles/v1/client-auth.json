@@ -1,0 +1,87 @@
+[
+  {
+    "name": "basic_when_nothing_is_advertised",
+    "claimSet": "standard",
+    "endpoint": "token",
+    "expected": "client_secret_basic"
+  },
+  {
+    "name": "basic_when_both_are_advertised",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "client_secret_post",
+      "client_secret_basic"
+    ],
+    "endpoint": "token",
+    "expected": "client_secret_basic"
+  },
+  {
+    "name": "basic_when_only_basic_is_advertised",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "client_secret_basic"
+    ],
+    "endpoint": "token",
+    "expected": "client_secret_basic"
+  },
+  {
+    "name": "post_when_only_post_is_advertised",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "client_secret_post"
+    ],
+    "endpoint": "token",
+    "expected": "client_secret_post"
+  },
+  {
+    "name": "basic_when_neither_is_advertised",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "token",
+    "expected": "client_secret_basic"
+  },
+  {
+    "name": "isis_always_uses_basic",
+    "claimSet": "isis",
+    "tokenEndpointAuthMethods": [
+      "client_secret_post"
+    ],
+    "endpoint": "token",
+    "expected": "client_secret_basic"
+  },
+  {
+    "name": "introspection_follows_the_token_list",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "client_secret_post"
+    ],
+    "endpoint": "introspection",
+    "expected": "client_secret_post"
+  },
+  {
+    "name": "introspection_list_wins",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "client_secret_basic"
+    ],
+    "introspectionEndpointAuthMethods": [
+      "client_secret_post"
+    ],
+    "endpoint": "introspection",
+    "expected": "client_secret_post"
+  },
+  {
+    "name": "introspection_under_isis_uses_basic",
+    "claimSet": "isis",
+    "tokenEndpointAuthMethods": [
+      "client_secret_post"
+    ],
+    "introspectionEndpointAuthMethods": [
+      "client_secret_post"
+    ],
+    "endpoint": "introspection",
+    "expected": "client_secret_basic"
+  }
+]

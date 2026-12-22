@@ -7,11 +7,11 @@ import (
 	"slices"
 )
 
-func groupsAt(payload []byte, path []string) ([]string, error) {
+func groupsAt(payload []byte, path []string, acceptsSingle bool) ([]string, error) {
 	current := json.RawMessage(payload)
 	for _, name := range path {
 		if isAbsent(current) {
-			return nil, nil
+			return []string{}, nil
 		}
 		var object map[string]json.RawMessage
 		if err := json.Unmarshal(current, &object); err != nil {
@@ -20,7 +20,13 @@ func groupsAt(payload []byte, path []string) ([]string, error) {
 		current = object[name]
 	}
 	if isAbsent(current) {
-		return nil, nil
+		return []string{}, nil
+	}
+	if acceptsSingle {
+		var single string
+		if json.Unmarshal(current, &single) == nil {
+			return []string{single}, nil
+		}
 	}
 	var members []*string
 	if err := json.Unmarshal(current, &members); err != nil || slices.Contains(members, nil) {

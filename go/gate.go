@@ -20,7 +20,7 @@ func (issuer *Issuer) Gate(audience string) (*Gate, error) {
 		return nil, errors.New("isis: a gate needs the audience its assertions carry")
 	}
 	return &Gate{
-		verifier: issuer.typedVerifier(profile.assertionType, profile.gateAudience(audience)),
+		verifier: issuer.typedVerifier(profile.gateAudience(audience), profile.assertionType),
 		header:   profile.assertionHeader,
 		profile:  profile,
 	}, nil

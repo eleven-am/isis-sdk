@@ -11,10 +11,10 @@ import (
 
 func main() {
 	profile, err := isis.Standard(isis.StandardProfile{
-		Algorithms:      []string{"ES256"},
-		AccessTokenType: "JWT",
-		AssertionType:   "JWT",
-		AssertionHeader: "X-Pomerium-Jwt-Assertion",
+		Algorithms:       []string{"ES256"},
+		AccessTokenTypes: []string{"JWT"},
+		AssertionType:    "JWT",
+		AssertionHeader:  "X-Pomerium-Jwt-Assertion",
 	})
 	if err != nil {
 		log.Fatal(err)

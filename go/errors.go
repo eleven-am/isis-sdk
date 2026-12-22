@@ -19,6 +19,8 @@ var (
 	ErrSenderConstrained        = fmt.Errorf("%w: a sender-constrained token must be presented with the DPoP scheme and a proof", ErrInvalidToken)
 	ErrDPoPProof                = fmt.Errorf("%w: invalid DPoP proof", ErrInvalidToken)
 	ErrSignature                = fmt.Errorf("%w: signature not verified", ErrInvalidToken)
+	ErrStaleAuthentication      = fmt.Errorf("%w: the authentication is older than the requested max age", ErrInvalidToken)
+	ErrUnmetACR                 = fmt.Errorf("%w: the authentication does not meet the requested acr", ErrInvalidToken)
 	ErrStateMismatch            = errors.New("isis: state does not match the sign-in in progress")
 	ErrNonceMismatch            = errors.New("isis: nonce does not match the sign-in in progress")
 	ErrIssuerMismatch           = errors.New("isis: issuer mismatch")
@@ -26,6 +28,9 @@ var (
 	ErrIntrospectionUnavailable = errors.New("isis: token introspection unavailable")
 	ErrNoEndSession             = errors.New("isis: the issuer does not advertise an end_session_endpoint")
 	ErrInvalidReturnTo          = errors.New("isis: return path must be a local absolute path")
+	ErrInvalidACRValues         = errors.New("isis: ACR values must be at most 256 bytes when joined")
+	ErrReplayUnavailable        = errors.New("isis: replay protection unavailable")
+	ErrTargetOutsideResource    = errors.New("isis: the request target is outside the resource")
 )
 
 var (

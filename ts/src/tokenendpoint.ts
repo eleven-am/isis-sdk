@@ -1,6 +1,7 @@
 import { decodeProtectedHeader } from 'jose';
 import * as oauth from 'oauth4webapi';
 import { parseChallenge } from './challenge.js';
+import { authFor } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
 import { InvalidTokenError, IsisError, NonceMismatchError, OAuthError } from './errors.js';
 import type { Issuer } from './issuer.js';
@@ -48,7 +49,11 @@ export class TokenEndpoint {
     }
     this.#issuer = issuer;
     this.#clientId = clientId;
-    this.#auth = auth;
+    this.#auth = authFor(
+      auth,
+      issuer.profile,
+      issuer.metadata.token_endpoint_auth_methods_supported,
+    );
     this.#dpop = dpop;
   }
 
@@ -88,7 +93,7 @@ export class TokenEndpoint {
   }
 
   async #idTokenAlgorithm(response: Response): Promise<string> {
-    const { algorithms } = this.#issuer.profile;
+    const { algorithms } = this.#issuer;
     const body = (await response
       .clone()
       .json()

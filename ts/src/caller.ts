@@ -34,6 +34,7 @@ export interface Caller {
   readonly expiresAt?: Date;
   readonly authTime?: Date;
   readonly acr?: string;
+  readonly claims: Claims;
 }
 
 export function hasScope(caller: Caller, scope: string): boolean {
@@ -62,13 +63,13 @@ function textClaim(claims: Claims, name: string): string | undefined {
 
 function flagClaim(claims: Claims, name: string): boolean {
   const value = claims[name];
-  if (value === undefined || value === null) {
+  if (value === undefined || value === null || value === false || value === 'false') {
     return false;
   }
-  if (typeof value !== 'boolean') {
-    throw malformed(`${name} must be a boolean`);
+  if (value === true || value === 'true') {
+    return true;
   }
-  return value;
+  throw malformed(`${name} must be a boolean`);
 }
 
 function numberClaim(claims: Claims, name: string): number | undefined {
@@ -105,7 +106,13 @@ export function confirmationOf(claims: Claims): string | undefined {
   return thumbprint;
 }
 
-export function callerFromClaims(claims: Claims, profile: Profile, fallback?: Credential): Caller {
+export function callerFromClaims(
+  claims: Claims,
+  profile: Profile,
+  fallback?: Credential,
+  verified: Claims = claims,
+): Caller {
+  confirmationOf(claims);
   const identity =
     profile.name === 'isis' ? isisIdentity(claims, fallback) : standardIdentity(claims, fallback);
   const subject = textClaim(claims, 'sub');
@@ -117,18 +124,19 @@ export function callerFromClaims(claims: Claims, profile: Profile, fallback?: Cr
     kind: identity.kind,
     credential: identity.credential,
     scopes: identity.scopes,
-    groups: groupsAt(claims, profile.groupsPath),
+    groups: groupsAt(claims, profile.groupsPath, profile.name === 'standard'),
     ...optional('clientId', textClaim(claims, 'client_id')),
     ...optional('actor', actorOf(claims)),
     ...optional('tokenId', textClaim(claims, 'jti')),
     ...optional('expiresAt', timeOf(claims, 'exp')),
     ...optional('authTime', timeOf(claims, 'auth_time')),
     ...optional('acr', textClaim(claims, 'acr')),
+    claims: frozenCopy(verified),
   };
   if (identity.kind === 'service') {
     return { ...base, service: identity.service };
   }
-  const person = personOf(claims);
+  const person = personOf(claims, profile);
   return person === undefined ? base : { ...base, person };
 }
 
@@ -165,7 +173,29 @@ function isServiceAccount(claims: Claims): boolean {
   return subject !== undefined && subject === textClaim(claims, 'client_id');
 }
 
+function frozenCopy(claims: Claims): Claims {
+  return deepFreeze(structuredClone(claims));
+}
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+function namedScopes(name: string, value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+    throw malformed(`${name} must be a string or a list of strings`);
+  }
+  return [...value];
+}
+
 function standardScopes(claims: Claims): string[] {
+  if (Array.isArray(claims.scope)) {
+    return namedScopes('scope', claims.scope);
+  }
   const scope = textClaim(claims, 'scope');
   if (scope !== undefined) {
     return splitScopes(scope);
@@ -177,10 +207,7 @@ function standardScopes(claims: Claims): string[] {
   if (typeof scp === 'string') {
     return splitScopes(scp);
   }
-  if (!Array.isArray(scp) || !scp.every((item) => typeof item === 'string')) {
-    throw malformed('scp must be a string or a list of strings');
-  }
-  return [...scp];
+  return namedScopes('scp', scp);
 }
 
 function splitScopes(scope: string | undefined): string[] {
@@ -236,11 +263,19 @@ function serviceOf(claims: Claims): Service {
   };
 }
 
-function personOf(claims: Claims): Person | undefined {
+function displayName(claims: Claims, profile: Profile): string | undefined {
+  const name = textClaim(claims, 'name');
+  if (name !== undefined || profile.name !== 'standard') {
+    return name;
+  }
+  return textClaim(claims, 'preferred_username');
+}
+
+function personOf(claims: Claims, profile: Profile): Person | undefined {
   const emailVerified = flagClaim(claims, 'email_verified');
   const fields = {
     ...optional('email', textClaim(claims, 'email')),
-    ...optional('name', textClaim(claims, 'name')),
+    ...optional('name', displayName(claims, profile)),
     ...optional('givenName', textClaim(claims, 'given_name')),
     ...optional('familyName', textClaim(claims, 'family_name')),
     ...optional('picture', textClaim(claims, 'picture')),

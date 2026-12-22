@@ -29,8 +29,9 @@ const RESOURCE_URI = 'https://rs.example.test/api';
 
 interface ProfileSpec {
   readonly claimSet: 'isis' | 'standard';
-  readonly algorithms: string[];
-  readonly accessTokenType: string;
+  readonly algorithms?: string[];
+  readonly advertisedAlgorithms?: string[];
+  readonly accessTokenTypes: string[];
   readonly assertionType: string;
   readonly assertionHeader: string;
   readonly groupsClaim: string[];
@@ -45,6 +46,7 @@ interface Case {
   readonly token: string;
   readonly nonce?: string;
   readonly verifyAt: number;
+  readonly acrValues?: string[];
   readonly expected: { caller?: ExpectedCaller; sessionId?: string; error?: string };
 }
 
@@ -64,8 +66,15 @@ interface ExpectedCaller {
   readonly acr: string;
 }
 
+interface ConfigurationCase {
+  readonly name: string;
+  readonly accessTokenTypes: string[];
+  readonly outcome: 'accepted' | 'refused';
+}
+
 interface GroupsCase {
   readonly name: string;
+  readonly claimSet: 'isis' | 'standard';
   readonly claims: Record<string, unknown>;
   readonly path: string[];
   readonly expected: { groups?: string[]; error?: string };
@@ -83,8 +92,8 @@ function profileOf(spec: ProfileSpec): Profile {
     return PROFILE_ISIS;
   }
   return standardProfile({
-    algorithms: spec.algorithms,
-    accessTokenType: spec.accessTokenType,
+    ...(spec.algorithms === undefined ? {} : { algorithms: spec.algorithms }),
+    accessTokenTypes: spec.accessTokenTypes,
     groupsClaim: spec.groupsClaim,
     ...(spec.assertionType === '' ? {} : { assertionType: spec.assertionType }),
     ...(spec.assertionHeader === '' ? {} : { assertionHeader: spec.assertionHeader }),
@@ -119,6 +128,9 @@ function connect(entry: Case, idToken?: string) {
       jwksUri: KEYS_URI,
       tokenEndpoint: TOKEN_ENDPOINT,
       authorizationEndpoint: AUTHORIZATION_ENDPOINT,
+      ...(spec.advertisedAlgorithms === undefined
+        ? {}
+        : { signingAlgorithms: spec.advertisedAlgorithms }),
     },
     { profile: profileOf(spec), fetch, now: () => new Date(entry.verifyAt * 1000) },
   );
@@ -134,7 +146,9 @@ async function signedInOf(entry: Case): Promise<{ caller: Caller; sessionId: str
   });
   sign.nonce = entry.nonce ?? '';
   const started = new Headers();
-  const location = new URL(await app.signIn(started));
+  const location = new URL(
+    await app.signIn(started, entry.acrValues === undefined ? {} : { acrValues: entry.acrValues }),
+  );
   const cookie = (started.get('set-cookie') ?? '').split(';')[0]?.slice(FLOW_COOKIE.length + 1);
   const callback = new URL(REDIRECT_URL);
   callback.searchParams.set('code', 'code-1');
@@ -222,6 +236,8 @@ describe('profile conformance', () => {
         }
         const { caller, sessionId } = await callerOf(entry);
         const expected = entry.expected.caller as ExpectedCaller;
+        expect(caller.claims).toEqual(decodeJwt(entry.token));
+        expect(Object.isFrozen(caller.claims)).toBe(true);
         expect(comparable(entry, described(caller))).toEqual(comparable(entry, expected));
         if (entry.surface === 'id') {
           expect(sessionId).toBe(entry.expected.sessionId);
@@ -243,12 +259,25 @@ describe('profile conformance', () => {
     }
   });
 
+  describe('standard profile configuration', () => {
+    for (const entry of read('configuration.json') as ConfigurationCase[]) {
+      test(entry.name, () => {
+        const build = () => standardProfile({ accessTokenTypes: entry.accessTokenTypes });
+        if (entry.outcome === 'refused') {
+          expect(build).toThrow(/accessTokenTypes/);
+        } else {
+          expect(build).not.toThrow();
+        }
+      });
+    }
+  });
+
   describe('groups are read from the claim path', () => {
     for (const entry of read('groups.json') as GroupsCase[]) {
       test(entry.name, () => {
         const outcome = (() => {
           try {
-            return { groups: groupsAt(entry.claims, entry.path) };
+            return { groups: groupsAt(entry.claims, entry.path, entry.claimSet === 'standard') };
           } catch (error) {
             return { error: reasonOf(error) };
           }

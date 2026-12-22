@@ -1,8 +1,9 @@
 import { generateKeyPair } from 'jose';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { proofThumbprint, FakeIssuer, signDPoPProof } from '../src/testing/index.js';
 import {
   clientSecret,
+  createIssuer,
   IntrospectionUnavailableError,
   InvalidTokenError,
   requireScope,
@@ -19,6 +20,7 @@ import {
   userCaller,
   WANT_METADATA,
 } from './helpers.js';
+import { closeServers, countingSink, redirectingTo } from './servers.js';
 
 async function newResource() {
   const fake = await FakeIssuer.create();
@@ -50,6 +52,8 @@ async function introspectingResource(
   });
   return { fake, resource };
 }
+
+afterEach(closeServers);
 
 describe('resource', () => {
   test('challenges anonymous requests with metadata', async () => {
@@ -290,5 +294,28 @@ describe('resource', () => {
     expect(issuer.resource({ uri: 'https://api.example.com' }).metadataUrl).toBe(
       'https://api.example.com/.well-known/oauth-protected-resource',
     );
+  });
+});
+
+describe('introspection redirects', () => {
+  test('are not followed', async () => {
+    const sink = await countingSink();
+    const redirector = await redirectingTo(sink.url);
+    const issuer = createIssuer(
+      {
+        issuer: redirector,
+        jwksUri: `${redirector}/jwks`,
+        introspectionEndpoint: `${redirector}/introspect`,
+      },
+      { allowInsecureRequests: true },
+    );
+    const resource = issuer.resource({
+      uri: RESOURCE_URI,
+      introspection: { clientId: 'api', auth: clientSecret('api-secret') },
+    });
+    await expect(resource.verify(bearerRequest('opaque-token'))).rejects.toBeInstanceOf(
+      IntrospectionUnavailableError,
+    );
+    expect(sink.requests()).toBe(0);
   });
 });

@@ -2,7 +2,7 @@ import * as oauth from 'oauth4webapi';
 import { App } from './app.js';
 import type { AppConfig } from './app.js';
 import { Gate } from './gate.js';
-import { IsisError } from './errors.js';
+import { IssuerMismatchError, IsisError } from './errors.js';
 import {
   DEFAULT_KEY_EXPIRY_MS,
   DEFAULT_KEY_MAX_AGE_MS,
@@ -10,6 +10,8 @@ import {
   KeySet,
 } from './keyset.js';
 import { requestOptions } from './oauth.js';
+import { clockedReplayStore, processReplays } from './replay.js';
+import type { ReplayStore } from './replay.js';
 import { Resource } from './resource.js';
 import { ServiceClient } from './service.js';
 import type { ServiceConfig } from './service.js';
@@ -30,6 +32,7 @@ export interface IssuerOptions {
   readonly keyRefetchIntervalMs?: number;
   readonly allowInsecureRequests?: boolean;
   readonly profile?: Profile;
+  readonly replayStore?: ReplayStore;
 }
 
 export type DiscoverOptions = IssuerOptions;
@@ -42,12 +45,17 @@ export interface IssuerMetadata {
   readonly authorizationEndpoint?: string;
   readonly endSessionEndpoint?: string;
   readonly issuerParameter?: boolean;
+  readonly signingAlgorithms?: readonly string[];
+  readonly tokenEndpointAuthMethods?: readonly string[];
+  readonly introspectionEndpointAuthMethods?: readonly string[];
 }
 
 const DEFAULT_LEEWAY_SECONDS = 30;
 
 export class Issuer implements VerifierContext {
   readonly url: string;
+  readonly algorithms: readonly string[];
+  readonly openIdConnect: boolean;
   readonly profile: Profile;
   readonly metadata: oauth.AuthorizationServer;
   readonly transport: FetchLike;
@@ -55,6 +63,7 @@ export class Issuer implements VerifierContext {
   readonly keys: KeySet;
   readonly leewaySeconds: number;
   readonly allowInsecureRequests: boolean;
+  readonly replayStore: ReplayStore;
   readonly #clock: () => Date;
 
   constructor(parts: {
@@ -67,8 +76,13 @@ export class Issuer implements VerifierContext {
     leewaySeconds: number;
     clock: () => Date;
     allowInsecureRequests: boolean;
+    replayStore: ReplayStore;
+    algorithms: readonly string[];
+    openIdConnect: boolean;
   }) {
     this.url = parts.url;
+    this.algorithms = parts.algorithms;
+    this.openIdConnect = parts.openIdConnect;
     this.profile = parts.profile;
     this.metadata = parts.metadata;
     this.transport = parts.transport;
@@ -76,6 +90,7 @@ export class Issuer implements VerifierContext {
     this.keys = parts.keys;
     this.leewaySeconds = parts.leewaySeconds;
     this.allowInsecureRequests = parts.allowInsecureRequests;
+    this.replayStore = parts.replayStore;
     this.#clock = parts.clock;
   }
 
@@ -83,10 +98,14 @@ export class Issuer implements VerifierContext {
     return this.#clock();
   }
 
+  ready(): Promise<void> {
+    return this.keys.ready();
+  }
+
   gate(audience: string): Gate {
     const assertion = this.profile.requireAssertion();
     return new Gate(
-      new TypedVerifier(this, assertion.type, this.profile.gateAudience(audience)),
+      new TypedVerifier(this, this.profile.gateAudience(audience), assertion.type),
       this.profile,
       assertion.header,
     );
@@ -106,14 +125,25 @@ export class Issuer implements VerifierContext {
 }
 
 export function createIssuer(metadata: IssuerMetadata, options: IssuerOptions = {}): Issuer {
+  return issuerFrom(metadata, options, true);
+}
+
+function issuerFrom(
+  metadata: IssuerMetadata,
+  options: IssuerOptions,
+  openIdConnect: boolean,
+): Issuer {
   const settings = resolveSettings(options);
-  const url = metadata.issuer.replace(/\/+$/, '');
+  const url = metadata.issuer;
   requireValue(url, 'issuer');
   requireValue(metadata.jwksUri, 'jwksUri');
   requireIssuerIdentifier(url, settings);
   requireSecureEndpoints(metadata, settings.allowInsecureRequests);
   const transport = createTransport({ fetch: settings.fetch, timeoutMs: settings.timeoutMs });
+  const algorithms = settings.profile.signingAlgorithms(metadata.signingAlgorithms);
   return new Issuer({
+    algorithms,
+    openIdConnect,
     url,
     profile: settings.profile,
     metadata: authorizationServer(url, metadata),
@@ -129,16 +159,17 @@ export function createIssuer(metadata: IssuerMetadata, options: IssuerOptions = 
     leewaySeconds: settings.leewaySeconds,
     clock: settings.now,
     allowInsecureRequests: settings.allowInsecureRequests,
+    replayStore: settings.replayStore ?? clockedReplayStore(processReplays, settings.now),
   });
 }
 
 export async function discover(issuerUrl: string, options: DiscoverOptions = {}): Promise<Issuer> {
   const settings = resolveSettings(options);
-  const url = issuerUrl.replace(/\/+$/, '');
+  const url = issuerUrl;
   requireSecure(url, settings.allowInsecureRequests, 'the issuer URL');
   const transport = createTransport({ fetch: settings.fetch, timeoutMs: settings.timeoutMs });
-  const document = await readMetadata(url, transport, settings.allowInsecureRequests);
-  return createIssuer(
+  const { document, openIdConnect } = await discoverMetadata(url, transport, settings);
+  return issuerFrom(
     {
       issuer: url,
       jwksUri: document.jwks_uri ?? '',
@@ -147,13 +178,28 @@ export async function discover(issuerUrl: string, options: DiscoverOptions = {})
       ...optional('authorizationEndpoint', document.authorization_endpoint),
       ...optional('endSessionEndpoint', document.end_session_endpoint),
       ...optional('issuerParameter', document.authorization_response_iss_parameter_supported),
+      ...optional('signingAlgorithms', document.id_token_signing_alg_values_supported),
+      ...optional('tokenEndpointAuthMethods', document.token_endpoint_auth_methods_supported),
+      ...optional(
+        'introspectionEndpointAuthMethods',
+        document.introspection_endpoint_auth_methods_supported,
+      ),
     },
     options,
+    openIdConnect,
   );
 }
 
 function authorizationServer(url: string, metadata: IssuerMetadata): oauth.AuthorizationServer {
   return {
+    ...optional(
+      'token_endpoint_auth_methods_supported',
+      metadata.tokenEndpointAuthMethods?.slice(),
+    ),
+    ...optional(
+      'introspection_endpoint_auth_methods_supported',
+      metadata.introspectionEndpointAuthMethods?.slice(),
+    ),
     issuer: url,
     jwks_uri: metadata.jwksUri,
     ...optional('token_endpoint', metadata.tokenEndpoint),
@@ -187,6 +233,7 @@ function resolveSettings(options: IssuerOptions) {
     keyRefetchIntervalMs: options.keyRefetchIntervalMs ?? DEFAULT_KEY_REFETCH_INTERVAL_MS,
     allowInsecureRequests: options.allowInsecureRequests ?? false,
     profile: options.profile ?? PROFILE_ISIS,
+    replayStore: options.replayStore,
   };
   if (!(settings.profile instanceof Profile)) {
     throw new IsisError('isis: the profile must come from PROFILE_ISIS or standardProfile');
@@ -204,27 +251,43 @@ function resolveSettings(options: IssuerOptions) {
   return settings;
 }
 
-async function readMetadata(
-  url: string,
-  transport: FetchLike,
-  allowInsecure: boolean,
-): Promise<oauth.AuthorizationServer> {
+async function discoverMetadata(url: string, transport: FetchLike, settings: ResolvedSettings) {
   const expected = new URL(url);
+  const request = requestOptions({
+    transport,
+    allowInsecureRequests: settings.allowInsecureRequests,
+  });
   try {
-    const response = await oauth.discoveryRequest(expected, {
-      algorithm: 'oidc',
-      ...requestOptions({ transport, allowInsecureRequests: allowInsecure }),
-    });
+    let response = await oauth.discoveryRequest(expected, { algorithm: 'oidc', ...request });
+    const openIdConnect = !(response.status === 404 && settings.profile.acceptsDiscoveryFallback());
+    if (!openIdConnect) {
+      await response.body?.cancel();
+      response = await oauth.discoveryRequest(expected, { algorithm: 'oauth2', ...request });
+    }
     const metadata = await oauth.processDiscoveryResponse(expected, response);
-    return requireEndpoints(metadata);
+    if (metadata.issuer !== url) {
+      throw issuerMismatch(url, metadata.issuer);
+    }
+    return { document: requireEndpoints(metadata), openIdConnect };
   } catch (failure) {
     if (failure instanceof IsisError) {
       throw failure;
+    }
+    if (
+      failure instanceof oauth.OperationProcessingError &&
+      failure.code === oauth.JSON_ATTRIBUTE_COMPARISON
+    ) {
+      const { body } = failure.cause as { body: { issuer: string } };
+      throw issuerMismatch(url, body.issuer);
     }
     throw new IsisError(`isis: discovery of ${url} failed: ${describe(failure)}`, {
       cause: failure,
     });
   }
+}
+
+function issuerMismatch(url: string, documented: string): IssuerMismatchError {
+  return new IssuerMismatchError(`the discovery document of ${url} names ${documented}`);
 }
 
 function requireEndpoints(metadata: oauth.AuthorizationServer): oauth.AuthorizationServer {

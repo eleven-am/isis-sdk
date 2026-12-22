@@ -15,6 +15,7 @@ import (
 	"time"
 
 	isis "github.com/eleven-am/isis-sdk/go"
+	"github.com/eleven-am/isis-sdk/go/isistest"
 )
 
 const vectorIssuer = "https://auth.example.test"
@@ -134,13 +135,13 @@ func expectedCaller(claims map[string]any, fallback isis.Credential) isis.Caller
 	if actor, present := claims["act"].(map[string]any); present {
 		caller.Actor = text(actor, "sub")
 	}
-	if caller.Kind == isis.SubjectService {
-		caller.Service = &isis.Service{Name: text(claims, "service_name"), Slug: text(claims, "service_slug"), OwnerID: text(claims, "owner_id")}
-		return caller
-	}
 	caller.ACR = text(claims, "acr")
 	if authTime, present := claims["auth_time"].(float64); present {
 		caller.AuthTime = time.Unix(int64(authTime), 0)
+	}
+	if caller.Kind == isis.SubjectService {
+		caller.Service = &isis.Service{Name: text(claims, "service_name"), Slug: text(claims, "service_slug"), OwnerID: text(claims, "owner_id")}
+		return caller
 	}
 	verified, _ := claims["email_verified"].(bool)
 	person := isis.Person{Email: text(claims, "email"), EmailVerified: verified, Name: text(claims, "name"), GivenName: text(claims, "given_name"), FamilyName: text(claims, "family_name"), Picture: text(claims, "picture")}
@@ -150,20 +151,27 @@ func expectedCaller(claims map[string]any, fallback isis.Credential) isis.Caller
 	return caller
 }
 
-func requireSameCaller(t *testing.T, got isis.Caller, want isis.Caller) {
+func exportedFields(caller isis.Caller) isis.Caller {
+	var copied isis.Caller
+	source, target := reflect.ValueOf(caller), reflect.ValueOf(&copied).Elem()
+	for position := range source.NumField() {
+		if source.Type().Field(position).IsExported() {
+			target.Field(position).Set(source.Field(position))
+		}
+	}
+	return copied
+}
+
+func requireSameCaller(t *testing.T, got isis.Caller, want isis.Caller, token string) {
 	t.Helper()
-	if want.Groups == nil {
-		want.Groups = []string{}
+	var raw map[string]any
+	if err := got.Claims(&raw); err != nil {
+		t.Fatal(err)
 	}
-	if got.Groups == nil {
-		got.Groups = []string{}
+	if !reflect.DeepEqual(raw, payloadOf(t, token)) {
+		t.Fatalf("raw claims mismatch: %v", raw)
 	}
-	if want.Scopes == nil {
-		want.Scopes = []string{}
-	}
-	if got.Scopes == nil {
-		got.Scopes = []string{}
-	}
+	got = exportedFields(got)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("caller mismatch\n got  %+v\n want %+v", got, want)
 	}
@@ -193,7 +201,7 @@ func TestConformanceAssertionsDecodeToTheDeclaredCallers(t *testing.T) {
 			}
 			want := expectedCaller(declared.Claims, isis.CredentialSession)
 			want.TokenID, want.Expires = text(entry.ExpectedClaims, "jti"), expectedCaller(entry.ExpectedClaims, "").Expires
-			requireSameCaller(t, got, want)
+			requireSameCaller(t, got, want, entry.Token)
 		})
 	}
 }
@@ -241,7 +249,7 @@ func TestConformanceAccessTokensDecodeToTheExpectedCallers(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := expectedCaller(entry.ExpectedClaims, isis.CredentialOAuth)
-			requireSameCaller(t, got, want)
+			requireSameCaller(t, got, want, entry.Token)
 		})
 	}
 }
@@ -271,5 +279,27 @@ func TestConformanceLogoutTokensYieldTheirNotices(t *testing.T) {
 				t.Fatalf("notice %+v, want %+v", notice, want)
 			}
 		})
+	}
+}
+
+func TestCallerGroupsAreAnEmptyListWhenAbsentOrStatedEmpty(t *testing.T) {
+	w := newWorld(t)
+	person := isis.Caller{Subject: "user-1", Kind: isis.SubjectUser, Credential: isis.CredentialSession}
+	absent := httptest.NewRequest(http.MethodGet, origin, nil)
+	absent.Header.Set("X-Isis-Assertion", w.fake.AssertionFor(origin, person))
+	stated := httptest.NewRequest(http.MethodGet, resourceURI, nil)
+	stated.Header.Set("Authorization", "Bearer "+w.fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: person}))
+	resource := newResource(t, w)
+	for name, verify := range map[string]func() (isis.Caller, error){
+		"absent":       func() (isis.Caller, error) { return gateOf(t, w.issuer, origin).Verify(absent) },
+		"stated empty": func() (isis.Caller, error) { return resource.Verify(stated) },
+	} {
+		caller, err := verify()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if caller.Groups == nil || len(caller.Groups) != 0 {
+			t.Errorf("%s: groups = %#v, want an empty list", name, caller.Groups)
+		}
 	}
 }

@@ -1,10 +1,29 @@
 {
+  "authentik": {
+    "claimSet": "standard",
+    "algorithms": [
+      "RS256"
+    ],
+    "accessTokenTypes": [
+      "at+jwt",
+      "JWT"
+    ],
+    "assertionType": "",
+    "assertionHeader": "",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "authentik-app",
+    "issuer": "https://authentik.example.test/application/o/app/"
+  },
   "cloudflare": {
     "claimSet": "standard",
     "algorithms": [
       "RS256"
     ],
-    "accessTokenType": "JWT",
+    "accessTokenTypes": [
+      "JWT"
+    ],
     "assertionType": "JWT",
     "assertionHeader": "cf-access-jwt-assertion",
     "groupsClaim": [
@@ -13,12 +32,33 @@
     "audience": "32eafc7626e974616deaf0dca5b9a0e5b8bb1b4e5f5c3e8e3b0d4e4b8c1f0a2d",
     "issuer": "https://team.cloudflareaccess.com"
   },
+  "discovered": {
+    "claimSet": "standard",
+    "advertisedAlgorithms": [
+      "HS256",
+      "ES256",
+      "EdDSA",
+      "none"
+    ],
+    "accessTokenTypes": [
+      "at+jwt"
+    ],
+    "assertionType": "",
+    "assertionHeader": "",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "api://discovered",
+    "issuer": "https://discovered.example.test"
+  },
   "edwards": {
     "claimSet": "standard",
     "algorithms": [
       "EdDSA"
     ],
-    "accessTokenType": "at+jwt",
+    "accessTokenTypes": [
+      "at+jwt"
+    ],
     "assertionType": "",
     "assertionHeader": "",
     "groupsClaim": [
@@ -32,7 +72,9 @@
     "algorithms": [
       "RS256"
     ],
-    "accessTokenType": "at+jwt",
+    "accessTokenTypes": [
+      "at+jwt"
+    ],
     "assertionType": "isis-assertion+jwt",
     "assertionHeader": "x-isis-assertion",
     "groupsClaim": [
@@ -48,7 +90,9 @@
       "ES256",
       "EdDSA"
     ],
-    "accessTokenType": "JWT",
+    "accessTokenTypes": [
+      "JWT"
+    ],
     "assertionType": "",
     "assertionHeader": "",
     "groupsClaim": [
@@ -63,7 +107,9 @@
     "algorithms": [
       "ES256"
     ],
-    "accessTokenType": "JWT",
+    "accessTokenTypes": [
+      "JWT"
+    ],
     "assertionType": "JWT",
     "assertionHeader": "x-pomerium-jwt-assertion",
     "groupsClaim": [
@@ -71,5 +117,18 @@
     ],
     "audience": "app.example.test",
     "issuer": "app.example.test"
+  },
+  "silent": {
+    "claimSet": "standard",
+    "accessTokenTypes": [
+      "at+jwt"
+    ],
+    "assertionType": "",
+    "assertionHeader": "",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "api://silent",
+    "issuer": "https://silent.example.test"
   }
 }

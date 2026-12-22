@@ -18,6 +18,7 @@ export interface FakeClient {
   readonly id: string;
   readonly secret?: string;
   readonly publicKey?: CryptoKey;
+  readonly public?: boolean;
   readonly redirectUri?: string;
 }
 
@@ -43,6 +44,7 @@ export interface TokenRequest {
 export interface FakeIssuerOptions {
   readonly now?: () => Date;
   readonly signingAlgorithm?: SigningAlgorithm;
+  readonly issuerPath?: string;
   readonly withoutSessionId?: boolean;
   readonly nullSessionId?: boolean;
   readonly omitEndSession?: boolean;
@@ -102,7 +104,7 @@ export class FakeIssuer extends TokenMint {
   #inspect: Introspect = () => ({ active: false });
 
   static async create(options: FakeIssuerOptions = {}): Promise<FakeIssuer> {
-    const fake = new FakeIssuer(ISSUER_URL, options);
+    const fake = new FakeIssuer(ISSUER_URL + (options.issuerPath ?? ''), options);
     await fake.rotateKey();
     return fake;
   }
@@ -176,7 +178,10 @@ export class FakeIssuer extends TokenMint {
   }
 
   async #route(request: Request): Promise<Response> {
-    switch (`${request.method} ${new URL(request.url).pathname}`) {
+    const prefix = new URL(this.url).pathname.replace(/\/$/, '');
+    const { pathname } = new URL(request.url);
+    const route = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : '';
+    switch (`${request.method} ${route}`) {
       case 'GET /.well-known/openid-configuration':
         return jsonResponse(200, this.#discovery());
       case 'GET /.well-known/jwks.json':
@@ -192,13 +197,14 @@ export class FakeIssuer extends TokenMint {
   }
 
   #discovery(): Record<string, unknown> {
+    const base = this.url.replace(/\/$/, '');
     return {
       issuer: this.url,
-      authorization_endpoint: `${this.url}/oauth2/authorize`,
-      ...(this.#withoutTokenEndpoint ? {} : { token_endpoint: `${this.url}/oauth2/token` }),
-      introspection_endpoint: `${this.url}/oauth2/introspect`,
-      ...(this.#omitEndSession ? {} : { end_session_endpoint: `${this.url}/oauth2/logout` }),
-      jwks_uri: `${this.url}/.well-known/jwks.json`,
+      authorization_endpoint: `${base}/oauth2/authorize`,
+      ...(this.#withoutTokenEndpoint ? {} : { token_endpoint: `${base}/oauth2/token` }),
+      introspection_endpoint: `${base}/oauth2/introspect`,
+      ...(this.#omitEndSession ? {} : { end_session_endpoint: `${base}/oauth2/logout` }),
+      jwks_uri: `${base}/.well-known/jwks.json`,
       response_types_supported: ['code'],
       subject_types_supported: ['public'],
       id_token_signing_alg_values_supported: [this.algorithm],
@@ -215,6 +221,16 @@ export class FakeIssuer extends TokenMint {
       const authentication = await this.#authenticate(request, recording);
       if ('failure' in authentication) {
         return oauthError(401, 'invalid_client', authentication.failure);
+      }
+      if (
+        authentication.client.public &&
+        recording.form.get('grant_type') === 'client_credentials'
+      ) {
+        return oauthError(
+          400,
+          'unauthorized_client',
+          'client credentials need a confidential client',
+        );
       }
       const proof = await this.#checkProof(request, recording);
       if (proof instanceof Response) {
@@ -235,6 +251,9 @@ export class FakeIssuer extends TokenMint {
     if ('failure' in authentication) {
       return oauthError(401, 'invalid_client', authentication.failure);
     }
+    if (authentication.client.public) {
+      return oauthError(401, 'invalid_client', 'introspection needs a confidential client');
+    }
     this.#recorded.push(recording);
     return jsonResponse(200, this.#inspect(recording.form.get('token') ?? ''));
   }
@@ -245,6 +264,11 @@ export class FakeIssuer extends TokenMint {
     const client = this.#clients.get(clientId);
     if (client === undefined) {
       return { failure: 'unknown client' };
+    }
+    if (client.public) {
+      return basic === undefined && !recording.form.has('client_assertion')
+        ? { client }
+        : { failure: 'a public client must not authenticate' };
     }
     if (basic !== undefined) {
       const matches = basic.secret !== '' && basic.secret === client.secret;
@@ -298,7 +322,7 @@ export class FakeIssuer extends TokenMint {
     const proof = await parseDPoPProof(header).catch(() => undefined);
     if (
       proof?.method !== request.method ||
-      proof.url !== this.url + new URL(request.url).pathname
+      proof.url !== new URL(this.url).origin + new URL(request.url).pathname
     ) {
       return oauthError(400, 'invalid_dpop_proof', 'proof refused');
     }

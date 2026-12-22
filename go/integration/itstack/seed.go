@@ -59,7 +59,8 @@ func originsOf(config Config) Origins {
 
 func (seeder *seeder) populate() error {
 	steps := []func() error{
-		seeder.createAdmin, seeder.createHostedApplications, seeder.createWebApplication, seeder.createResources,
+		seeder.createAdmin, seeder.createHostedApplications, seeder.createWebApplication, seeder.createPublicApplication,
+		seeder.createResources,
 		seeder.createGroup, seeder.createServices, seeder.registerServiceKey, seeder.delegateOtherToTarget, seeder.issueUserKey,
 	}
 	for _, step := range steps {
@@ -126,6 +127,22 @@ func (seeder *seeder) createWebApplication() error {
 	return seeder.admin.Must(http.MethodPatch, "/api/admin/applications/"+result.Application.ID, logout, nil, http.StatusOK)
 }
 
+func (seeder *seeder) createPublicApplication() error {
+	var result struct {
+		Application created `json:"application"`
+		ClientID    string  `json:"client_id"`
+	}
+	body := map[string]any{
+		"name": "SDK public " + seeder.run, "slug": "sdk-public-" + seeder.run, "integration": "OIDC", "client_id": "sdk-public-" + seeder.run,
+		"redirect_uris": []string{WebRedirect}, "public_client": true,
+	}
+	if err := seeder.admin.Must(http.MethodPost, "/api/admin/applications", body, &result, http.StatusCreated); err != nil {
+		return err
+	}
+	seeder.world.Applications.Public = PublicApplication{ID: result.Application.ID, ClientID: result.ClientID}
+	return seeder.admin.Must(http.MethodPatch, "/api/admin/applications/"+result.Application.ID, map[string]any{"trusted": true}, nil, http.StatusOK)
+}
+
 func (seeder *seeder) createResources() error {
 	var err error
 	resources := &seeder.world.Resources
@@ -166,7 +183,7 @@ func (seeder *seeder) createResource(name string, uri string, scopeNames ...stri
 
 func (seeder *seeder) createGroup() error {
 	applications, resources := seeder.world.Applications, seeder.world.Resources
-	ids := []string{applications.Plain.ID, applications.Vault.ID, applications.Web.ID, resources.Vault.ID, resources.Other.ID, resources.Target.ID}
+	ids := []string{applications.Plain.ID, applications.Vault.ID, applications.Web.ID, applications.Public.ID, resources.Vault.ID, resources.Other.ID, resources.Target.ID}
 	body := map[string]any{"name": "staff " + seeder.run, "member_ids": []string{seeder.world.Admin.ID}, "application_ids": ids}
 	return seeder.admin.Must(http.MethodPost, "/api/admin/groups", body, nil, http.StatusCreated)
 }

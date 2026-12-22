@@ -1,7 +1,9 @@
 import * as oauth from 'oauth4webapi';
 import type { CryptoKeyPair } from 'oauth4webapi';
+import { parseAddress } from './address.js';
+import { isConfidential } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
-import { IsisError } from './errors.js';
+import { IsisError, TargetOutsideResourceError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
 import { TokenEndpoint } from './tokenendpoint.js';
@@ -35,8 +37,12 @@ export class TokenSource {
     if (this.#current !== undefined && this.#isValid(this.#current)) {
       return this.#current;
     }
-    this.#inflight ??= this.#fetch();
-    return this.#inflight;
+    if (this.#inflight === undefined) {
+      this.#inflight = this.#fetch();
+      return this.#inflight;
+    }
+    const shared = await this.#inflight;
+    return shared.expiresAt === undefined ? this.#renew() : shared;
   }
 
   async #fetch(): Promise<Tokens> {
@@ -50,7 +56,7 @@ export class TokenSource {
 
   #isValid(tokens: Tokens): boolean {
     return (
-      tokens.expiresAt === undefined ||
+      tokens.expiresAt !== undefined &&
       tokens.expiresAt.getTime() - TOKEN_RENEWAL_MARGIN_MS > this.#issuer.now().getTime()
     );
   }
@@ -82,6 +88,9 @@ export class ServiceClient {
     if ((config.auth as ClientAuth | undefined) === undefined) {
       throw new IsisError('isis: client authentication is required');
     }
+    if (!isConfidential(config.auth)) {
+      throw new IsisError('isis: client credentials and introspection need a confidential client');
+    }
     this.#issuer = issuer;
     this.#dpop =
       config.dpopKey === undefined
@@ -102,6 +111,7 @@ export class ServiceClient {
     const source = this.tokenSource(resource, ...scopes);
     return async (input, init) => {
       const outgoing = await outgoingOf(input, init);
+      this.#requireTargetWithin(resource, outgoing.url);
       const tokens = await source.token();
       const first = await this.#deliver(outgoing, tokens);
       if (!first.demandsNonce || !outgoing.replayable) {
@@ -114,6 +124,13 @@ export class ServiceClient {
 
   exchange(subjectToken: string, targetUri: string, ...scopes: string[]): Promise<Tokens> {
     return this.#endpoint.exchange(subjectToken, targetUri, scopes);
+  }
+
+  #requireTargetWithin(resource: string, target: URL): void {
+    const secure = target.protocol === 'https:' || this.#issuer.allowInsecureRequests;
+    if (parseAddress(resource)?.origin !== target.origin || !secure) {
+      throw new TargetOutsideResourceError();
+    }
   }
 
   async #deliver(outgoing: Outgoing, tokens: Tokens): Promise<Delivery> {

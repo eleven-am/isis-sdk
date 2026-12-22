@@ -117,6 +117,10 @@ export class KeySet {
     this.#settings = settings;
   }
 
+  async ready(): Promise<void> {
+    await this.#held();
+  }
+
   async verify(token: string, algorithms: readonly string[]): Promise<Uint8Array> {
     const known = await this.#held();
     try {

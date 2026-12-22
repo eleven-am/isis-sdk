@@ -23,7 +23,9 @@ export type InvalidTokenReason =
   | 'malformed'
   | 'sender_constrained'
   | 'dpop_proof'
-  | 'inactive';
+  | 'inactive'
+  | 'stale_authentication'
+  | 'unmet_acr';
 
 export class InvalidTokenError extends IsisError {
   readonly reason: InvalidTokenReason;
@@ -95,6 +97,18 @@ export class IntrospectionUnavailableError extends IsisError {
   }
 }
 
+export class ReplayUnavailableError extends IsisError {
+  constructor(detail: string, options?: ErrorOptions) {
+    super(`isis: replay protection unavailable: ${detail}`, options);
+  }
+}
+
+export class TargetOutsideResourceError extends IsisError {
+  constructor() {
+    super('isis: the request target is outside the resource');
+  }
+}
+
 export class EndSessionUnavailableError extends IsisError {
   constructor() {
     super('isis: the issuer does not advertise an end_session_endpoint');
@@ -104,6 +118,12 @@ export class EndSessionUnavailableError extends IsisError {
 export class InvalidReturnToError extends IsisError {
   constructor() {
     super('isis: return path must be a local absolute path');
+  }
+}
+
+export class InvalidAcrValuesError extends IsisError {
+  constructor() {
+    super('isis: ACR values must be at most 256 bytes when joined');
   }
 }
 

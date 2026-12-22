@@ -1,9 +1,12 @@
-import { base64url, generateKeyPair } from 'jose';
+import { base64url, decodeJwt, generateKeyPair } from 'jose';
 import { describe, expect, test } from 'vitest';
 import { DPoPVerifier } from '../src/dpop.js';
 import { parseStrictObject } from '../src/proofjson.js';
+import { clockedReplayStore, ReplayCache } from '../src/replay.js';
+import type { ReplayStore } from '../src/replay.js';
 import { clientSecret, DPoPProofError, InvalidTokenError, requireScope } from '../src/index.js';
-import type { Caller } from '../src/index.js';
+import type { Caller, DiscoverOptions } from '../src/index.js';
+import { ManualClock } from './appworld.js';
 import { proofThumbprint, FakeIssuer, signDPoPProof } from '../src/testing/index.js';
 import type { DPoPAlgorithm } from '../src/testing/index.js';
 import { oauthCaller, RESOURCE_URI, WANT_DPOP_ALGS, WANT_METADATA } from './helpers.js';
@@ -317,4 +320,80 @@ describe('pathological proofs', () => {
     expect(parseStrictObject(bytes(`{"a":${nested(15)}}`))).toBeDefined();
     expect(parseStrictObject(bytes(`{"a":${nested(16)}}`))).toBeUndefined();
   });
+});
+
+describe('replay stores', () => {
+  async function replaySetup(options: DiscoverOptions) {
+    const fake = await FakeIssuer.create();
+    const issuer = await fake.connect(options);
+    const key = await generateKeyPair('ES256', { extractable: true });
+    const jkt = await proofThumbprint(key);
+    const token = await fake.accessToken({
+      resource: RESOURCE_URI,
+      caller: oauthCaller(),
+      thumbprint: jkt,
+    });
+    const resource = issuer.resource({ uri: RESOURCE_URI });
+    const signed = (issuedAt?: Date) =>
+      signDPoPProof({
+        key,
+        method: 'GET',
+        url: THINGS,
+        accessToken: token,
+        ...(issuedAt === undefined
+          ? {}
+          : { claims: { iat: Math.floor(issuedAt.getTime() / 1000) } }),
+      });
+    const send = (proof: string) =>
+      resource.protect(() => new Response(null, { status: 204 }))(dpopRequest(token, proof));
+    return { jkt, token, resource, signed, send };
+  }
+
+  test('a full store refuses new proofs and still refuses replays', async () => {
+    const clock = new ManualClock();
+    const { token, resource, signed, send } = await replaySetup({
+      now: clock.now,
+      replayStore: clockedReplayStore(new ReplayCache(1), clock.now),
+    });
+    const first = await signed(clock.now());
+    expect((await send(first)).status).toBe(204);
+    expect((await send(await signed(clock.now()))).status).toBe(503);
+    await expect(resource.verify(dpopRequest(token, first))).rejects.toMatchObject({
+      proofReason: 'replayed',
+    });
+    clock.advance(180_000);
+    expect((await send(await signed(clock.now()))).status).toBe(204);
+  });
+
+  const custom: readonly [string, () => Promise<boolean>, number, string | null][] = [
+    ['accepts', () => Promise.resolve(true), 204, null],
+    [
+      'replayed',
+      () => Promise.resolve(false),
+      401,
+      `DPoP error="invalid_dpop_proof", ${WANT_DPOP_ALGS}, ${WANT_METADATA}`,
+    ],
+    ['unavailable', () => Promise.reject(new Error('store down')), 503, null],
+  ];
+
+  test.each(custom)(
+    'a custom store that %s decides proof use',
+    async (_name, answer, status, challenge) => {
+      const seen: [string, number][] = [];
+      const store: ReplayStore = {
+        remember: (key, expiresAt) => {
+          seen.push([key, expiresAt.getTime()]);
+          return answer();
+        },
+      };
+      const { jkt, signed, send } = await replaySetup({ replayStore: store });
+      const issued = new Date(Math.floor(Date.now() / 1000) * 1000);
+      const proof = await signed(issued);
+      const response = await send(proof);
+      expect(response.status).toBe(status);
+      expect(response.headers.get('www-authenticate')).toBe(challenge);
+      const { jti } = decodeJwt(proof);
+      expect(seen).toEqual([[`${jkt}.${String(jti)}`, issued.getTime() + 120_000]]);
+    },
+  );
 });

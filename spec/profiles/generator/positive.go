@@ -6,6 +6,9 @@ func positiveCases(ring keyring) []positiveCase {
 	cloudflare := profiles[profileCloudflare]
 	edwards := profiles[profileEdwards]
 	isis := profiles[profileIsis]
+	authentik := profiles[profileAuthentik]
+	discovered := profiles[profileDiscovered]
+	silent := profiles[profileSilent]
 	person := &personJSON{
 		Email: "ada@example.test", EmailVerified: true, Name: "Ada Lovelace",
 		GivenName: "Ada", FamilyName: "Lovelace", Picture: "https://img.example.test/ada.png",
@@ -154,6 +157,112 @@ func positiveCases(ring keyring) []positiveCase {
 			}))),
 			standardUser("user-1", "session", nil),
 			"session-1",
+		),
+		positive(
+			input("authentik_access_token_with_trailing_slash_issuer", profileAuthentik, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileAuthentik, authentik.Audience, map[string]any{
+				"scope": "openid", "groups": []string{"admins"},
+			}))),
+			standardUser("user-1", "oauth", func(caller *callerJSON) {
+				caller.Scopes = []string{"openid"}
+				caller.Groups = []string{"admins"}
+			}),
+		),
+		positiveSignIn(
+			identityInput("authentik_id_token_with_trailing_slash_issuer", profileAuthentik, mint(ring.rsa, "", tokenClaims(profileAuthentik, authentik.Audience, map[string]any{
+				"nonce": idTokenNonce, "sid": "session-1",
+			}))),
+			standardUser("user-1", "session", nil),
+			"session-1",
+		),
+		positive(
+			input("standard_access_email_verified_string_true", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"email": "ada@example.test", "email_verified": "true",
+			}))),
+			standardUser("user-1", "oauth", func(caller *callerJSON) {
+				caller.Person = &personJSON{Email: "ada@example.test", EmailVerified: true}
+			}),
+		),
+		positive(
+			input("standard_access_email_verified_string_false", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"email": "ada@example.test", "email_verified": "false",
+			}))),
+			standardUser("user-1", "oauth", func(caller *callerJSON) { caller.Person = &personJSON{Email: "ada@example.test"} }),
+		),
+		positive(
+			input("standard_access_scope_list", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"scope": []string{"read", "write"},
+			}))),
+			standardUser("user-1", "oauth", func(caller *callerJSON) { caller.Scopes = []string{"read", "write"} }),
+		),
+		positive(
+			input("isis_service_access_with_auth_time", profileIsis, surfaceAccess, mint(ring.rsa, "at+jwt", tokenClaims(profileIsis, isis.Audience, map[string]any{
+				"sub": "service-1", "subject_type": "service", "client_id": "svc_service-1", "groups": []string{},
+				"auth_time": 1797767700, "acr": "phr",
+			}))),
+			callerJSON{
+				Subject: "service-1", Kind: "service", Credential: "oauth", ClientID: "svc_service-1",
+				Scopes: []string{}, Groups: []string{}, Service: &serviceJSON{}, Expires: expires, AuthTime: 1797767700, ACR: "phr",
+			},
+		),
+		positive(
+			input("generic_typ_access_token_derived_from_an_id_token", profileAuthentik, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileAuthentik, authentik.Audience, map[string]any{
+				"nonce": idTokenNonce, "at_hash": idTokenAccessHash,
+			}))),
+			standardUser("user-1", "oauth", nil),
+		),
+		positive(
+			input("at_jwt_typ_under_a_list_with_both_types", profileAuthentik, surfaceAccess, mint(ring.rsa, "at+jwt", tokenClaims(profileAuthentik, authentik.Audience, nil))),
+			standardUser("user-1", "oauth", nil),
+		),
+		positive(
+			input("algorithm_advertised_by_discovery_es256", profileDiscovered, surfaceAccess, mint(ring.ec, "at+jwt", tokenClaims(profileDiscovered, discovered.Audience, nil))),
+			standardUser("user-1", "oauth", nil),
+		),
+		positive(
+			input("algorithm_advertised_by_discovery_eddsa", profileDiscovered, surfaceAccess, mint(ring.ed, "at+jwt", tokenClaims(profileDiscovered, discovered.Audience, nil))),
+			standardUser("user-1", "oauth", nil),
+		),
+		positiveSignIn(
+			identityInput("id_token_with_an_algorithm_advertised_by_discovery", profileDiscovered, mint(ring.ec, "", tokenClaims(profileDiscovered, discovered.Audience, map[string]any{
+				"nonce": idTokenNonce,
+			}))),
+			standardUser("user-1", "session", nil),
+			"",
+		),
+		positive(
+			input("rs256_when_discovery_lists_no_algorithm", profileSilent, surfaceAccess, mint(ring.rsa, "at+jwt", tokenClaims(profileSilent, silent.Audience, nil))),
+			standardUser("user-1", "oauth", nil),
+		),
+		positive(
+			input("display_name_from_preferred_username", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"preferred_username": "ada",
+			}))),
+			standardUser("user-1", "oauth", func(caller *callerJSON) { caller.Person = &personJSON{Name: "ada"} }),
+		),
+		positive(
+			input("name_wins_over_preferred_username", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"name": "Ada Lovelace", "preferred_username": "ada",
+			}))),
+			standardUser("user-1", "oauth", func(caller *callerJSON) { caller.Person = &personJSON{Name: "Ada Lovelace"} }),
+		),
+		positiveSignIn(
+			identityInput("id_token_display_name_from_preferred_username", profileKeycloak, mint(ring.rsa, "", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"nonce": idTokenNonce, "preferred_username": "ada",
+			}))),
+			standardUser("user-1", "session", func(caller *callerJSON) { caller.Person = &personJSON{Name: "ada"} }),
+			"",
+		),
+		positive(
+			input("isis_ignores_preferred_username", profileIsis, surfaceAccess, mint(ring.rsa, "at+jwt", tokenClaims(profileIsis, isis.Audience, map[string]any{
+				"subject_type": "user", "preferred_username": "ada",
+			}))),
+			standardUser("user-1", "oauth", nil),
+		),
+		positive(
+			input("groups_as_a_single_string", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"realm_access": map[string]any{"roles": "admin"},
+			}))),
+			standardUser("user-1", "oauth", func(caller *callerJSON) { caller.Groups = []string{"admin"} }),
 		),
 	}
 }

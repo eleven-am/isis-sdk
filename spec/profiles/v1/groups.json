@@ -1,6 +1,7 @@
 [
   {
     "name": "top_level_array",
+    "claimSet": "isis",
     "claims": {
       "groups": [
         "a",
@@ -19,6 +20,7 @@
   },
   {
     "name": "order_is_preserved",
+    "claimSet": "isis",
     "claims": {
       "groups": [
         "b",
@@ -37,6 +39,7 @@
   },
   {
     "name": "nested_array",
+    "claimSet": "isis",
     "claims": {
       "realm_access": {
         "roles": [
@@ -56,6 +59,7 @@
   },
   {
     "name": "empty_array",
+    "claimSet": "isis",
     "claims": {
       "groups": []
     },
@@ -68,6 +72,7 @@
   },
   {
     "name": "missing_claim",
+    "claimSet": "isis",
     "claims": {
       "sub": "user-1"
     },
@@ -80,6 +85,7 @@
   },
   {
     "name": "missing_nested_claim",
+    "claimSet": "isis",
     "claims": {
       "realm_access": {}
     },
@@ -93,6 +99,7 @@
   },
   {
     "name": "missing_parent_claim",
+    "claimSet": "isis",
     "claims": {
       "sub": "user-1"
     },
@@ -106,6 +113,7 @@
   },
   {
     "name": "other_claims_ignored",
+    "claimSet": "isis",
     "claims": {
       "groups": [
         "a"
@@ -125,6 +133,7 @@
   },
   {
     "name": "scalar_in_the_middle",
+    "claimSet": "isis",
     "claims": {
       "realm_access": "admin"
     },
@@ -138,6 +147,7 @@
   },
   {
     "name": "array_in_the_middle",
+    "claimSet": "isis",
     "claims": {
       "realm_access": [
         "admin"
@@ -153,6 +163,7 @@
   },
   {
     "name": "string_at_the_end",
+    "claimSet": "isis",
     "claims": {
       "groups": "a"
     },
@@ -165,6 +176,7 @@
   },
   {
     "name": "delimited_string_at_the_end",
+    "claimSet": "isis",
     "claims": {
       "groups": "a,b"
     },
@@ -177,6 +189,7 @@
   },
   {
     "name": "object_at_the_end",
+    "claimSet": "isis",
     "claims": {
       "groups": {
         "a": true
@@ -191,6 +204,7 @@
   },
   {
     "name": "non_string_member",
+    "claimSet": "isis",
     "claims": {
       "groups": [
         "a",
@@ -206,6 +220,7 @@
   },
   {
     "name": "null_member",
+    "claimSet": "isis",
     "claims": {
       "groups": [
         "a",
@@ -214,6 +229,131 @@
     },
     "path": [
       "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "standard_array",
+    "claimSet": "standard",
+    "claims": {
+      "groups": [
+        "a",
+        "b"
+      ]
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [
+        "a",
+        "b"
+      ]
+    }
+  },
+  {
+    "name": "standard_single_string",
+    "claimSet": "standard",
+    "claims": {
+      "groups": "a"
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [
+        "a"
+      ]
+    }
+  },
+  {
+    "name": "standard_delimited_string_is_one_name",
+    "claimSet": "standard",
+    "claims": {
+      "groups": "a,b"
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [
+        "a,b"
+      ]
+    }
+  },
+  {
+    "name": "standard_nested_single_string",
+    "claimSet": "standard",
+    "claims": {
+      "realm_access": {
+        "roles": "admin"
+      }
+    },
+    "path": [
+      "realm_access",
+      "roles"
+    ],
+    "expected": {
+      "groups": [
+        "admin"
+      ]
+    }
+  },
+  {
+    "name": "standard_number_at_the_end",
+    "claimSet": "standard",
+    "claims": {
+      "groups": 7
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "standard_object_at_the_end",
+    "claimSet": "standard",
+    "claims": {
+      "groups": {
+        "a": true
+      }
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "standard_non_string_member",
+    "claimSet": "standard",
+    "claims": {
+      "groups": [
+        "a",
+        7
+      ]
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "standard_scalar_in_the_middle",
+    "claimSet": "standard",
+    "claims": {
+      "realm_access": "admin"
+    },
+    "path": [
+      "realm_access",
+      "roles"
     ],
     "expected": {
       "error": "malformed"

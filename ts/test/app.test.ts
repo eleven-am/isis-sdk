@@ -1,14 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import {
   clientSecret,
+  InvalidAcrValuesError,
   InvalidReturnToError,
   IsisError,
   IssuerMismatchError,
   NonceMismatchError,
   OAuthError,
+  publicClient,
+  standardProfile,
   StateMismatchError,
 } from '../src/index.js';
-import type { FetchLike } from '../src/index.js';
+import type { Claims } from '../src/index.js';
+import type { FetchLike, SignInOptions } from '../src/index.js';
 import { FakeIssuer } from '../src/testing/index.js';
 import {
   ada,
@@ -370,5 +374,187 @@ describe('app', () => {
       expect(() => issuer.app(config as Parameters<typeof issuer.app>[0])).toThrow(IsisError);
     }
     expect(() => clientSecret('')).toThrow(IsisError);
+  });
+});
+
+describe('requested authentication strength', () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  const cases: Record<
+    string,
+    { options: SignInOptions; claims: () => Record<string, unknown>; reason?: string }
+  > = {
+    'recent authentication': {
+      options: { maxAgeSeconds: 300 },
+      claims: () => ({ auth_time: now() - 100 }),
+    },
+    'stale authentication': {
+      options: { maxAgeSeconds: 300 },
+      claims: () => ({ auth_time: now() - 400 }),
+      reason: 'stale_authentication',
+    },
+    'auth_time missing': {
+      options: { maxAgeSeconds: 300 },
+      claims: () => ({}),
+      reason: 'malformed',
+    },
+    'acr in the list': { options: { acrValues: ['phr', 'mfa'] }, claims: () => ({ acr: 'mfa' }) },
+    'acr outside the list': {
+      options: { acrValues: ['phr', 'mfa'] },
+      claims: () => ({ acr: 'pwd' }),
+      reason: 'unmet_acr',
+    },
+    'acr missing': { options: { acrValues: ['phr'] }, claims: () => ({}), reason: 'unmet_acr' },
+    'neither max_age nor acr': { options: {}, claims: () => ({}) },
+    'unrequested old auth_time': { options: {}, claims: () => ({ auth_time: now() - 3600 }) },
+  };
+
+  test.each(Object.entries(cases))('%s', async (_name, scenario) => {
+    const fake = await FakeIssuer.create();
+    fake.registerClient({ id: 'web', secret: 's3cret', redirectUri: REDIRECT_URL });
+    let idToken = '';
+    const fetch: FetchLike = async (input, init) => {
+      const response = await fake.fetch(input, init);
+      if (!new URL(new Request(input, init).url).pathname.endsWith('/oauth2/token')) {
+        return response;
+      }
+      const body = (await response.json()) as Record<string, unknown>;
+      return Response.json({ ...body, id_token: idToken });
+    };
+    const issuer = await fake.connect({ fetch });
+    const app = issuer.app(webConfig());
+    const { location, cookie } = await startSignIn(app, scenario.options);
+    const target = fake.authorize(location, ada);
+    idToken = await fake.standardIDToken({
+      audience: 'web',
+      claims: {
+        sub: 'user-1',
+        sid: 'sid-1',
+        nonce: new URL(location).searchParams.get('nonce'),
+        ...scenario.claims(),
+      },
+    });
+    const completed = app.complete(callbackFor(target, cookie), new Headers());
+    if (scenario.reason === undefined) {
+      await expect(completed).resolves.toBeDefined();
+      return;
+    }
+    await expect(completed).rejects.toMatchObject({ reason: scenario.reason });
+  });
+});
+
+describe('sign-in limits', () => {
+  test('bounds the return path and keeps the flow cookie within 4096 bytes', async () => {
+    const { app } = await newAppWorld();
+    const longest = `/${'&'.repeat(2047)}`;
+    const options = {
+      returnTo: longest,
+      maxAgeSeconds: 3600,
+      acrValues: [
+        'urn:mace:incommon:iap:silver',
+        'urn:mace:incommon:iap:bronze',
+        'phishing-resistant',
+      ],
+    };
+    const { setCookie } = await startSignIn(app, options);
+    expect(setCookie.length).toBeLessThanOrEqual(4096);
+    await expect(
+      app.signIn(new Headers(), { ...options, returnTo: `${longest}a` }),
+    ).rejects.toBeInstanceOf(InvalidReturnToError);
+    await expect(
+      app.signIn(new Headers(), { returnTo: `/${'é'.repeat(1024)}` }),
+    ).rejects.toBeInstanceOf(InvalidReturnToError);
+  });
+
+  test('a public client signs in with PKCE only and refreshes', async () => {
+    const fake = await FakeIssuer.create();
+    fake.registerClient({ id: 'spa', public: true, redirectUri: REDIRECT_URL });
+    const issuer = await fake.connect();
+    const app = issuer.app({
+      ...webConfig(),
+      clientId: 'spa',
+      auth: publicClient(),
+    });
+    const { location, cookie } = await startSignIn(app);
+    const signedIn = await app.complete(
+      callbackFor(fake.authorize(location, ada), cookie),
+      new Headers(),
+    );
+    await app.refresh(signedIn.tokens.refreshToken ?? '');
+    expect(fake.requests).toHaveLength(2);
+    expect(fake.requests[0]?.form.get('code_verifier')).toBeTruthy();
+    for (const request of fake.requests) {
+      expect(request.headers.get('authorization')).toBeNull();
+      expect(request.form.get('client_assertion')).toBeNull();
+      expect(request.form.get('client_id')).toBe('spa');
+    }
+  });
+});
+
+describe('sign-in scopes', () => {
+  test('a standard profile does not take scp from the id token', async () => {
+    const fake = await FakeIssuer.create();
+    fake.registerClient({ id: 'web', secret: 's3cret', redirectUri: REDIRECT_URL });
+    let idToken = '';
+    const fetch: FetchLike = async (input, init) => {
+      const response = await fake.fetch(input, init);
+      if (!new URL(new Request(input, init).url).pathname.endsWith('/oauth2/token')) {
+        return response;
+      }
+      const body = (await response.json()) as Record<string, unknown>;
+      return Response.json({ ...body, id_token: idToken });
+    };
+    const profile = standardProfile({ accessTokenTypes: ['at+jwt'] });
+    const issuer = await fake.connect({ fetch, profile });
+    const app = issuer.app(webConfig());
+    const { location, cookie } = await startSignIn(app);
+    const target = fake.authorize(location, ada);
+    idToken = await fake.standardIDToken({
+      audience: 'web',
+      claims: {
+        sub: 'user-1',
+        nonce: new URL(location).searchParams.get('nonce'),
+        scp: ['admin'],
+      },
+    });
+    const signedIn = await app.complete(callbackFor(target, cookie), new Headers());
+    expect(signedIn.caller.scopes).toEqual([]);
+  });
+});
+
+describe('sign-in request bounds', () => {
+  test.each([
+    [0.5, '1'],
+    [0.000001, '1'],
+    [1, '1'],
+    [1.5, '1'],
+  ])('maxAgeSeconds %s is sent as max_age=%s', async (maxAgeSeconds, expected) => {
+    const { app } = await newAppWorld();
+    const { location } = await startSignIn(app, { maxAgeSeconds });
+    expect(new URL(location).searchParams.get('max_age')).toBe(expected);
+  });
+
+  test('ACR values are bounded so the flow cookie stays deliverable', async () => {
+    const { app } = await newAppWorld();
+    const { setCookie } = await startSignIn(app, {
+      returnTo: `/${'r'.repeat(2047)}`,
+      maxAgeSeconds: 3600,
+      acrValues: ['a'.repeat(127), 'b'.repeat(128)],
+    });
+    expect(setCookie.length).toBeLessThanOrEqual(4096);
+    const headers = new Headers();
+    await expect(
+      app.signIn(headers, { acrValues: ['a'.repeat(128), 'b'.repeat(128)] }),
+    ).rejects.toBeInstanceOf(InvalidAcrValuesError);
+    expect(headers.has('set-cookie')).toBe(false);
+  });
+});
+
+describe('public types', () => {
+  test('the verified claims type is exported', async () => {
+    const world = await newAppWorld();
+    const { location, cookie } = await startSignIn(world.app);
+    const signedIn = await completeSignIn(world, world.fake.authorize(location, ada), cookie);
+    const claims: Claims = signedIn.caller.claims;
+    expect(claims.sub).toBe('user-1');
   });
 });

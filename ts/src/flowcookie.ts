@@ -11,6 +11,8 @@ export interface Flow {
   readonly nonce: string;
   readonly verifier: string;
   readonly returnTo: string;
+  readonly maxAgeSeconds?: number;
+  readonly acrValues?: readonly string[];
 }
 
 export class FlowSealer {
@@ -33,6 +35,8 @@ export class FlowSealer {
       nonce: flow.nonce,
       verifier: flow.verifier,
       return_to: flow.returnTo,
+      max_age: flow.maxAgeSeconds,
+      acr_values: flow.acrValues,
     })
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
       .setIssuedAt(issuedAt)
@@ -60,16 +64,36 @@ export class FlowSealer {
 }
 
 function flowOf(payload: Readonly<Record<string, unknown>>): Flow {
-  const { state, nonce, verifier, return_to: returnTo } = payload;
+  const {
+    state,
+    nonce,
+    verifier,
+    return_to: returnTo,
+    max_age: maxAgeSeconds,
+    acr_values: acrValues,
+  } = payload;
   if (
     typeof state !== 'string' ||
     typeof nonce !== 'string' ||
     typeof verifier !== 'string' ||
-    typeof returnTo !== 'string'
+    typeof returnTo !== 'string' ||
+    !(maxAgeSeconds === undefined || typeof maxAgeSeconds === 'number') ||
+    !(acrValues === undefined || isTextList(acrValues))
   ) {
     throw new StateMismatchError();
   }
-  return { state, nonce, verifier, returnTo };
+  return {
+    state,
+    nonce,
+    verifier,
+    returnTo,
+    ...(maxAgeSeconds === undefined ? {} : { maxAgeSeconds }),
+    ...(acrValues === undefined ? {} : { acrValues }),
+  };
+}
+
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
 export function flowCookie(value: string): string {

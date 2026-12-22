@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
@@ -18,22 +19,22 @@ const (
 
 type typedVerifier struct {
 	issuer   *Issuer
-	typ      string
+	types    []string
 	audience string
 }
 
-func (issuer *Issuer) typedVerifier(typ string, audience string) typedVerifier {
-	return typedVerifier{issuer: issuer, typ: typ, audience: audience}
+func (issuer *Issuer) typedVerifier(audience string, types ...string) typedVerifier {
+	return typedVerifier{issuer: issuer, types: types, audience: audience}
 }
 
 func (verifier typedVerifier) verify(ctx context.Context, raw string) ([]byte, error) {
 	profile := verifier.issuer.profile
-	signed, err := jose.ParseSignedCompact(raw, profile.algorithms)
+	signed, err := jose.ParseSignedCompact(raw, verifier.issuer.algorithms)
 	if err != nil || len(signed.Signatures) != 1 {
 		return nil, parseFailure(err)
 	}
-	if !profile.matchesType(verifier.typ, signed.Signatures[0].Header.ExtraHeaders) {
-		return nil, fmt.Errorf("%w: expected %s", ErrWrongType, verifier.typ)
+	if !profile.matchesType(verifier.types, signed.Signatures[0].Header.ExtraHeaders) {
+		return nil, fmt.Errorf("%w: expected %s", ErrWrongType, strings.Join(verifier.types, " or "))
 	}
 	payload, err := verifier.issuer.keys.verify(ctx, signed)
 	if err != nil {

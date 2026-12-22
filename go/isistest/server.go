@@ -39,6 +39,7 @@ type Client struct {
 	ID          string
 	Secret      string
 	PublicKey   crypto.PublicKey
+	Public      bool
 	RedirectURI string
 }
 
@@ -69,6 +70,10 @@ func WithClock(clock func() time.Time) Option {
 
 func WithSigningAlgorithm(algorithm string) Option {
 	return func(server *Server) { server.algorithm = jose.SignatureAlgorithm(algorithm) }
+}
+
+func WithIssuerPath(path string) Option {
+	return func(server *Server) { server.issuerPath = path }
 }
 
 func WithoutSessionID() Option {
@@ -114,6 +119,7 @@ type Server struct {
 	omitISS  bool
 
 	algorithm         jose.SignatureAlgorithm
+	issuerPath        string
 	omitSessionID     bool
 	nullSessionID     bool
 	omitEndSession    bool
@@ -138,17 +144,18 @@ func NewServer(t testing.TB, options ...Option) *Server {
 	}
 	server.RotateKey()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /.well-known/openid-configuration", server.discovery)
-	mux.HandleFunc("GET /.well-known/jwks.json", server.keySet)
-	mux.HandleFunc("POST /oauth2/token", server.tokenEndpoint)
-	mux.HandleFunc("POST /oauth2/introspect", server.introspectionEndpoint)
+	prefix := strings.TrimSuffix(server.issuerPath, "/")
+	mux.HandleFunc("GET "+prefix+"/.well-known/openid-configuration", server.discovery)
+	mux.HandleFunc("GET "+prefix+"/.well-known/jwks.json", server.keySet)
+	mux.HandleFunc("POST "+prefix+"/oauth2/token", server.tokenEndpoint)
+	mux.HandleFunc("POST "+prefix+"/oauth2/introspect", server.introspectionEndpoint)
 	server.http = httptest.NewServer(mux)
 	t.Cleanup(server.http.Close)
 	return server
 }
 
 func (server *Server) URL() string {
-	return server.http.URL
+	return server.http.URL + server.issuerPath
 }
 
 func (server *Server) HTTPClient() *http.Client {
@@ -259,13 +266,14 @@ func (server *Server) Authorize(location string, login Login) string {
 
 func (server *Server) discovery(response http.ResponseWriter, _ *http.Request) {
 	issuer := server.URL()
+	base := strings.TrimSuffix(issuer, "/")
 	document := map[string]any{
 		"issuer":                                         issuer,
-		"authorization_endpoint":                         issuer + "/oauth2/authorize",
-		"token_endpoint":                                 issuer + "/oauth2/token",
-		"introspection_endpoint":                         issuer + "/oauth2/introspect",
-		"end_session_endpoint":                           issuer + "/oauth2/logout",
-		"jwks_uri":                                       issuer + "/.well-known/jwks.json",
+		"authorization_endpoint":                         base + "/oauth2/authorize",
+		"token_endpoint":                                 base + "/oauth2/token",
+		"introspection_endpoint":                         base + "/oauth2/introspect",
+		"end_session_endpoint":                           base + "/oauth2/logout",
+		"jwks_uri":                                       base + "/.well-known/jwks.json",
 		"response_types_supported":                       []string{"code"},
 		"subject_types_supported":                        []string{"public"},
 		"id_token_signing_alg_values_supported":          []string{string(server.algorithm)},
@@ -310,6 +318,12 @@ func (server *Server) authenticate(request *http.Request, record *TokenRequest) 
 	server.mu.Unlock()
 	if !registered {
 		return Client{}, "unknown client"
+	}
+	if client.Public {
+		if basic || request.PostForm.Get("client_assertion") != "" {
+			return Client{}, "a public client must not authenticate"
+		}
+		return client, ""
 	}
 	if basic {
 		if secret != client.Secret || secret == "" {
@@ -363,6 +377,10 @@ func (server *Server) tokenEndpoint(response http.ResponseWriter, request *http.
 		writeError(response, http.StatusUnauthorized, "invalid_client", failure)
 		return
 	}
+	if client.Public && request.PostForm.Get("grant_type") == "client_credentials" {
+		writeError(response, http.StatusBadRequest, "unauthorized_client", "client credentials need a confidential client")
+		return
+	}
 	thumbprint, proven := server.checkProof(response, request, &record)
 	if !proven {
 		return
@@ -376,7 +394,7 @@ func (server *Server) checkProof(response http.ResponseWriter, request *http.Req
 		return "", true
 	}
 	proof, err := ParseDPoPProof(header)
-	if err != nil || proof.Method != request.Method || proof.URL != server.URL()+request.URL.Path {
+	if err != nil || proof.Method != request.Method || proof.URL != server.http.URL+request.URL.Path {
 		writeError(response, http.StatusBadRequest, "invalid_dpop_proof", "proof refused")
 		return "", false
 	}
@@ -535,7 +553,11 @@ func (server *Server) introspectionEndpoint(response http.ResponseWriter, reques
 		return
 	}
 	record := TokenRequest{Form: request.PostForm, Header: request.Header.Clone()}
-	if _, failure := server.authenticate(request, &record); failure != "" {
+	client, failure := server.authenticate(request, &record)
+	if failure == "" && client.Public {
+		failure = "introspection needs a confidential client"
+	}
+	if failure != "" {
 		writeError(response, http.StatusUnauthorized, "invalid_client", failure)
 		return
 	}

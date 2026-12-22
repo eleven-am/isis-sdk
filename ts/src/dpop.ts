@@ -1,10 +1,10 @@
 import { base64url, calculateJwkThumbprint, compactVerify, EmbeddedJWK, importJWK } from 'jose';
 import type { JWK } from 'jose';
-import { DPoPProofError } from './errors.js';
-import { processReplays } from './replay.js';
+import { DPoPProofError, ReplayUnavailableError } from './errors.js';
+import { clockedReplayStore, processReplays } from './replay.js';
 import { decodeCanonicalBase64Url, parseStrictObject } from './proofjson.js';
 import { normalizedTarget } from './target.js';
-import type { ReplayCache } from './replay.js';
+import type { ReplayStore } from './replay.js';
 
 export const PROOF_TYPE = 'dpop+jwt';
 export const PROOF_ALGORITHMS: readonly string[] = ['ES256', 'RS256', 'EdDSA'];
@@ -39,9 +39,9 @@ export async function accessTokenHash(token: string): Promise<string> {
 
 export class DPoPVerifier {
   readonly #now: () => Date;
-  readonly #replays: ReplayCache;
+  readonly #replays: ReplayStore;
 
-  constructor(now: () => Date, replays: ReplayCache = processReplays) {
+  constructor(now: () => Date, replays: ReplayStore = clockedReplayStore(processReplays, now)) {
     this.#now = now;
     this.#replays = replays;
   }
@@ -53,10 +53,20 @@ export class DPoPVerifier {
     if (thumbprint !== presentation.thumbprint) {
       throw new DPoPProofError('wrong_jkt', 'the proof key does not match the token binding');
     }
-    const nowMs = this.#now().getTime();
-    const expiresAtMs = (claims.iat + REPLAY_LIFETIME_SECONDS) * 1000;
-    if (!this.#replays.remember(`${thumbprint}.${claims.jti}`, expiresAtMs, nowMs)) {
+    const expiresAt = new Date((claims.iat + REPLAY_LIFETIME_SECONDS) * 1000);
+    if (!(await this.#remember(`${thumbprint}.${claims.jti}`, expiresAt))) {
       throw new DPoPProofError('replayed', 'the proof has been used before');
+    }
+  }
+
+  async #remember(key: string, expiresAt: Date): Promise<boolean> {
+    try {
+      return await this.#replays.remember(key, expiresAt);
+    } catch (failure) {
+      throw new ReplayUnavailableError(
+        failure instanceof Error ? failure.message : String(failure),
+        { cause: failure },
+      );
     }
   }
 

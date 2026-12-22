@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DPoPVerifier } from '../src/dpop.js';
 import { DPoPProofError } from '../src/index.js';
-import { ReplayCache } from '../src/replay.js';
+import { clockedReplayStore, ReplayCache } from '../src/replay.js';
 import { decodeVectors } from './vectors.js';
 
 interface ProofVector {
@@ -25,7 +25,8 @@ const PROOF_VECTORS = join(import.meta.dirname, '..', '..', 'spec', 'dpop', 'v1'
 describe('DPoP proof vectors', () => {
   for (const entry of decodeVectors<ProofVector>(readFileSync(PROOF_VECTORS, 'utf8'))) {
     test(entry.name, async () => {
-      const verifier = new DPoPVerifier(() => new Date(entry.verify.at), new ReplayCache());
+      const now = () => new Date(entry.verify.at);
+      const verifier = new DPoPVerifier(now, clockedReplayStore(new ReplayCache(), now));
       const present = () =>
         verifier.verify({
           proof: entry.proof,

@@ -1,6 +1,7 @@
 package isis
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -17,11 +18,13 @@ const (
 )
 
 type flow struct {
-	State    string `json:"state"`
-	Nonce    string `json:"nonce"`
-	Verifier string `json:"verifier"`
-	ReturnTo string `json:"return_to"`
-	Expires  int64  `json:"exp"`
+	State     string   `json:"state"`
+	Nonce     string   `json:"nonce"`
+	Verifier  string   `json:"verifier"`
+	ReturnTo  string   `json:"return_to"`
+	MaxAge    *int64   `json:"max_age,omitempty"`
+	ACRValues []string `json:"acr_values,omitempty"`
+	Expires   int64    `json:"exp"`
 }
 
 type flowSealer struct {
@@ -41,7 +44,7 @@ func newFlowSealer(key [32]byte) (flowSealer, error) {
 }
 
 func (sealer flowSealer) seal(current flow) (string, error) {
-	plaintext, err := json.Marshal(current)
+	plaintext, err := encodeFlow(current)
 	if err != nil {
 		return "", err
 	}
@@ -51,6 +54,14 @@ func (sealer flowSealer) seal(current flow) (string, error) {
 	}
 	sealed := sealer.aead.Seal(nonce, nonce, plaintext, []byte(flowCookieName))
 	return base64.RawURLEncoding.EncodeToString(sealed), nil
+}
+
+func encodeFlow(current flow) ([]byte, error) {
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(current)
+	return encoded.Bytes(), err
 }
 
 func (sealer flowSealer) open(value string, now time.Time) (flow, error) {
