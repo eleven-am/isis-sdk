@@ -48,6 +48,19 @@ func TestBackChannelLogoutAcceptsSessionOnlyTokens(t *testing.T) {
 	}
 }
 
+func TestBackChannelLogoutAcceptsSubjectOnlyTokens(t *testing.T) {
+	w := newAppWorld(t)
+	var notice isis.LogoutNotice
+	handler := w.app.BackChannelLogout(func(_ context.Context, delivered isis.LogoutNotice) error {
+		notice = delivered
+		return nil
+	})
+	recorder := serve(handler, logoutRequest(w.fake.LogoutToken(isistest.LogoutToken{ClientID: "web", Subject: "user-1"})))
+	if recorder.Code != http.StatusOK || notice.Subject != "user-1" || notice.SessionID != "" {
+		t.Fatalf("status %d, notice %+v", recorder.Code, notice)
+	}
+}
+
 func TestBackChannelLogoutRefusesInvalidTokens(t *testing.T) {
 	w := newAppWorld(t)
 	cases := map[string]string{

@@ -15,7 +15,8 @@
       "groups": [
         "a",
         "b"
-      ]
+      ],
+      "stated": true
     }
   },
   {
@@ -34,7 +35,8 @@
       "groups": [
         "b",
         "a"
-      ]
+      ],
+      "stated": true
     }
   },
   {
@@ -54,7 +56,8 @@
     "expected": {
       "groups": [
         "admin"
-      ]
+      ],
+      "stated": true
     }
   },
   {
@@ -67,7 +70,8 @@
       "groups"
     ],
     "expected": {
-      "groups": []
+      "groups": [],
+      "stated": true
     }
   },
   {
@@ -80,7 +84,8 @@
       "groups"
     ],
     "expected": {
-      "groups": []
+      "groups": [],
+      "stated": false
     }
   },
   {
@@ -94,7 +99,8 @@
       "roles"
     ],
     "expected": {
-      "groups": []
+      "groups": [],
+      "stated": false
     }
   },
   {
@@ -108,7 +114,8 @@
       "roles"
     ],
     "expected": {
-      "groups": []
+      "groups": [],
+      "stated": false
     }
   },
   {
@@ -128,7 +135,37 @@
     "expected": {
       "groups": [
         "b"
-      ]
+      ],
+      "stated": true
+    }
+  },
+  {
+    "name": "null_claim",
+    "claimSet": "isis",
+    "claims": {
+      "groups": null
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [],
+      "stated": false
+    }
+  },
+  {
+    "name": "null_parent_claim",
+    "claimSet": "isis",
+    "claims": {
+      "realm_access": null
+    },
+    "path": [
+      "realm_access",
+      "roles"
+    ],
+    "expected": {
+      "groups": [],
+      "stated": false
     }
   },
   {
@@ -250,7 +287,8 @@
       "groups": [
         "a",
         "b"
-      ]
+      ],
+      "stated": true
     }
   },
   {
@@ -265,7 +303,8 @@
     "expected": {
       "groups": [
         "a"
-      ]
+      ],
+      "stated": true
     }
   },
   {
@@ -280,7 +319,8 @@
     "expected": {
       "groups": [
         "a,b"
-      ]
+      ],
+      "stated": true
     }
   },
   {
@@ -298,7 +338,50 @@
     "expected": {
       "groups": [
         "admin"
-      ]
+      ],
+      "stated": true
+    }
+  },
+  {
+    "name": "standard_empty_array",
+    "claimSet": "standard",
+    "claims": {
+      "groups": []
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [],
+      "stated": true
+    }
+  },
+  {
+    "name": "standard_missing_claim",
+    "claimSet": "standard",
+    "claims": {
+      "sub": "user-1"
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [],
+      "stated": false
+    }
+  },
+  {
+    "name": "standard_null_claim",
+    "claimSet": "standard",
+    "claims": {
+      "groups": null
+    },
+    "path": [
+      "groups"
+    ],
+    "expected": {
+      "groups": [],
+      "stated": false
     }
   },
   {

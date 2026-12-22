@@ -57,6 +57,13 @@ func TestApplicationSignInRefreshAndLogoutWithBackChannelDelivery(t *testing.T) 
 	if signedIn.Tokens.RefreshToken == "" {
 		t.Fatal("no refresh token was issued for offline_access")
 	}
+	info, err := app.UserInfo(t.Context(), signedIn.Tokens.AccessToken, caller.Subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Person == nil || info.Person.Email != itstack.AdminEmail {
+		t.Fatalf("unexpected user info %+v", info)
+	}
 
 	refreshed, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken)
 	if err != nil {

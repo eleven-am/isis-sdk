@@ -75,5 +75,29 @@ func negativeCases(ring keyring) []negativeCase {
 		negative(input("unsecured_alg_advertised_by_discovery", profileDiscovered, surfaceAccess, mintUnsecured("at+jwt", tokenClaims(profileDiscovered, discovered.Audience, nil))), errorDisallowedAlgorithm),
 		negative(input("alg_not_advertised_by_discovery", profileDiscovered, surfaceAccess, mint(ring.rsa, "at+jwt", tokenClaims(profileDiscovered, discovered.Audience, nil))), errorDisallowedAlgorithm),
 		negative(input("es256_when_discovery_lists_no_algorithm", profileSilent, surfaceAccess, mint(ring.ec, "at+jwt", tokenClaims(profileSilent, silent.Audience, nil))), errorDisallowedAlgorithm),
+		negative(identityInput("id_token_multiple_audiences_without_authorized_party", profileKeycloak, mint(ring.rsa, "", tokenClaims(profileKeycloak, []string{home.Audience, "other-app"}, map[string]any{
+			"nonce": idTokenNonce,
+		}))), errorWrongAudience),
+		negative(identityInput("id_token_multiple_audiences_with_foreign_authorized_party", profileKeycloak, mint(ring.rsa, "", tokenClaims(profileKeycloak, []string{home.Audience, "other-app"}, map[string]any{
+			"nonce": idTokenNonce, "azp": "other-app",
+		}))), errorWrongAudience),
+		negative(identityInput("id_token_single_audience_with_foreign_authorized_party", profileKeycloak, mint(ring.rsa, "", homeAccess(map[string]any{
+			"nonce": idTokenNonce, "azp": "other-app",
+		}))), errorWrongAudience),
+		negative(identityInput("id_token_without_iat", profileKeycloak, mint(ring.rsa, "", homeAccess(map[string]any{
+			"nonce": idTokenNonce, "iat": nil,
+		}))), errorMalformed),
+		negative(identityInput("id_token_issued_beyond_the_leeway", profileKeycloak, mint(ring.rsa, "", homeAccess(map[string]any{
+			"nonce": idTokenNonce, "iat": verifyAt + leewaySeconds + 1,
+		}))), errorNotYetValid),
+		negative(identityInput("id_token_without_sub", profileKeycloak, mint(ring.rsa, "", homeAccess(map[string]any{
+			"nonce": idTokenNonce, "sub": nil,
+		}))), errorMalformed),
+		negative(identityInput("id_token_mismatched_access_token_hash", profileKeycloak, mint(ring.rsa, "", homeAccess(map[string]any{
+			"nonce": idTokenNonce, "at_hash": idTokenCodeHash,
+		}))), errorMalformed),
+		negative(identityInput("id_token_bad_signature_with_foreign_authorized_party", profileKeycloak, tamperSignature(mint(ring.rsa, "", homeAccess(map[string]any{
+			"nonce": idTokenNonce, "azp": "other-app",
+		})))), errorBadSignature),
 	}
 }

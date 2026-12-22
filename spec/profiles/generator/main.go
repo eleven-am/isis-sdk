@@ -34,6 +34,13 @@ func run(output string) error {
 		{"client-auth.json", clientAuthCases()},
 		{"discovery.json", discoveryCases()},
 		{"configuration.json", configurationCases()},
+		{"authorization.json", authorizationCases()},
+		{"token-response.json", tokenResponseCases()},
+		{"token-request.json", tokenRequestCases()},
+		{"refresh.json", refreshCases(ring)},
+		{"challenges.json", challengeCases()},
+		{"logout.json", logoutCases(ring)},
+		{"userinfo.json", userInfoCases()},
 	}
 	if err := os.MkdirAll(output, 0o755); err != nil {
 		return err

@@ -57,6 +57,7 @@ interface ExpectedCaller {
   readonly clientId: string;
   readonly scopes: string[];
   readonly groups: string[];
+  readonly groupsStated: boolean;
   readonly person: Record<string, unknown> | null;
   readonly service: Record<string, unknown> | null;
   readonly actor: string;
@@ -77,7 +78,7 @@ interface GroupsCase {
   readonly claimSet: 'isis' | 'standard';
   readonly claims: Record<string, unknown>;
   readonly path: string[];
-  readonly expected: { groups?: string[]; error?: string };
+  readonly expected: { groups?: string[]; stated?: boolean; error?: string };
 }
 
 function read(name: string): unknown {
@@ -187,6 +188,7 @@ function described(caller: Caller): ExpectedCaller {
     clientId: caller.clientId ?? '',
     scopes: [...caller.scopes],
     groups: [...caller.groups],
+    groupsStated: caller.groupsStated,
     person:
       person === undefined
         ? null
@@ -277,7 +279,7 @@ describe('profile conformance', () => {
       test(entry.name, () => {
         const outcome = (() => {
           try {
-            return { groups: groupsAt(entry.claims, entry.path, entry.claimSet === 'standard') };
+            return groupsAt(entry.claims, entry.path, entry.claimSet === 'standard');
           } catch (error) {
             return { error: reasonOf(error) };
           }

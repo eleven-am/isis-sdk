@@ -35,13 +35,21 @@ const (
 	kindStandard
 )
 
+type AssertionAudience string
+
+const (
+	AssertionAudienceIssuer   AssertionAudience = "issuer"
+	AssertionAudienceEndpoint AssertionAudience = "endpoint"
+)
+
 type Profile struct {
-	kind             profileKind
-	algorithms       []jose.SignatureAlgorithm
-	accessTokenTypes []string
-	assertionType    string
-	assertionHeader  string
-	groupsPath       []string
+	kind                    profileKind
+	algorithms              []jose.SignatureAlgorithm
+	accessTokenTypes        []string
+	assertionType           string
+	assertionHeader         string
+	groupsPath              []string
+	clientAssertionAudience AssertionAudience
 }
 
 func ProfileIsis() Profile {
@@ -61,6 +69,8 @@ type StandardProfile struct {
 	AssertionType    string
 	AssertionHeader  string
 	GroupsClaim      []string
+
+	ClientAssertionAudience AssertionAudience
 }
 
 func Standard(config StandardProfile) (Profile, error) {
@@ -76,6 +86,10 @@ func Standard(config StandardProfile) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
+	clientAssertionAudience, err := standardAssertionAudience(config.ClientAssertionAudience)
+	if err != nil {
+		return Profile{}, err
+	}
 	if (config.AssertionType == "") != (config.AssertionHeader == "") {
 		return Profile{}, errors.New("isis: AssertionType and AssertionHeader must be set together")
 	}
@@ -86,6 +100,8 @@ func Standard(config StandardProfile) (Profile, error) {
 		assertionType:    config.AssertionType,
 		assertionHeader:  config.AssertionHeader,
 		groupsPath:       groupsPath,
+
+		clientAssertionAudience: clientAssertionAudience,
 	}, nil
 }
 
@@ -105,6 +121,16 @@ func standardAlgorithms(names []string) ([]jose.SignatureAlgorithm, error) {
 		algorithms = append(algorithms, algorithm)
 	}
 	return algorithms, nil
+}
+
+func standardAssertionAudience(audience AssertionAudience) (AssertionAudience, error) {
+	switch audience {
+	case "", AssertionAudienceIssuer:
+		return AssertionAudienceIssuer, nil
+	case AssertionAudienceEndpoint:
+		return AssertionAudienceEndpoint, nil
+	}
+	return "", fmt.Errorf("isis: ClientAssertionAudience %q is not %q or %q", audience, AssertionAudienceIssuer, AssertionAudienceEndpoint)
 }
 
 func standardAccessTokenTypes(types []string) ([]string, error) {
@@ -175,6 +201,20 @@ func (profile Profile) matchesType(expected []string, headers map[jose.HeaderKey
 		}
 		return isText && mediaType(text) == mediaType(candidate)
 	})
+}
+
+func (profile Profile) logoutTokenTypes() []string {
+	if profile.isStandard() {
+		return []string{typeLogoutToken, typeJWT}
+	}
+	return []string{typeLogoutToken}
+}
+
+func (profile Profile) assertionAudience(issuerURL string, endpointURL string) string {
+	if profile.clientAssertionAudience == AssertionAudienceEndpoint {
+		return endpointURL
+	}
+	return issuerURL
 }
 
 func (profile Profile) refusesIdentityTokenClaims() bool {

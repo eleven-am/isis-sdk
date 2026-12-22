@@ -83,5 +83,78 @@
     ],
     "endpoint": "introspection",
     "expected": "client_secret_basic"
+  },
+  {
+    "name": "private_key_audience_is_the_issuer_by_default",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "token",
+    "expected": "private_key_jwt",
+    "expectedAudience": "https://idp.example.test"
+  },
+  {
+    "name": "private_key_audience_set_to_issuer",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "token",
+    "expected": "private_key_jwt",
+    "clientAssertionAudience": "issuer",
+    "expectedAudience": "https://idp.example.test"
+  },
+  {
+    "name": "private_key_audience_set_to_the_token_endpoint",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "token",
+    "expected": "private_key_jwt",
+    "clientAssertionAudience": "endpoint",
+    "expectedAudience": "https://idp.example.test/token"
+  },
+  {
+    "name": "private_key_audience_at_introspection_is_the_issuer_by_default",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "introspection",
+    "expected": "private_key_jwt",
+    "expectedAudience": "https://idp.example.test"
+  },
+  {
+    "name": "private_key_audience_set_to_the_introspection_endpoint",
+    "claimSet": "standard",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "introspection",
+    "expected": "private_key_jwt",
+    "clientAssertionAudience": "endpoint",
+    "expectedAudience": "https://idp.example.test/introspect"
+  },
+  {
+    "name": "private_key_audience_under_isis_is_the_issuer",
+    "claimSet": "isis",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "token",
+    "expected": "private_key_jwt",
+    "expectedAudience": "https://idp.example.test"
+  },
+  {
+    "name": "private_key_audience_at_introspection_under_isis_is_the_issuer",
+    "claimSet": "isis",
+    "tokenEndpointAuthMethods": [
+      "private_key_jwt"
+    ],
+    "endpoint": "introspection",
+    "expected": "private_key_jwt",
+    "expectedAudience": "https://idp.example.test"
   }
 ]

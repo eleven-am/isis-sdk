@@ -11,7 +11,7 @@ Requires Go 1.26. Dependencies: `go-oidc/v3`, `go-jose/v4`, `x/oauth2`.
 
 Create one `Issuer` per process. It fetches discovery once and shares one signing-key cache. The DPoP replay store is one per process. Defaults: 10 second HTTP timeout, 30 second leeway. `isis.WithClock` replaces the clock for tests.
 
-`isis.NewIssuer(isis.IssuerMetadata{...}, opts...)` builds the same `Issuer` without any network call, from endpoints you already know. `Issuer` and `JWKSURI` are required; `TokenEndpoint`, `IntrospectionEndpoint`, `AuthorizationEndpoint`, `EndSessionEndpoint`, `IssuerParameter`, `SigningAlgorithms`, `TokenEndpointAuthMethods` and `IntrospectionEndpointAuthMethods` are optional, and the roles that need them (`App` and `Service` need the token endpoint, `Resource` introspection needs the introspection endpoint) refuse to start without them. `Discover` fetches the discovery document and then calls the same constructor. Without `SigningAlgorithms`, and without `Algorithms` in the profile, `NewIssuer` accepts `RS256` only.
+`isis.NewIssuer(isis.IssuerMetadata{...}, opts...)` builds the same `Issuer` without any network call, from endpoints you already know. `Issuer` and `JWKSURI` are required; `TokenEndpoint`, `IntrospectionEndpoint`, `AuthorizationEndpoint`, `EndSessionEndpoint`, `UserInfoEndpoint`, `IssuerParameter`, `SigningAlgorithms`, `TokenEndpointAuthMethods` and `IntrospectionEndpointAuthMethods` are optional, and the roles that need them (`App` and `Service` need the token endpoint, `Resource` introspection needs the introspection endpoint) refuse to start without them. `Discover` fetches the discovery document and then calls the same constructor. Without `SigningAlgorithms`, and without `Algorithms` in the profile, `NewIssuer` accepts `RS256` only.
 
 The issuer is compared exactly, byte for byte, including a trailing slash: give `Discover` the issuer string the provider publishes. Authentik, for example, publishes `https://authentik.example.com/application/o/app/` with the slash, and leaving it off fails with `ErrIssuerMismatch`. A discovery document that names any other issuer is refused.
 
@@ -37,6 +37,7 @@ An `Issuer` verifies tokens under one profile. `isis.ProfileIsis()` is the defau
 | `AssertionType`    | empty                     | The `typ` of the gate assertion. Set together with `AssertionHeader`, or not at all.                                                                            |
 | `AssertionHeader`  | empty                     | The request header that carries the assertion. Needed by `Gate`; without it `Gate` returns an error.                                                            |
 | `GroupsClaim`      | `["groups"]`              | Where the groups are, as a list of object member names: `[]string{"realm_access", "roles"}` reads `realm_access.roles`.                                         |
+| `ClientAssertionAudience` | `AssertionAudienceIssuer` | The `aud` of a `private_key_jwt` client assertion: the issuer, or `AssertionAudienceEndpoint` for the URL of the endpoint being called.        |
 
 What each setting means:
 
@@ -57,11 +58,17 @@ What each setting means:
 - A token whose `cnf` claim has no `jkt` is malformed on every surface.
 - A token without `kid` verifies only when the key set holds exactly one key; with several keys `kid` is required and a token without it fails as `ErrSignature`.
 - A provider with no `end_session_endpoint` makes `SignOutURL` return `ErrNoEndSession`.
-- Back-channel logout works under every profile and requires `typ` `logout+jwt`.
+- Back-channel logout works under every profile. `ProfileIsis()` requires `typ` `logout+jwt`; `Standard` also accepts `JWT`, `application/jwt` or no `typ` (OpenID Connect Back-Channel Logout 1.0 does not make `typ` a validation step).
 
 ### Provider examples
 
 Check these against your deployment: provider settings differ between versions and configurations.
+
+Client assertions and token requests differ between providers (from provider documentation, not tested against live deployments here):
+
+- Okta and Authentik document the endpoint URL as the `private_key_jwt` audience: set `ClientAssertionAudience: isis.AssertionAudienceEndpoint`.
+- Entra ID takes no RFC 8707 `resource`: set `ServiceConfig.OmitResource` and ask for the scope `<app-id-uri>/.default`.
+- Auth0 selects the API with `audience`: set `ServiceConfig.TokenParameters: map[string]string{"audience": api}` for client credentials and `SignIn.Parameters: map[string]string{"audience": api}` for sign-in.
 
 Keycloak (access tokens use `typ` `JWT`; groups live in a role claim, not `groups`):
 
@@ -128,6 +135,7 @@ Every role yields an `isis.Caller`:
         ClientID   string
         Scopes     []string      // resource scopes from Gate and Resource; empty after sign-in
         Groups     []string
+        GroupsStated bool        // the token carries a groups claim, even an empty one
         Person     *Person       // users: email, name, picture
         Service    *Service      // services: name, slug, owner
         Actor      string        // delegation (act.sub)
@@ -137,10 +145,10 @@ Every role yields an `isis.Caller`:
         ACR        string        // authentication context the sign-in satisfied
     }
 
-`Groups` is always a list, empty when the token carries none. To tell an absent claim from an empty one, or to read a claim the SDK does not expose, decode the verified claims:
+`Groups` is always a list, empty when the token carries none. `GroupsStated` tells the two cases apart: it is true when the claim at the groups path is present and not `null`, including `[]`. To read a claim the SDK does not expose, decode the verified claims:
 
     var claims struct {
-        Groups *[]string `json:"groups"`
+        Department string `json:"department"`
     }
     if err := caller.Claims(&claims); err != nil { return err }
 
@@ -177,13 +185,14 @@ Replace code that reads `X-Isis-User-Id`, `X-Isis-Scopes` and similar headers wi
 
 `StateKey` is 32 random bytes (for example `openssl rand -base64 32`, decoded); the all-zero key is refused.
 
-- `app.SignIn(w, r, isis.SignIn{ReturnTo: "/"})` redirects to isis with state, nonce and an S256 PKCE challenge held in an encrypted `__Host-` cookie. `ReturnTo` must be empty or a local path of at most 2048 bytes: it starts with a single `/` and has no backslash or control character. `Prompt`, `MaxAge` (zero means unset; a positive value below one second is sent as `max_age=1`; use `Prompt: "login"` to force a fresh sign-in) and `ACRValues` (at most 256 bytes joined with spaces, otherwise `ErrInvalidACRValues`) request re-authentication or a passkey. `Complete` enforces them: with `MaxAge` set, an ID token without `auth_time` is refused and an older authentication fails with `ErrStaleAuthentication`; with `ACRValues` set, a missing or different `acr` fails with `ErrUnmetACR`.
-- `app.Complete(w, r)` checks state, the RFC 9207 `iss` parameter, exchanges the code, verifies the ID token and nonce, and returns `SignedIn{Caller, Tokens, IDToken, Scopes, SessionID, ReturnTo}`. Under `ProfileIsis` an ID token without `sid` is refused; under `Standard` `SessionID` is empty when the provider sends none. `Scopes` holds the OIDC scopes granted at sign-in; `Caller.Scopes` stays empty because it carries resource scopes only.
-- `app.Refresh(ctx, refreshToken)` returns the rotated tokens. Store the new refresh token; the old one is dead.
+- `app.SignIn(w, r, isis.SignIn{ReturnTo: "/"})` redirects to isis with state, nonce and an S256 PKCE challenge held in an encrypted `__Host-` cookie. `ReturnTo` must be empty or a local path of at most 2048 bytes: it starts with a single `/` and has no backslash or control character. `Prompt`, `MaxAge` (zero means unset; a positive value below one second is sent as `max_age=1`; use `Prompt: "login"` to force a fresh sign-in) and `ACRValues` (at most 256 bytes joined with spaces, otherwise `ErrInvalidACRValues`) request re-authentication or a passkey. `Parameters` adds other authorization parameters, such as `login_hint`, `audience` or `resource`; an empty name or one the SDK sets (`response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`, `max_age`, `acr_values`, `request`, `request_uri`, `response_mode`) fails with `ErrReservedParameter` before any cookie is set. A query already on the authorization or end-session endpoint is kept (RFC 6749 section 3.1). `Complete` enforces them: with `MaxAge` set, an ID token without `auth_time` is refused and an older authentication fails with `ErrStaleAuthentication`; with `ACRValues` set, a missing or different `acr` fails with `ErrUnmetACR`.
+- `app.Complete(w, r)` checks state, the RFC 9207 `iss` parameter, exchanges the code, verifies the ID token and nonce, and returns `SignedIn{Caller, Tokens, IDToken, Scopes, SessionID, ReturnTo}`. The ID token needs `iat`, may not be issued in the future (beyond the leeway), needs `azp` when it has several audiences, and any `azp` must equal the client id (`null` counts as absent). It needs a non-empty `sub`, and an `at_hash`, when present, must match the access token; failures are the typed errors such as `ErrMalformed` and `ErrAudience`. Under `ProfileIsis` an ID token without `sid` is refused; under `Standard` `SessionID` is empty when the provider sends none. `Scopes` holds the OIDC scopes granted at sign-in; `Caller.Scopes` stays empty because it carries resource scopes only.
+- `app.Refresh(ctx, refreshToken)` returns the rotated tokens. Store the new refresh token; the old one is dead. A refreshed ID token is verified like the sign-in one (without the nonce, `MaxAge` and `ACRValues` checks) and is not returned; its `sub` is not compared with the signed-in user.
+- `app.UserInfo(ctx, accessToken, expectedSubject)` reads the UserInfo endpoint (OpenID Connect Core 5.3) and returns `UserInfo{Subject, Person, Groups, GroupsStated}`, with `info.Claims(&into)` for the rest. `expectedSubject` is the `Caller.Subject` from sign-in; another `sub` fails with `ErrSubjectMismatch`. An issuer without `userinfo_endpoint` gives `ErrNoUserInfo`; a refusal is an `*OAuthError`; only JSON responses are accepted, not signed or encrypted ones. Nothing calls it automatically.
 - `app.SignOutURL(idToken, postLogoutURI, state)` builds the RP-initiated logout redirect, or returns `ErrNoEndSession` when the issuer advertises no `end_session_endpoint`.
-- `app.BackChannelLogout(fn)` is an `http.Handler` for the registered back-channel logout URI. It accepts only `logout+jwt` tokens with the logout event, a `sub` or `sid`, and no `nonce`, then calls `fn` with a `LogoutNotice`. `fn` must be idempotent; the SDK keeps no replay cache.
+- `app.BackChannelLogout(fn)` is an `http.Handler` for the registered back-channel logout URI. It accepts only logout tokens of an accepted `typ` (see Profiles) with the logout event, a `sub` or `sid`, and no `nonce`, then calls `fn` with a `LogoutNotice`. `fn` must be idempotent; the SDK keeps no replay cache.
 
-`isis.PrivateKey(signer, kid)` replaces `ClientSecret` for `private_key_jwt` (RS256 or P-256 ES256 keys). Every request carries a fresh assertion. An application with no secret uses `Auth: isis.PublicClient()`, which signs in with PKCE only (`token_endpoint_auth_method=none`). `Service` and `Resource` introspection refuse a public client.
+`isis.PrivateKey(signer, kid)` replaces `ClientSecret` for `private_key_jwt` (RS256 or P-256 ES256 keys). Every request carries a fresh assertion, whose audience is the issuer unless the profile says otherwise (`ClientAssertionAudience`). An application with no secret uses `Auth: isis.PublicClient()`, which signs in with PKCE only (`token_endpoint_auth_method=none`). `Service` and `Resource` introspection refuse a public client.
 
 Only one sign-in can be in flight per browser: a second `SignIn` replaces the first one's cookie.
 
@@ -195,13 +204,15 @@ Only one sign-in can be in flight per browser: a second `SignIn` replaces the fi
     client := service.Client(ctx, "https://api.example.com/v1", "read")
     reply, err := client.Get("https://api.example.com/v1/things")
 
-- `service.TokenSource(ctx, resourceURI, scopes...)` is an `oauth2.TokenSource` using client credentials with the RFC 8707 `resource` parameter. It renews 60 seconds before expiry and fetches once under concurrency.
+- `service.TokenSource(ctx, resourceURI, scopes...)` is an `oauth2.TokenSource` using client credentials with the RFC 8707 `resource` parameter (not sent when the URI is empty). It renews 60 seconds before expiry and fetches once under concurrency.
 - `service.Client(...)` adds `Authorization` to every request. With `ServiceConfig.DPoPKey` set (ES256, RS256 or Ed25519), tokens are DPoP-bound and each request carries a fresh proof with `ath`; a `use_dpop_nonce` challenge is retried once if the body can be replayed.
 - The client sends its token only to the origin of the resource URI. A request to any other origin, or over `http://` without `WithAllowInsecureRequests`, fails with `ErrTargetOutsideResource` and nothing is sent.
 - Redirects are not followed: the `3xx` response is returned to the caller, so credentials never go to another host.
 - A token response without `expires_in` is never cached or shared; the next request fetches a new token.
 - The `ctx` passed to `TokenSource` or `Client` must outlive the source or client: it is used for every token request the source makes later.
 - `service.Exchange(ctx, subjectToken, targetURI, scopes...)` performs RFC 8693 token exchange.
+- Under `Standard` only, `ServiceConfig.OmitResource` stops sending `resource` and `ServiceConfig.TokenParameters` adds form parameters to client credentials and exchange requests; names the SDK sets (such as `grant_type`, `scope`, `resource`, `subject_token`) are refused. The same-origin rule below still uses the resource URI.
+- A token response whose `token_type` is not `Bearer` or `DPoP` (compared case-insensitively) is an `*OAuthError` with code `invalid_response` (RFC 6749 section 7.1).
 
 A resource may answer 401 or 403 with `insufficient_user_authentication`. `isis.ParseChallenge(resp.Header)` returns an `*OAuthError` carrying `MaxAge` and `ACRValues` so the caller can send the user through step-up.
 
@@ -211,13 +222,14 @@ A resource may answer 401 or 403 with `insufficient_user_authentication`. `isis.
 
     resource, err := issuer.Resource(isis.ResourceConfig{URI: "https://api.example.com/v1"})
 
-`ResourceConfig.Audience` is the audience tokens must carry; it defaults to the resource URI, which still drives the metadata URL and the DPoP `htu`.
     mux.Handle("/things", resource.Middleware(handler, isis.RequireScope("read")))
+
+`ResourceConfig.Audience` is the audience tokens must carry; it defaults to the resource URI, which still drives the metadata URL and the DPoP `htu`.
 
 The resource URI is canonicalised like isis does: scheme and host lower-cased, the default port dropped, the path kept as written (a trailing slash is significant). `Gate` canonicalises its public origin the same way and ignores a trailing slash.
 
 - No credential: 401 with two challenges, `Bearer resource_metadata="..."` (RFC 9728) and `DPoP algs="ES256 RS256 EdDSA", resource_metadata="..."`.
-- Invalid token: 401 `invalid_token` under the scheme the caller used. Missing scope: 403 `insufficient_scope`.
+- Invalid token: 401 `invalid_token` under the scheme the caller used. Missing scope: 403 `insufficient_scope`, whose `scope` lists every scope of the first requirement that fails (RFC 6750 section 3).
 - Signing keys, introspection or replay protection unavailable: 503, no challenge.
 - With `Introspection: &isis.Introspection{ClientID, Auth}` every request is introspected (no cache) and the introspection response is authoritative for scopes, groups and the key binding. A token that is not a compact JWS (an opaque token) is checked by introspection alone.
 
@@ -241,7 +253,7 @@ The proof is checked against the public URL, which defaults to the scheme and ho
 
 ## Errors
 
-`ErrNoCredential`; `ErrInvalidToken` wrapped by `ErrMalformed`, `ErrWrongType`, `ErrExpired`, `ErrNotYetValid`, `ErrAudience`, `ErrSignature`, `ErrSenderConstrained`, `ErrDPoPProof`; `ErrIssuerMismatch`; `ErrStateMismatch`; `ErrNonceMismatch`; `ErrKeysUnavailable`; `ErrIntrospectionUnavailable`; `ErrNoEndSession`; `ErrDisallowedAlgorithm` (wraps `ErrMalformed`); `ErrStaleAuthentication` and `ErrUnmetACR` (both wrap `ErrInvalidToken`); `ErrInvalidReturnTo`; `ErrInvalidACRValues`; `ErrReplayUnavailable`; `ErrTargetOutsideResource`; `*OAuthError{Code, Description, Status, MaxAge, ACRValues}`.
+`ErrNoCredential`; `ErrInvalidToken` wrapped by `ErrMalformed`, `ErrWrongType`, `ErrExpired`, `ErrNotYetValid`, `ErrAudience`, `ErrSignature`, `ErrSenderConstrained`, `ErrDPoPProof`; `ErrIssuerMismatch`; `ErrStateMismatch`; `ErrNonceMismatch`; `ErrKeysUnavailable`; `ErrIntrospectionUnavailable`; `ErrNoEndSession`; `ErrDisallowedAlgorithm` (wraps `ErrMalformed`); `ErrStaleAuthentication` and `ErrUnmetACR` (both wrap `ErrInvalidToken`); `ErrInvalidReturnTo`; `ErrInvalidACRValues`; `ErrReservedParameter`; `ErrNoUserInfo`; `ErrSubjectMismatch`; `ErrReplayUnavailable`; `ErrTargetOutsideResource`; `*OAuthError{Code, Description, Status, MaxAge, ACRValues}`.
 
 ## Testing your app
 

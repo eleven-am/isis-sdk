@@ -34,7 +34,6 @@ type keyFetch struct {
 type keySet struct {
 	uri         string
 	client      *http.Client
-	algorithms  []jose.SignatureAlgorithm
 	maxAge      time.Duration
 	minInterval time.Duration
 	expiry      time.Duration
@@ -46,16 +45,8 @@ type keySet struct {
 	inflight    *keyFetch
 }
 
-func newKeySet(uri string, client *http.Client, algorithms []jose.SignatureAlgorithm, maxAge time.Duration, minInterval time.Duration, expiry time.Duration) *keySet {
-	return &keySet{uri: uri, client: client, algorithms: algorithms, maxAge: maxAge, minInterval: minInterval, expiry: expiry}
-}
-
-func (set *keySet) VerifySignature(ctx context.Context, raw string) ([]byte, error) {
-	signed, err := jose.ParseSigned(raw, set.algorithms)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrMalformed, err)
-	}
-	return set.verify(ctx, signed)
+func newKeySet(uri string, client *http.Client, maxAge time.Duration, minInterval time.Duration, expiry time.Duration) *keySet {
+	return &keySet{uri: uri, client: client, maxAge: maxAge, minInterval: minInterval, expiry: expiry}
 }
 
 func (set *keySet) verify(ctx context.Context, signed *jose.JSONWebSignature) ([]byte, error) {

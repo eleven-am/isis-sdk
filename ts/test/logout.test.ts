@@ -44,6 +44,19 @@ describe('back-channel logout', () => {
     expect(notices).toEqual([{ sessionId: 'sid-1', tokenId: expect.any(String) as string }]);
   });
 
+  test('accepts subject-only tokens', async () => {
+    const { app, fake } = await newAppWorld();
+    const notices: LogoutNotice[] = [];
+    const handler = app.backChannelLogout((notice) => {
+      notices.push(notice);
+    });
+    const response = await handler(
+      logoutRequest(await fake.logoutToken({ clientId: 'web', subject: 'user-1' })),
+    );
+    expect(response.status).toBe(200);
+    expect(notices).toEqual([{ subject: 'user-1', tokenId: expect.any(String) as string }]);
+  });
+
   test('refuses invalid tokens', async () => {
     const { app, fake } = await newAppWorld();
     const cases: Record<string, string> = {

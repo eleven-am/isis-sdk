@@ -39,6 +39,7 @@ export function userCaller(): Caller {
     clientId: 'web',
     scopes: ['read', 'write'],
     groups: ['staff'],
+    groupsStated: true,
     person: {
       email: 'ada@example.com',
       emailVerified: true,
@@ -59,6 +60,7 @@ export function oauthCaller(): Caller {
     clientId: 'mobile',
     scopes: ['read'],
     groups: ['staff'],
+    groupsStated: true,
     actor: 'gateway',
   };
 }

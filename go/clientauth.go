@@ -28,7 +28,7 @@ type ClientAuth interface {
 
 type clientRequest struct {
 	clientID   string
-	issuer     string
+	audience   string
 	now        time.Time
 	postSecret bool
 	form       url.Values
@@ -104,7 +104,7 @@ func (auth privateKeyAuth) apply(request *clientRequest) error {
 	assertion, err := signer.sign(clientAssertionClaims{
 		Issuer:    request.clientID,
 		Subject:   request.clientID,
-		Audience:  request.issuer,
+		Audience:  request.audience,
 		ID:        identifier,
 		IssuedAt:  request.now.Unix(),
 		NotBefore: request.now.Unix(),

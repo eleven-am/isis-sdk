@@ -56,6 +56,7 @@ function expectedCaller(
     credential,
     scopes: scope.split(/\s+/).filter(Boolean),
     groups: (claims.groups as string[] | undefined) ?? [],
+    groupsStated: claims.groups !== undefined,
     ...defined({
       clientId: text(claims, 'client_id'),
       tokenId: text(claims, 'jti'),

@@ -54,6 +54,7 @@ type vectorCallerShape struct {
 	ClientID   string       `json:"clientId"`
 	Scopes     []string     `json:"scopes"`
 	Groups     []string     `json:"groups"`
+	Stated     bool         `json:"groupsStated"`
 	Person     *vectorHuman `json:"person"`
 	Service    *vectorOwned `json:"service"`
 	Actor      string       `json:"actor"`
@@ -85,6 +86,7 @@ type groupsCase struct {
 	Path     []string       `json:"path"`
 	Expected struct {
 		Groups []string `json:"groups"`
+		Stated bool     `json:"stated"`
 		Error  string   `json:"error"`
 	} `json:"expected"`
 }
@@ -233,6 +235,7 @@ func shapeOf(caller Caller) vectorCallerShape {
 		ClientID:   caller.ClientID,
 		Scopes:     caller.Scopes,
 		Groups:     caller.Groups,
+		Stated:     caller.GroupsStated,
 		Actor:      caller.Actor,
 		TokenID:    caller.TokenID,
 		ACR:        caller.ACR,
@@ -316,7 +319,7 @@ func TestProfileVectorsReadGroupsAlongTheClaimPath(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			groups, err := groupsAt(payload, entry.Path, entry.ClaimSet == "standard")
+			groups, stated, err := groupsAt(payload, entry.Path, entry.ClaimSet == "standard")
 			if entry.Expected.Error != "" {
 				if !errors.Is(err, ErrMalformed) {
 					t.Fatalf("expected a malformed refusal, got groups %v, error %v", groups, err)
@@ -326,8 +329,8 @@ func TestProfileVectorsReadGroupsAlongTheClaimPath(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(groups, entry.Expected.Groups) {
-				t.Fatalf("groups %v, want %v", groups, entry.Expected.Groups)
+			if !reflect.DeepEqual(groups, entry.Expected.Groups) || stated != entry.Expected.Stated {
+				t.Fatalf("groups %v stated %v, want %v stated %v", groups, stated, entry.Expected.Groups, entry.Expected.Stated)
 			}
 		})
 	}

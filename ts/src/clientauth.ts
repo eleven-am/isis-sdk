@@ -6,6 +6,7 @@ export type ClientAuth = oauth.ClientAuth;
 
 const publicClients = new WeakSet<ClientAuth>();
 const postedSecrets = new WeakMap<ClientAuth, ClientAuth>();
+const signingKeys = new WeakMap<ClientAuth, oauth.PrivateKey>();
 
 export function clientSecret(secret: string): ClientAuth {
   if (secret === '') {
@@ -20,16 +21,31 @@ export function authFor(
   auth: ClientAuth,
   profile: Profile,
   advertised: readonly string[] | undefined,
+  endpointUrl: string,
 ): ClientAuth {
   const posted = postedSecrets.get(auth);
-  return posted !== undefined && profile.postsClientSecret(advertised) ? posted : auth;
+  if (posted !== undefined && profile.postsClientSecret(advertised)) {
+    return posted;
+  }
+  const key = signingKeys.get(auth);
+  if (key !== undefined && profile.clientAssertionAudience === 'endpoint') {
+    return oauth.PrivateKeyJwt(key, {
+      [oauth.modifyAssertion]: (_header, payload) => {
+        payload.aud = endpointUrl;
+      },
+    });
+  }
+  return auth;
 }
 
 export function privateKey(key: CryptoKey, keyId: string): ClientAuth {
   if (!isSupportedSigningKey(key)) {
     throw new IsisError('isis: private_key_jwt needs an RS256 or ES256 (P-256) private key');
   }
-  return oauth.PrivateKeyJwt({ key, kid: keyId });
+  const signingKey = { key, kid: keyId };
+  const auth = oauth.PrivateKeyJwt(signingKey);
+  signingKeys.set(auth, signingKey);
+  return auth;
 }
 
 export function publicClient(): ClientAuth {

@@ -43,8 +43,8 @@ func RequireScope(scopes ...string) Requirement {
 	return Requirement{scopes: scopes}
 }
 
-func (requirement Requirement) missingFrom(caller Caller) []string {
-	return slices.DeleteFunc(slices.Clone(requirement.scopes), caller.HasScope)
+func (requirement Requirement) isMetBy(caller Caller) bool {
+	return !slices.ContainsFunc(requirement.scopes, func(scope string) bool { return !caller.HasScope(scope) })
 }
 
 func (issuer *Issuer) Resource(config ResourceConfig) (*Resource, error) {
@@ -185,8 +185,8 @@ func (resource *Resource) Middleware(next http.Handler, requirements ...Requirem
 			return
 		}
 		for _, requirement := range requirements {
-			if missing := requirement.missingFrom(caller); len(missing) > 0 {
-				resource.refuseScope(response, request, missing)
+			if !requirement.isMetBy(caller) {
+				resource.refuseScope(response, request, requirement)
 				return
 			}
 		}
@@ -209,10 +209,10 @@ func (resource *Resource) refuse(response http.ResponseWriter, request *http.Req
 	}
 }
 
-func (resource *Resource) refuseScope(response http.ResponseWriter, request *http.Request, missing []string) {
+func (resource *Resource) refuseScope(response http.ResponseWriter, request *http.Request, requirement Requirement) {
 	resource.challenge(response, http.StatusForbidden, resource.challengeLine(presentedScheme(request),
 		challengeParameter{"error", codeInsufficientScope},
-		challengeParameter{"scope", strings.Join(missing, " ")},
+		challengeParameter{"scope", strings.Join(requirement.scopes, " ")},
 	))
 }
 

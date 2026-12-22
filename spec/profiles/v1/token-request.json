@@ -1,0 +1,404 @@
+[
+  {
+    "name": "resource_is_sent",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "expected": {
+      "form": {
+        "grant_type": "client_credentials",
+        "resource": "https://api.example.test"
+      }
+    }
+  },
+  {
+    "name": "resource_is_sent_under_isis",
+    "claimSet": "isis",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "scopes": [
+      "read",
+      "write"
+    ],
+    "omitResource": false,
+    "expected": {
+      "form": {
+        "grant_type": "client_credentials",
+        "resource": "https://api.example.test",
+        "scope": "read write"
+      }
+    }
+  },
+  {
+    "name": "empty_resource_is_not_sent",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "",
+    "omitResource": false,
+    "expected": {
+      "form": {
+        "grant_type": "client_credentials"
+      }
+    }
+  },
+  {
+    "name": "resource_is_omitted",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "scopes": [
+      "api://orders/.default"
+    ],
+    "omitResource": true,
+    "expected": {
+      "form": {
+        "grant_type": "client_credentials",
+        "scope": "api://orders/.default"
+      }
+    }
+  },
+  {
+    "name": "token_parameters_are_added",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "audience": "orders"
+    },
+    "expected": {
+      "form": {
+        "audience": "orders",
+        "grant_type": "client_credentials",
+        "resource": "https://api.example.test"
+      }
+    }
+  },
+  {
+    "name": "token_parameters_without_a_resource",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": true,
+    "tokenParameters": {
+      "audience": "orders"
+    },
+    "expected": {
+      "form": {
+        "audience": "orders",
+        "grant_type": "client_credentials"
+      }
+    }
+  },
+  {
+    "name": "exchange_resource_is_sent",
+    "claimSet": "standard",
+    "grant": "token_exchange",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "expected": {
+      "form": {
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "resource": "https://api.example.test",
+        "subject_token": "subject-token-1",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token"
+      }
+    }
+  },
+  {
+    "name": "exchange_resource_is_sent_under_isis",
+    "claimSet": "isis",
+    "grant": "token_exchange",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "expected": {
+      "form": {
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "resource": "https://api.example.test",
+        "subject_token": "subject-token-1",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token"
+      }
+    }
+  },
+  {
+    "name": "exchange_empty_resource_is_not_sent",
+    "claimSet": "standard",
+    "grant": "token_exchange",
+    "resource": "",
+    "omitResource": false,
+    "expected": {
+      "form": {
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "subject_token": "subject-token-1",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token"
+      }
+    }
+  },
+  {
+    "name": "exchange_with_token_parameters_and_no_resource",
+    "claimSet": "standard",
+    "grant": "token_exchange",
+    "resource": "https://api.example.test",
+    "omitResource": true,
+    "tokenParameters": {
+      "audience": "orders"
+    },
+    "expected": {
+      "form": {
+        "audience": "orders",
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "subject_token": "subject-token-1",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token"
+      }
+    }
+  },
+  {
+    "name": "isis_refuses_omit_resource",
+    "claimSet": "isis",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": true,
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "isis_refuses_token_parameters",
+    "claimSet": "isis",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "audience": "orders"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "empty_token_parameter_name",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_grant_type",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "grant_type": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_client_id",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "client_id": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_client_secret",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "client_secret": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_client_assertion",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "client_assertion": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_client_assertion_type",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "client_assertion_type": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_scope",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "scope": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_resource",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "resource": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_code",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "code": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_code_verifier",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "code_verifier": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_redirect_uri",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "redirect_uri": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_refresh_token",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "refresh_token": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_subject_token",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "subject_token": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_subject_token_type",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "subject_token_type": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_requested_token_type",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "requested_token_type": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_actor_token",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "actor_token": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  },
+  {
+    "name": "reserved_token_parameter_actor_token_type",
+    "claimSet": "standard",
+    "grant": "client_credentials",
+    "resource": "https://api.example.test",
+    "omitResource": false,
+    "tokenParameters": {
+      "actor_token_type": "x"
+    },
+    "expected": {
+      "error": "configuration_error"
+    }
+  }
+]

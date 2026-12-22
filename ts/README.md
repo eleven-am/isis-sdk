@@ -20,7 +20,7 @@ import { discover } from '@eleven-am/isis-sdk';
 const issuer = await discover('https://isis.example.com');
 ```
 
-All roles produce the same `Caller`: `subject`, `kind` (`user` or `service`), `credential`, `scopes`, `groups`, `claims`, and `person` or `service` details. `groups` is always a list, empty when the token carries none. `claims` holds the verified claims, frozen; use it to tell an absent claim from an empty one (`'groups' in caller.claims`) or to read a claim the SDK does not expose.
+All roles produce the same `Caller`: `subject`, `kind` (`user` or `service`), `credential`, `scopes`, `groups`, `claims`, and `person` or `service` details. `groups` is always a list, empty when the token carries none. `groupsStated` is true when the claim at the groups path is present and not `null`, including `[]`, so it tells an absent claim from an empty one. `claims` holds the verified claims, frozen; use it to read a claim the SDK does not expose.
 
 The issuer is compared exactly, byte for byte, including a trailing slash: give `discover` the issuer string the provider publishes. Authentik, for example, publishes `https://authentik.example.com/application/o/app/` with the slash, and leaving it off fails with `IssuerMismatchError`. A discovery document that names any other issuer is refused.
 
@@ -41,13 +41,14 @@ const profile = standardProfile({ accessTokenTypes: ['at+jwt'] });
 const issuer = await discover('https://idp.example.com', { profile });
 ```
 
-| Field              | Default                   | Meaning                                                                                                                                                         |
-| ------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `algorithms`       | what discovery advertises | Signing algorithms accepted. When set, it wins over discovery. Only RS, PS and ES (256, 384, 512) and `EdDSA` are allowed; `none` and `HS*` are never accepted. |
-| `accessTokenTypes` | `['at+jwt']`              | The accepted access token `typ` values: media types such as `at+jwt`, or `JWT`. An empty list or a blank value throws.                                          |
-| `assertionType`    | none                      | The `typ` of the gate assertion. Set together with `assertionHeader`, or not at all.                                                                            |
-| `assertionHeader`  | none                      | The request header that carries the assertion. Needed by `issuer.gate`, which throws without it.                                                                |
-| `groupsClaim`      | `['groups']`              | Where the groups are, as a list of object member names: `['realm_access', 'roles']` reads `realm_access.roles`.                                                 |
+| Field                     | Default                   | Meaning                                                                                                                                                         |
+| ------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `algorithms`              | what discovery advertises | Signing algorithms accepted. When set, it wins over discovery. Only RS, PS and ES (256, 384, 512) and `EdDSA` are allowed; `none` and `HS*` are never accepted. |
+| `accessTokenTypes`        | `['at+jwt']`              | The accepted access token `typ` values: media types such as `at+jwt`, or `JWT`. An empty list or a blank value throws.                                          |
+| `assertionType`           | none                      | The `typ` of the gate assertion. Set together with `assertionHeader`, or not at all.                                                                            |
+| `assertionHeader`         | none                      | The request header that carries the assertion. Needed by `issuer.gate`, which throws without it.                                                                |
+| `groupsClaim`             | `['groups']`              | Where the groups are, as a list of object member names: `['realm_access', 'roles']` reads `realm_access.roles`.                                                 |
+| `clientAssertionAudience` | `'issuer'`                | The `aud` of a `private_key_jwt` client assertion: the issuer, or `'endpoint'` for the URL of the endpoint being called.                                        |
 
 What each setting means:
 
@@ -68,11 +69,17 @@ What each setting means:
 - A token whose `cnf` claim has no `jkt` is malformed on every surface.
 - A token without `kid` verifies only when the key set holds exactly one key; with several keys `kid` is required and a token without it fails as `unknown_kid`.
 - A provider with no `end_session_endpoint` makes `app.signOutUrl` throw `EndSessionUnavailableError`.
-- Back-channel logout works under every profile and requires `typ` `logout+jwt`.
+- Back-channel logout works under every profile. `PROFILE_ISIS` requires `typ` `logout+jwt`; `standard` also accepts `JWT`, `application/jwt` or no `typ` (OpenID Connect Back-Channel Logout 1.0 does not make `typ` a validation step).
 
 ### Provider examples
 
 Check these against your deployment: provider settings differ between versions and configurations.
+
+Client assertions and token requests differ between providers (from provider documentation, not tested against live deployments here):
+
+- Okta and Authentik document the endpoint URL as the `private_key_jwt` audience: set `clientAssertionAudience: 'endpoint'`.
+- Entra ID takes no RFC 8707 `resource`: set `omitResource` on the service and ask for the scope `<app-id-uri>/.default`.
+- Auth0 selects the API with `audience`: set `tokenParameters: { audience: api }` on the service for client credentials and `parameters: { audience: api }` on `signIn`.
 
 Keycloak (access tokens use `typ` `JWT`; groups live in a role claim, not `groups`):
 
@@ -165,7 +172,11 @@ const signOut = app.signOutUrl(signedIn.idToken, 'https://app.example.com/signed
 const endSessions = app.backChannelLogout((notice) => revoke(notice.sessionId, notice.subject));
 ```
 
-`returnTo` must be empty or a local path of at most 2048 bytes, otherwise `signIn` throws `InvalidReturnToError`. `signIn` also takes `prompt`, `maxAgeSeconds` (a positive value below one second is sent as `max_age=1`) and `acrValues` (at most 256 bytes joined with spaces, otherwise `InvalidAcrValuesError`), and `complete` enforces them: with `maxAgeSeconds` set, an ID token without `auth_time` is refused and an older authentication fails with the reason `stale_authentication`; with `acrValues` set, a missing or different `acr` fails with `unmet_acr`.
+`returnTo` must be empty or a local path of at most 2048 bytes, otherwise `signIn` throws `InvalidReturnToError`. `signIn` also takes `prompt`, `maxAgeSeconds` (a positive value below one second is sent as `max_age=1`) and `acrValues` (at most 256 bytes joined with spaces, otherwise `InvalidAcrValuesError`), and `parameters` adds other authorization parameters, such as `login_hint`, `audience` or `resource`; an empty name or one the SDK sets (`response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`, `max_age`, `acr_values`, `request`, `request_uri`, `response_mode`) throws `ReservedParameterError` before any cookie is set. A query already on the authorization or end-session endpoint is kept (RFC 6749 section 3.1). `complete` enforces them: with `maxAgeSeconds` set, an ID token without `auth_time` is refused and an older authentication fails with the reason `stale_authentication`; with `acrValues` set, a missing or different `acr` fails with `unmet_acr`.
+
+The ID token needs `iat`, needs `azp` when it has several audiences, and any `azp` must equal the client id (`null` counts as absent). It needs a non-empty `sub`, and an `at_hash`, when present, must match the access token. A missing or ill-typed claim, the nonce included, is an `InvalidTokenError` with reason `malformed`. `app.refresh` verifies a refreshed ID token the same way, signature included, without the nonce, `maxAgeSeconds` and `acrValues` checks, and does not expose it; its `sub` is not compared with the signed-in user.
+
+`app.userInfo(accessToken, expectedSubject)` reads the UserInfo endpoint (OpenID Connect Core 5.3) and resolves to `{ subject, person?, groups, groupsStated, claims }`. `expectedSubject` is `signedIn.caller.subject`; another `sub` throws `SubjectMismatchError`. An issuer without `userinfo_endpoint` throws `UserInfoUnavailableError`, a refusal is an `OAuthError`, and only JSON responses are accepted, not signed or encrypted ones. Nothing calls it automatically.
 
 An application with no secret uses `auth: publicClient()`, which signs in with PKCE only (`token_endpoint_auth_method=none`). `service` and resource introspection refuse a public client.
 
@@ -220,14 +231,17 @@ const exchanged = await service.exchange(
 );
 ```
 
+The RFC 8707 `resource` parameter is sent with client credentials and exchange requests, except for an empty URI. Under `standard` only, `omitResource: true` stops sending it and `tokenParameters` adds form parameters to both requests; names the SDK sets (such as `grant_type`, `scope`, `resource`, `subject_token`) are refused. The same-origin rule below still uses `resource`. A `private_key_jwt` assertion's audience is the issuer unless the profile sets `clientAssertionAudience`.
+
 `service.fetch(resource, ...scopes)` returns a function with the `fetch` signature, with these rules:
 
 - The token is sent only to the origin of `resource`. A request to any other origin, or over `http://` without `allowInsecureRequests`, throws `TargetOutsideResourceError` and nothing is sent.
+- A token response whose `token_type` is not `Bearer` or `DPoP` (compared case-insensitively) is an `OAuthError` with code `invalid_response` (RFC 6749 section 7.1).
 - A token response without `expires_in` is never cached or shared; the next request fetches a new token.
 - Redirects are not followed: the `3xx` response is returned to the caller, so credentials never go to another host.
 - Calls use the `fetch` you passed to `discover` and its `timeoutMs` (10 seconds by default); pass an `AbortSignal` in `init` to set a timeout of your own.
 
-A protected resource verifies bearer tokens locally, or by introspection when configured (an opaque token is checked by introspection alone), and answers with RFC 6750 and RFC 9728 challenges. `audience` is the audience tokens must carry; it defaults to `uri`, which still drives the metadata URL and the DPoP `htu`.
+A protected resource verifies bearer tokens locally, or by introspection when configured (an opaque token is checked by introspection alone), and answers with RFC 6750 and RFC 9728 challenges. An `insufficient_scope` challenge lists every scope of the first requirement that fails. `audience` is the audience tokens must carry; it defaults to `uri`, which still drives the metadata URL and the DPoP `htu`.
 
 ```ts
 import { clientSecret, requireScope } from '@eleven-am/isis-sdk';
@@ -289,7 +303,7 @@ const issuer = createIssuer({
 });
 ```
 
-`issuer` and `jwksUri` are required. `tokenEndpoint`, `introspectionEndpoint`, `authorizationEndpoint`, `endSessionEndpoint` and `issuerParameter`, `signingAlgorithms`, `tokenEndpointAuthMethods` and `introspectionEndpointAuthMethods` are optional and needed only by the roles that use them: `app` and `service` check for the token endpoint when created, and introspection checks for its endpoint. Without `signingAlgorithms`, and without `algorithms` in the profile, `RS256` alone is accepted. Under a `standard` profile `issuer` may be a bare host rather than a URL.
+`issuer` and `jwksUri` are required. `tokenEndpoint`, `introspectionEndpoint`, `authorizationEndpoint`, `endSessionEndpoint`, `userInfoEndpoint`, `issuerParameter`, `signingAlgorithms`, `tokenEndpointAuthMethods` and `introspectionEndpointAuthMethods` are optional and needed only by the roles that use them: `app` and `service` check for the token endpoint when created, and introspection checks for its endpoint. Without `signingAlgorithms`, and without `algorithms` in the profile, `RS256` alone is accepted. Under a `standard` profile `issuer` may be a bare host rather than a URL.
 
 ### Signing keys and outages
 
@@ -354,7 +368,7 @@ try {
 
 ## Errors
 
-Every failure extends `IsisError`: `InvalidTokenError` (with a `reason`), `NoCredentialError`, `KeysUnavailableError`, `IntrospectionUnavailableError`, `OAuthError` (with the OAuth `code`), `StateMismatchError`, `NonceMismatchError`, `IssuerMismatchError`, `InvalidReturnToError`, `InvalidAcrValuesError`, `EndSessionUnavailableError`, `ReplayUnavailableError`, `TargetOutsideResourceError`. A bad DPoP proof is a `DPoPProofError`, a kind of `InvalidTokenError`, with a `proofReason`. `refusal()` maps them to 401, 403 or 503 responses.
+Every failure extends `IsisError`: `InvalidTokenError` (with a `reason`), `NoCredentialError`, `KeysUnavailableError`, `IntrospectionUnavailableError`, `OAuthError` (with the OAuth `code`), `StateMismatchError`, `NonceMismatchError`, `IssuerMismatchError`, `InvalidReturnToError`, `InvalidAcrValuesError`, `EndSessionUnavailableError`, `ReplayUnavailableError`, `TargetOutsideResourceError`, `ReservedParameterError`, `UserInfoUnavailableError`, `SubjectMismatchError`. A bad DPoP proof is a `DPoPProofError`, a kind of `InvalidTokenError`, with a `proofReason`. `refusal()` maps them to 401, 403 or 503 responses.
 
 ## Testing: `@eleven-am/isis-sdk/testing`
 
@@ -372,6 +386,7 @@ const assertion = await fake.assertionFor('https://app.example.com', {
   credential: 'session',
   scopes: [],
   groups: [],
+  groupsStated: false,
   claims: {},
   person: { email: 'ada@example.com', emailVerified: true },
 });

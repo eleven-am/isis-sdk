@@ -1,0 +1,418 @@
+[
+  {
+    "name": "endpoints_without_a_query",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "authorizationQuery": {
+        "client_id": "web",
+        "redirect_uri": "https://app.example.test/callback",
+        "response_type": "code"
+      },
+      "endSessionQuery": {
+        "client_id": "web",
+        "id_token_hint": "header.payload.signature",
+        "post_logout_redirect_uri": "https://app.example.test/bye",
+        "state": "s-1"
+      }
+    }
+  },
+  {
+    "name": "endpoint_query_is_retained",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize?p=b2c_1_signin",
+    "endSessionEndpoint": "https://idp.example.test/logout?p=b2c_1_signin",
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "authorizationQuery": {
+        "client_id": "web",
+        "p": "b2c_1_signin",
+        "redirect_uri": "https://app.example.test/callback",
+        "response_type": "code"
+      },
+      "endSessionQuery": {
+        "client_id": "web",
+        "id_token_hint": "header.payload.signature",
+        "p": "b2c_1_signin",
+        "post_logout_redirect_uri": "https://app.example.test/bye",
+        "state": "s-1"
+      }
+    }
+  },
+  {
+    "name": "endpoint_query_is_retained_under_isis",
+    "claimSet": "isis",
+    "authorizationEndpoint": "https://idp.example.test/authorize?p=b2c_1_signin",
+    "endSessionEndpoint": "https://idp.example.test/logout?p=b2c_1_signin",
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "authorizationQuery": {
+        "client_id": "web",
+        "p": "b2c_1_signin",
+        "redirect_uri": "https://app.example.test/callback",
+        "response_type": "code"
+      },
+      "endSessionQuery": {
+        "client_id": "web",
+        "id_token_hint": "header.payload.signature",
+        "p": "b2c_1_signin",
+        "post_logout_redirect_uri": "https://app.example.test/bye",
+        "state": "s-1"
+      }
+    }
+  },
+  {
+    "name": "sdk_parameters_replace_the_same_name_in_the_endpoint_query",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize?client_id=other&response_type=token",
+    "endSessionEndpoint": "https://idp.example.test/logout?client_id=other&state=old",
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "authorizationQuery": {
+        "client_id": "web",
+        "redirect_uri": "https://app.example.test/callback",
+        "response_type": "code"
+      },
+      "endSessionQuery": {
+        "client_id": "web",
+        "id_token_hint": "header.payload.signature",
+        "post_logout_redirect_uri": "https://app.example.test/bye",
+        "state": "s-1"
+      }
+    }
+  },
+  {
+    "name": "extra_parameters_are_sent",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize?p=b2c_1_signin",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "audience": "a b&c=d",
+      "login_hint": "ada@example.test",
+      "resource": "https://api.example.test"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "authorizationQuery": {
+        "audience": "a b&c=d",
+        "client_id": "web",
+        "login_hint": "ada@example.test",
+        "p": "b2c_1_signin",
+        "redirect_uri": "https://app.example.test/callback",
+        "resource": "https://api.example.test",
+        "response_type": "code"
+      },
+      "endSessionQuery": {
+        "client_id": "web",
+        "id_token_hint": "header.payload.signature",
+        "post_logout_redirect_uri": "https://app.example.test/bye",
+        "state": "s-1"
+      }
+    }
+  },
+  {
+    "name": "extra_parameters_are_sent_under_isis",
+    "claimSet": "isis",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "login_hint": "ada@example.test"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "authorizationQuery": {
+        "client_id": "web",
+        "login_hint": "ada@example.test",
+        "redirect_uri": "https://app.example.test/callback",
+        "response_type": "code"
+      },
+      "endSessionQuery": {
+        "client_id": "web",
+        "id_token_hint": "header.payload.signature",
+        "post_logout_redirect_uri": "https://app.example.test/bye",
+        "state": "s-1"
+      }
+    }
+  },
+  {
+    "name": "reserved_parameter_response_type",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "response_type": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_client_id",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "client_id": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_redirect_uri",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "redirect_uri": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_scope",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "scope": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_state",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "state": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_nonce",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "nonce": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_code_challenge",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "code_challenge": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_code_challenge_method",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "code_challenge_method": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_prompt",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "prompt": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_max_age",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "max_age": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_acr_values",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "acr_values": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_request",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "request": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_request_uri",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "request_uri": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "reserved_parameter_response_mode",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "response_mode": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  },
+  {
+    "name": "empty_parameter_name",
+    "claimSet": "standard",
+    "authorizationEndpoint": "https://idp.example.test/authorize",
+    "endSessionEndpoint": "https://idp.example.test/logout",
+    "parameters": {
+      "": "x"
+    },
+    "signOut": {
+      "idToken": "header.payload.signature",
+      "postLogoutRedirect": "https://app.example.test/bye",
+      "state": "s-1"
+    },
+    "expected": {
+      "error": "reserved_parameter"
+    }
+  }
+]

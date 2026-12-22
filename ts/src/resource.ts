@@ -43,8 +43,8 @@ export class Requirement {
     this.scopes = scopes;
   }
 
-  missingFrom(caller: Caller): string[] {
-    return this.scopes.filter((scope) => !hasScope(caller, scope));
+  isMetBy(caller: Caller): boolean {
+    return this.scopes.every((scope) => hasScope(caller, scope));
   }
 }
 
@@ -141,14 +141,13 @@ export class Resource {
     request?: ResourceRequest,
   ): Refusal | undefined {
     for (const requirement of requirements) {
-      const missing = requirement.missingFrom(caller);
-      if (missing.length > 0) {
+      if (!requirement.isMetBy(caller)) {
         return this.#challenges(
           403,
           [this.#presentedScheme(request)],
           [
             { name: 'error', value: 'insufficient_scope' },
-            { name: 'scope', value: missing.join(' ') },
+            { name: 'scope', value: requirement.scopes.join(' ') },
           ],
         );
       }

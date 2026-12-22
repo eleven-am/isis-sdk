@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,16 +26,56 @@ const (
 
 var errPublicClient = errors.New("isis: client credentials and introspection need a confidential client")
 
+var reservedTokenParameters = []string{
+	"grant_type", "client_id", "client_secret", "client_assertion", "client_assertion_type", "scope", "resource",
+	"code", "code_verifier", "redirect_uri", "refresh_token",
+	"subject_token", "subject_token_type", "requested_token_type", "actor_token", "actor_token_type",
+}
+
 type ServiceConfig struct {
 	ClientID string
 	Auth     ClientAuth
 	DPoPKey  crypto.Signer
+
+	OmitResource    bool
+	TokenParameters map[string]string
 }
 
 type ServiceClient struct {
 	issuer   *Issuer
 	endpoint *endpoint
 	prover   *dpopProver
+	shape    grantShape
+}
+
+type grantShape struct {
+	omitResource bool
+	parameters   map[string]string
+}
+
+func (profile Profile) grantShape(config ServiceConfig) (grantShape, error) {
+	if !profile.isStandard() && (config.OmitResource || len(config.TokenParameters) > 0) {
+		return grantShape{}, errors.New("isis: OmitResource and TokenParameters need a standard profile")
+	}
+	for name := range config.TokenParameters {
+		if name == "" || slices.Contains(reservedTokenParameters, name) {
+			return grantShape{}, fmt.Errorf("isis: TokenParameters cannot set %q", name)
+		}
+	}
+	return grantShape{omitResource: config.OmitResource, parameters: maps.Clone(config.TokenParameters)}, nil
+}
+
+func (shape grantShape) complete(grant url.Values, resourceURI string, scopes []string) url.Values {
+	if resourceURI != "" && !shape.omitResource {
+		grant.Set("resource", resourceURI)
+	}
+	if len(scopes) > 0 {
+		grant.Set("scope", strings.Join(scopes, " "))
+	}
+	for name, value := range shape.parameters {
+		grant.Set(name, value)
+	}
+	return grant
 }
 
 func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
@@ -48,6 +91,10 @@ func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
 	if err := config.Auth.validate(); err != nil {
 		return nil, err
 	}
+	shape, err := issuer.profile.grantShape(config)
+	if err != nil {
+		return nil, err
+	}
 	var prover *dpopProver
 	if config.DPoPKey != nil {
 		var err error
@@ -59,21 +106,19 @@ func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ServiceClient{issuer: issuer, endpoint: tokenEndpoint, prover: prover}, nil
+	return &ServiceClient{issuer: issuer, endpoint: tokenEndpoint, prover: prover, shape: shape}, nil
 }
 
 type clientCredentialsSource struct {
 	ctx      context.Context
 	endpoint *endpoint
+	shape    grantShape
 	resource string
 	scopes   []string
 }
 
 func (source clientCredentialsSource) Token() (*oauth2.Token, error) {
-	form := url.Values{"grant_type": {grantClientCredentials}, "resource": {source.resource}}
-	if len(source.scopes) > 0 {
-		form.Set("scope", strings.Join(source.scopes, " "))
-	}
+	form := source.shape.complete(url.Values{"grant_type": {grantClientCredentials}}, source.resource, source.scopes)
 	return source.endpoint.token(source.ctx, form)
 }
 
@@ -104,7 +149,7 @@ func (source *renewingSource) reusable() bool {
 }
 
 func (client *ServiceClient) TokenSource(ctx context.Context, resourceURI string, scopes ...string) oauth2.TokenSource {
-	source := clientCredentialsSource{ctx: ctx, endpoint: client.endpoint, resource: resourceURI, scopes: scopes}
+	source := clientCredentialsSource{ctx: ctx, endpoint: client.endpoint, shape: client.shape, resource: resourceURI, scopes: scopes}
 	return &renewingSource{fetch: source, now: client.issuer.now}
 }
 
@@ -124,16 +169,12 @@ func (client *ServiceClient) Client(ctx context.Context, resourceURI string, sco
 }
 
 func (client *ServiceClient) Exchange(ctx context.Context, subjectToken string, targetURI string, scopes ...string) (*oauth2.Token, error) {
-	form := url.Values{
+	form := client.shape.complete(url.Values{
 		"grant_type":           {grantTokenExchange},
 		"subject_token":        {subjectToken},
 		"subject_token_type":   {tokenTypeAccessToken},
 		"requested_token_type": {tokenTypeAccessToken},
-		"resource":             {targetURI},
-	}
-	if len(scopes) > 0 {
-		form.Set("scope", strings.Join(scopes, " "))
-	}
+	}, targetURI, scopes)
 	return client.endpoint.token(ctx, form)
 }
 

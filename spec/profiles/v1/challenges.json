@@ -1,0 +1,107 @@
+[
+  {
+    "name": "every_scope_is_granted",
+    "requirements": [
+      [
+        "read",
+        "write"
+      ]
+    ],
+    "granted": [
+      "write",
+      "read"
+    ],
+    "expected": {
+      "status": 200,
+      "scope": ""
+    }
+  },
+  {
+    "name": "one_missing_scope_names_the_whole_requirement",
+    "requirements": [
+      [
+        "read",
+        "write"
+      ]
+    ],
+    "granted": [
+      "read"
+    ],
+    "expected": {
+      "status": 403,
+      "scope": "read write"
+    }
+  },
+  {
+    "name": "no_scope_granted",
+    "requirements": [
+      [
+        "read",
+        "write"
+      ]
+    ],
+    "granted": [],
+    "expected": {
+      "status": 403,
+      "scope": "read write"
+    }
+  },
+  {
+    "name": "only_the_failing_requirement_is_named",
+    "requirements": [
+      [
+        "read"
+      ],
+      [
+        "write",
+        "admin"
+      ]
+    ],
+    "granted": [
+      "read",
+      "write"
+    ],
+    "expected": {
+      "status": 403,
+      "scope": "write admin"
+    }
+  },
+  {
+    "name": "the_first_failing_requirement_wins",
+    "requirements": [
+      [
+        "read",
+        "list"
+      ],
+      [
+        "write"
+      ]
+    ],
+    "granted": [
+      "list"
+    ],
+    "expected": {
+      "status": 403,
+      "scope": "read list"
+    }
+  },
+  {
+    "name": "several_requirements_are_all_met",
+    "requirements": [
+      [
+        "read"
+      ],
+      [
+        "write"
+      ]
+    ],
+    "granted": [
+      "read",
+      "write"
+    ],
+    "expected": {
+      "status": 200,
+      "scope": ""
+    }
+  }
+]

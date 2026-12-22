@@ -66,7 +66,7 @@ func TestResourceRefusesMissingScopeWithInsufficientScope(t *testing.T) {
 	token := w.fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: oauthCaller()})
 	called := false
 	recorder := serve(newResource(t, w).Middleware(passthrough(&called), isis.RequireScope("read", "admin")), bearerRequest(token))
-	want := `Bearer error="insufficient_scope", scope="admin", ` + wantMetadata
+	want := `Bearer error="insufficient_scope", scope="read admin", ` + wantMetadata
 	if recorder.Code != http.StatusForbidden || recorder.Header().Get("WWW-Authenticate") != want || called {
 		t.Fatalf("status %d challenge %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"))
 	}

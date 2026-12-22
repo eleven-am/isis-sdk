@@ -11,10 +11,31 @@ import type { Tokens } from './tokenendpoint.js';
 
 export const TOKEN_RENEWAL_MARGIN_MS = 60_000;
 
+const RESERVED_TOKEN_PARAMETERS: readonly string[] = [
+  'grant_type',
+  'client_id',
+  'client_secret',
+  'client_assertion',
+  'client_assertion_type',
+  'scope',
+  'resource',
+  'code',
+  'code_verifier',
+  'redirect_uri',
+  'refresh_token',
+  'subject_token',
+  'subject_token_type',
+  'requested_token_type',
+  'actor_token',
+  'actor_token_type',
+];
+
 export interface ServiceConfig {
   readonly clientId: string;
   readonly auth: ClientAuth;
   readonly dpopKey?: CryptoKeyPair;
+  readonly omitResource?: boolean;
+  readonly tokenParameters?: Readonly<Record<string, string>>;
 }
 
 export type ResourceFetch = (
@@ -62,6 +83,30 @@ export class TokenSource {
   }
 }
 
+class GrantShape {
+  readonly #omitResource: boolean;
+  readonly #parameters: Readonly<Record<string, string>>;
+
+  constructor(issuer: Issuer, config: ServiceConfig) {
+    this.#omitResource = config.omitResource ?? false;
+    this.#parameters = { ...config.tokenParameters };
+    const names = Object.keys(this.#parameters);
+    if (issuer.profile.requiresResource() && (this.#omitResource || names.length > 0)) {
+      throw new IsisError('isis: omitResource and tokenParameters need a standard profile');
+    }
+    const refused = names.find((name) => name === '' || RESERVED_TOKEN_PARAMETERS.includes(name));
+    if (refused !== undefined) {
+      throw new IsisError(`isis: tokenParameters cannot set "${refused}"`);
+    }
+  }
+
+  parametersFor(resource: string): Readonly<Record<string, string>> {
+    return resource === '' || this.#omitResource
+      ? this.#parameters
+      : { ...this.#parameters, resource };
+  }
+}
+
 interface Outgoing {
   readonly url: URL;
   readonly method: string;
@@ -80,6 +125,7 @@ export class ServiceClient {
   readonly #issuer: Issuer;
   readonly #endpoint: TokenEndpoint;
   readonly #dpop: oauth.DPoPHandle | undefined;
+  readonly #shape: GrantShape;
 
   constructor(issuer: Issuer, config: ServiceConfig) {
     if (config.clientId === '') {
@@ -92,6 +138,7 @@ export class ServiceClient {
       throw new IsisError('isis: client credentials and introspection need a confidential client');
     }
     this.#issuer = issuer;
+    this.#shape = new GrantShape(issuer, config);
     this.#dpop =
       config.dpopKey === undefined
         ? undefined
@@ -104,7 +151,10 @@ export class ServiceClient {
   }
 
   tokenSource(resource: string, ...scopes: string[]): TokenSource {
-    return new TokenSource(this.#issuer, () => this.#endpoint.clientCredentials(resource, scopes));
+    const parameters = this.#shape.parametersFor(resource);
+    return new TokenSource(this.#issuer, () =>
+      this.#endpoint.clientCredentials(parameters, scopes),
+    );
   }
 
   fetch(resource: string, ...scopes: string[]): ResourceFetch {
@@ -123,7 +173,7 @@ export class ServiceClient {
   }
 
   exchange(subjectToken: string, targetUri: string, ...scopes: string[]): Promise<Tokens> {
-    return this.#endpoint.exchange(subjectToken, targetUri, scopes);
+    return this.#endpoint.exchange(subjectToken, this.#shape.parametersFor(targetUri), scopes);
   }
 
   #requireTargetWithin(resource: string, target: URL): void {
@@ -134,7 +184,7 @@ export class ServiceClient {
   }
 
   async #deliver(outgoing: Outgoing, tokens: Tokens): Promise<Delivery> {
-    const bound = tokens.tokenType === 'dpop';
+    const bound = tokens.tokenType === 'DPoP';
     if (bound && this.#dpop === undefined) {
       throw new IsisError('isis: the access token is DPoP-bound but no dpopKey is configured');
     }

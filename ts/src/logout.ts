@@ -1,7 +1,6 @@
 import { InvalidTokenError, KeysUnavailableError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { TypedVerifier } from './jwt.js';
-import { TYPE_LOGOUT_TOKEN } from './profile.js';
 
 export const BACK_CHANNEL_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 export const BACK_CHANNEL_BODY_LIMIT = 64 << 10;
@@ -22,7 +21,7 @@ export function backChannelLogout(
   clientId: string,
   handle: LogoutHandler,
 ): (request: Request) => Promise<Response> {
-  const verifier = new TypedVerifier(issuer, clientId, TYPE_LOGOUT_TOKEN);
+  const verifier = new TypedVerifier(issuer, clientId, ...issuer.profile.logoutTokenTypes());
   return async (request) => {
     if (request.method !== 'POST') {
       return methodNotAllowed();

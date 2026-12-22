@@ -30,7 +30,8 @@ export class Introspector {
     if (!isConfidential(config.auth)) {
       throw new IsisError('isis: client credentials and introspection need a confidential client');
     }
-    if (!issuer.metadata.introspection_endpoint) {
+    const endpoint = issuer.metadata.introspection_endpoint;
+    if (!endpoint) {
       throw new IsisError('isis: the issuer does not advertise an introspection_endpoint');
     }
     this.#issuer = issuer;
@@ -40,6 +41,7 @@ export class Introspector {
       issuer.profile,
       issuer.metadata.introspection_endpoint_auth_methods_supported ??
         issuer.metadata.token_endpoint_auth_methods_supported,
+      endpoint,
     );
     this.#audience = audience;
   }

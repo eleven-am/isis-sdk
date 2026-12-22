@@ -82,6 +82,7 @@ type IssuerMetadata struct {
 	IntrospectionEndpoint string `json:"introspection_endpoint"`
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	EndSessionEndpoint    string `json:"end_session_endpoint"`
+	UserInfoEndpoint      string `json:"userinfo_endpoint"`
 	IssuerParameter       bool   `json:"authorization_response_iss_parameter_supported"`
 
 	SigningAlgorithms                []string `json:"id_token_signing_alg_values_supported"`
@@ -248,7 +249,7 @@ func newIssuer(document IssuerMetadata, openIDConnect bool, configured options) 
 		profile:       configured.profile,
 		allowInsecure: configured.allowInsecure,
 		proofs:        newDPoPVerifier(configured.clock, replays),
-		keys:          newKeySet(document.JWKSURI, configured.client, algorithms, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
+		keys:          newKeySet(document.JWKSURI, configured.client, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
 	}, nil
 }
 
@@ -269,6 +270,7 @@ func (document IssuerMetadata) requireSecure(profile Profile) error {
 		{"introspection_endpoint", document.IntrospectionEndpoint},
 		{"authorization_endpoint", document.AuthorizationEndpoint},
 		{"end_session_endpoint", document.EndSessionEndpoint},
+		{"userinfo_endpoint", document.UserInfoEndpoint},
 	}
 	if !profile.isStandard() || strings.Contains(document.Issuer, "://") {
 		addresses = append(addresses, struct{ name, address string }{"issuer", document.Issuer})
@@ -296,14 +298,6 @@ func (issuer *Issuer) Ready(ctx context.Context) error {
 
 func (issuer *Issuer) URL() string {
 	return issuer.url
-}
-
-func (issuer *Issuer) algorithmNames() []string {
-	names := make([]string, len(issuer.algorithms))
-	for position, algorithm := range issuer.algorithms {
-		names[position] = string(algorithm)
-	}
-	return names
 }
 
 func (issuer *Issuer) now() time.Time {

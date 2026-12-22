@@ -40,6 +40,7 @@ describe('gate', () => {
       clientId: 'svc',
       scopes: ['read'],
       groups: [],
+      groupsStated: false,
       service: { name: 'Reports', slug: 'reports', ownerId: 'owner-1' },
       claims: {},
     };

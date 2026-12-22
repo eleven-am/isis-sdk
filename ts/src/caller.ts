@@ -27,6 +27,7 @@ export interface Caller {
   readonly clientId?: string;
   readonly scopes: readonly string[];
   readonly groups: readonly string[];
+  readonly groupsStated: boolean;
   readonly person?: Person;
   readonly service?: Service;
   readonly actor?: string;
@@ -124,7 +125,7 @@ export function callerFromClaims(
     kind: identity.kind,
     credential: identity.credential,
     scopes: identity.scopes,
-    groups: groupsAt(claims, profile.groupsPath, profile.name === 'standard'),
+    ...groupsOf(claims, profile),
     ...optional('clientId', textClaim(claims, 'client_id')),
     ...optional('actor', actorOf(claims)),
     ...optional('tokenId', textClaim(claims, 'jti')),
@@ -173,7 +174,15 @@ function isServiceAccount(claims: Claims): boolean {
   return subject !== undefined && subject === textClaim(claims, 'client_id');
 }
 
-function frozenCopy(claims: Claims): Claims {
+export function groupsOf(
+  claims: Claims,
+  profile: Profile,
+): Pick<Caller, 'groups' | 'groupsStated'> {
+  const { groups, stated } = groupsAt(claims, profile.groupsPath, profile.name === 'standard');
+  return { groups, groupsStated: stated };
+}
+
+export function frozenCopy(claims: Claims): Claims {
   return deepFreeze(structuredClone(claims));
 }
 
@@ -271,7 +280,7 @@ function displayName(claims: Claims, profile: Profile): string | undefined {
   return textClaim(claims, 'preferred_username');
 }
 
-function personOf(claims: Claims, profile: Profile): Person | undefined {
+export function personOf(claims: Claims, profile: Profile): Person | undefined {
   const emailVerified = flagClaim(claims, 'email_verified');
   const fields = {
     ...optional('email', textClaim(claims, 'email')),

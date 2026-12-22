@@ -96,7 +96,7 @@ describe('resource', () => {
     )(bearerRequest(token));
     expect(response.status).toBe(403);
     expect(response.headers.get('www-authenticate')).toBe(
-      `Bearer error="insufficient_scope", scope="admin", ${WANT_METADATA}`,
+      `Bearer error="insufficient_scope", scope="read admin", ${WANT_METADATA}`,
     );
     expect(probe.called()).toBe(false);
   });

@@ -115,6 +115,24 @@ export class EndSessionUnavailableError extends IsisError {
   }
 }
 
+export class ReservedParameterError extends IsisError {
+  constructor(name: string) {
+    super(`isis: the authorization parameter "${name}" is reserved`);
+  }
+}
+
+export class UserInfoUnavailableError extends IsisError {
+  constructor() {
+    super('isis: the issuer does not advertise a userinfo_endpoint');
+  }
+}
+
+export class SubjectMismatchError extends IsisError {
+  constructor(options?: ErrorOptions) {
+    super('isis: the UserInfo response names another subject', options);
+  }
+}
+
 export class InvalidReturnToError extends IsisError {
   constructor() {
     super('isis: return path must be a local absolute path');

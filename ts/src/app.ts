@@ -10,6 +10,7 @@ import {
   IsisError,
   IssuerMismatchError,
   OAuthError,
+  ReservedParameterError,
   StateMismatchError,
 } from './errors.js';
 import {
@@ -20,17 +21,35 @@ import {
   sameSecret,
 } from './flowcookie.js';
 import type { Flow } from './flowcookie.js';
-import { checkAuthentication, checkIdToken } from './idtoken.js';
+import { checkAuthentication } from './idtoken.js';
 import type { Issuer } from './issuer.js';
 import { backChannelLogout } from './logout.js';
 import type { LogoutHandler } from './logout.js';
 import { oauthClient } from './oauth.js';
 import { TokenEndpoint } from './tokenendpoint.js';
 import type { AuthorizationCodeTokens, Tokens } from './tokenendpoint.js';
+import { fetchUserInfo } from './userinfo.js';
+import type { UserInfo } from './userinfo.js';
 
 const OPENID_SCOPE = 'openid';
 const MAX_RETURN_TO_BYTES = 2048;
 const MAX_ACR_VALUES_BYTES = 256;
+const RESERVED_PARAMETERS: ReadonlySet<string> = new Set([
+  'response_type',
+  'client_id',
+  'redirect_uri',
+  'scope',
+  'state',
+  'nonce',
+  'code_challenge',
+  'code_challenge_method',
+  'prompt',
+  'max_age',
+  'acr_values',
+  'request',
+  'request_uri',
+  'response_mode',
+]);
 
 export interface HeaderSink {
   append(name: string, value: string): void;
@@ -49,6 +68,7 @@ export interface SignInOptions {
   readonly prompt?: string;
   readonly maxAgeSeconds?: number;
   readonly acrValues?: readonly string[];
+  readonly parameters?: Readonly<Record<string, string>>;
 }
 
 export interface SignedIn {
@@ -100,6 +120,7 @@ export class App {
     if (utf8Length(options.acrValues?.join(' ') ?? '') > MAX_ACR_VALUES_BYTES) {
       throw new InvalidAcrValuesError();
     }
+    requireExtensionParameters(options.parameters ?? {});
     const flow: Flow = {
       state: oauth.generateRandomState(),
       nonce: oauth.generateRandomNonce(),
@@ -142,6 +163,10 @@ export class App {
     return refreshed.refreshToken === undefined ? { ...refreshed, refreshToken } : refreshed;
   }
 
+  userInfo(accessToken: string, expectedSubject: string): Promise<UserInfo> {
+    return fetchUserInfo(this.#issuer, this.#clientId, accessToken, expectedSubject);
+  }
+
   signOutUrl(idToken: string, postLogoutUri: string, state: string): string {
     const endpoint = this.#issuer.metadata.end_session_endpoint;
     if (typeof endpoint !== 'string' || endpoint === '') {
@@ -168,6 +193,9 @@ export class App {
   #authorizationUrl(flow: Flow, options: SignInOptions, challenge: string): string {
     const location = new URL(this.#authorizationEndpoint);
     const query = location.searchParams;
+    for (const [name, value] of Object.entries(options.parameters ?? {})) {
+      query.set(name, value);
+    }
     query.set('response_type', 'code');
     query.set('client_id', this.#clientId);
     query.set('redirect_uri', this.#redirectUrl);
@@ -222,9 +250,8 @@ export class App {
     return validated;
   }
 
-  async #signedIn(result: AuthorizationCodeTokens, flow: Flow): Promise<SignedIn> {
+  #signedIn(result: AuthorizationCodeTokens, flow: Flow): SignedIn {
     const { tokens, idToken, idClaims } = result;
-    await checkIdToken(this.#issuer, idToken, tokens.accessToken, idClaims);
     const identity = Object.fromEntries(
       Object.entries(idClaims).filter(([name]) => !['scope', 'scp', 'exp'].includes(name)),
     );
@@ -256,6 +283,14 @@ export class App {
       return undefined;
     }
     throw new InvalidTokenError('malformed', 'sid must be a non-empty string');
+  }
+}
+
+function requireExtensionParameters(parameters: Readonly<Record<string, string>>): void {
+  for (const name of Object.keys(parameters)) {
+    if (name === '' || RESERVED_PARAMETERS.has(name)) {
+      throw new ReservedParameterError(name);
+    }
   }
 }
 

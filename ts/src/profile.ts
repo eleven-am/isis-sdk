@@ -27,6 +27,10 @@ const MEDIA_TYPE_PREFIX = 'application/';
 const METHOD_BASIC = 'client_secret_basic';
 const METHOD_POST = 'client_secret_post';
 
+export type ClientAssertionAudience = 'issuer' | 'endpoint';
+
+const ASSERTION_AUDIENCES: readonly ClientAssertionAudience[] = ['issuer', 'endpoint'];
+
 export interface AssertionSettings {
   readonly type: string;
   readonly header: string;
@@ -39,6 +43,7 @@ interface ProfileSettings {
   readonly assertion: AssertionSettings | undefined;
   readonly groupsPath: ClaimPath;
   readonly gateCredential: Credential | undefined;
+  readonly clientAssertionAudience: ClientAssertionAudience;
 }
 
 export interface StandardProfileConfig {
@@ -47,6 +52,7 @@ export interface StandardProfileConfig {
   readonly assertionType?: string;
   readonly assertionHeader?: string;
   readonly groupsClaim?: ClaimPath;
+  readonly clientAssertionAudience?: ClientAssertionAudience;
 }
 
 const SEAL = Symbol('isis.profile');
@@ -70,6 +76,7 @@ export class Profile {
       assertion: Object.freeze({ type: TYPE_ASSERTION, header: ASSERTION_HEADER }),
       groupsPath: DEFAULT_GROUPS_PATH,
       gateCredential: undefined,
+      clientAssertionAudience: 'issuer',
     });
   }
 
@@ -86,6 +93,7 @@ export class Profile {
       assertion: assertionSettings(config),
       groupsPath: Object.freeze([...groupsPath]),
       gateCredential: 'session',
+      clientAssertionAudience: standardAssertionAudience(config.clientAssertionAudience),
     });
   }
 
@@ -111,6 +119,18 @@ export class Profile {
 
   get gateCredential(): Credential | undefined {
     return this.#settings.gateCredential;
+  }
+
+  get clientAssertionAudience(): ClientAssertionAudience {
+    return this.#settings.clientAssertionAudience;
+  }
+
+  logoutTokenTypes(): readonly string[] {
+    return this.name === 'isis' ? [TYPE_LOGOUT_TOKEN] : [TYPE_LOGOUT_TOKEN, GENERIC_JWT_TYPE];
+  }
+
+  requiresResource(): boolean {
+    return this.name === 'isis';
   }
 
   signingAlgorithms(advertised: readonly string[] | undefined): readonly string[] {
@@ -219,6 +239,17 @@ function standardAlgorithms(requested: readonly string[]): readonly string[] {
     }
   }
   return Object.freeze([...requested]);
+}
+
+function standardAssertionAudience(
+  audience: ClientAssertionAudience = 'issuer',
+): ClientAssertionAudience {
+  if (!ASSERTION_AUDIENCES.includes(audience)) {
+    throw new IsisError(
+      `isis: clientAssertionAudience must be ${ASSERTION_AUDIENCES.join(' or ')}`,
+    );
+  }
+  return audience;
 }
 
 function standardAccessTokenTypes(types: readonly string[]): readonly string[] {

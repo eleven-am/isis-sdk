@@ -3,11 +3,14 @@ package isis
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -16,6 +19,8 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	jose "github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	"golang.org/x/oauth2"
 )
 
@@ -32,6 +37,13 @@ type SignIn struct {
 	Prompt    string
 	MaxAge    time.Duration
 	ACRValues []string
+
+	Parameters map[string]string
+}
+
+var reservedAuthorizationParameters = []string{
+	"response_type", "client_id", "redirect_uri", "scope", "state", "nonce", "code_challenge",
+	"code_challenge_method", "prompt", "max_age", "acr_values", "request", "request_uri", "response_mode",
 }
 
 const (
@@ -54,7 +66,6 @@ type App struct {
 	scopes   []string
 	endpoint *endpoint
 	sealer   flowSealer
-	idTokens *oidc.IDTokenVerifier
 }
 
 type sessionClaim struct {
@@ -91,7 +102,6 @@ func (issuer *Issuer) App(config AppConfig) (*App, error) {
 		scopes:   withOpenID(config.Scopes),
 		endpoint: tokenEndpoint,
 		sealer:   sealer,
-		idTokens: issuer.idTokenVerifier(config.ClientID),
 	}, nil
 }
 
@@ -102,21 +112,15 @@ func withOpenID(scopes []string) []string {
 	return append([]string{oidc.ScopeOpenID}, scopes...)
 }
 
-func (issuer *Issuer) idTokenVerifier(clientID string) *oidc.IDTokenVerifier {
-	return oidc.NewVerifier(issuer.url, issuer.keys, &oidc.Config{
-		ClientID:             clientID,
-		SupportedSigningAlgs: issuer.algorithmNames(),
-		SkipIssuerCheck:      true,
-		Now:                  func() time.Time { return issuer.now().Add(-issuer.leeway) },
-	})
-}
-
 func (app *App) SignIn(response http.ResponseWriter, request *http.Request, signIn SignIn) error {
 	if len(signIn.ReturnTo) > maxReturnToBytes || !isLocalPath(signIn.ReturnTo) {
 		return ErrInvalidReturnTo
 	}
 	if len(strings.Join(signIn.ACRValues, " ")) > maxACRValuesBytes {
 		return ErrInvalidACRValues
+	}
+	if err := checkExtraParameters(signIn.Parameters); err != nil {
+		return err
 	}
 	current, err := newFlow(signIn, app.issuer.now())
 	if err != nil {
@@ -126,8 +130,21 @@ func (app *App) SignIn(response http.ResponseWriter, request *http.Request, sign
 	if err != nil {
 		return err
 	}
+	location, err := app.authorizationURL(current, signIn)
+	if err != nil {
+		return err
+	}
 	http.SetCookie(response, flowCookie(sealed, flowCookieLifetime))
-	http.Redirect(response, request, app.authorizationURL(current, signIn), http.StatusFound)
+	http.Redirect(response, request, location, http.StatusFound)
+	return nil
+}
+
+func checkExtraParameters(parameters map[string]string) error {
+	for name := range parameters {
+		if name == "" || slices.Contains(reservedAuthorizationParameters, name) {
+			return fmt.Errorf("%w: %q", ErrReservedParameter, name)
+		}
+	}
 	return nil
 }
 
@@ -164,17 +181,23 @@ func newFlow(signIn SignIn, now time.Time) (flow, error) {
 	return current, nil
 }
 
-func (app *App) authorizationURL(current flow, signIn SignIn) string {
+func (app *App) authorizationURL(current flow, signIn SignIn) (string, error) {
 	challenge := sha256.Sum256([]byte(current.Verifier))
-	query := url.Values{
-		"response_type":         {"code"},
-		"client_id":             {app.config.ClientID},
-		"redirect_uri":          {app.config.RedirectURL},
-		"scope":                 {strings.Join(app.scopes, " ")},
-		"state":                 {current.State},
-		"nonce":                 {current.Nonce},
-		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
-		"code_challenge_method": {"S256"},
+	query := url.Values{}
+	for name, value := range signIn.Parameters {
+		query.Set(name, value)
+	}
+	for name, value := range map[string]string{
+		"response_type":         "code",
+		"client_id":             app.config.ClientID,
+		"redirect_uri":          app.config.RedirectURL,
+		"scope":                 strings.Join(app.scopes, " "),
+		"state":                 current.State,
+		"nonce":                 current.Nonce,
+		"code_challenge":        base64.RawURLEncoding.EncodeToString(challenge[:]),
+		"code_challenge_method": "S256",
+	} {
+		query.Set(name, value)
 	}
 	if signIn.Prompt != "" {
 		query.Set("prompt", signIn.Prompt)
@@ -185,7 +208,18 @@ func (app *App) authorizationURL(current flow, signIn SignIn) string {
 	if len(current.ACRValues) > 0 {
 		query.Set("acr_values", strings.Join(current.ACRValues, " "))
 	}
-	return app.issuer.metadata.AuthorizationEndpoint + "?" + query.Encode()
+	return endpointWithQuery(app.issuer.metadata.AuthorizationEndpoint, query)
+}
+
+func endpointWithQuery(endpoint string, parameters url.Values) (string, error) {
+	location, err := url.Parse(endpoint)
+	if err != nil {
+		return "", err
+	}
+	query := location.Query()
+	maps.Copy(query, parameters)
+	location.RawQuery = query.Encode()
+	return location.String(), nil
 }
 
 func (app *App) Complete(response http.ResponseWriter, request *http.Request) (SignedIn, error) {
@@ -261,25 +295,14 @@ func (app *App) signedIn(request *http.Request, tokens *oauth2.Token, current fl
 	if raw == "" {
 		return SignedIn{}, &OAuthError{Code: "invalid_response", Description: "the token response has no id_token"}
 	}
-	verified, err := app.idTokens.Verify(request.Context(), raw)
+	identity, err := app.verifyIdentityToken(request.Context(), raw, tokens.AccessToken)
 	if err != nil {
-		return SignedIn{}, errors.Join(ErrInvalidToken, err)
+		return SignedIn{}, err
 	}
-	if verified.Issuer != app.issuer.url {
-		return SignedIn{}, errTokenIssuer
-	}
-	if subtle.ConstantTimeCompare([]byte(verified.Nonce), []byte(current.Nonce)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(identity.claims.Nonce), []byte(current.Nonce)) != 1 {
 		return SignedIn{}, ErrNonceMismatch
 	}
-	if verified.AccessTokenHash != "" {
-		if err := verified.VerifyAccessToken(tokens.AccessToken); err != nil {
-			return SignedIn{}, errors.Join(ErrInvalidToken, err)
-		}
-	}
-	var payload json.RawMessage
-	if err := verified.Claims(&payload); err != nil {
-		return SignedIn{}, errors.Join(ErrMalformed, err)
-	}
+	payload := identity.payload
 	claims, err := app.issuer.profile.decodeClaims(payload)
 	if err != nil {
 		return SignedIn{}, err
@@ -300,6 +323,80 @@ func (app *App) signedIn(request *http.Request, tokens *oauth2.Token, current fl
 		return SignedIn{}, err
 	}
 	return SignedIn{Caller: caller, Tokens: tokens, IDToken: raw, Scopes: scopesOf(tokens), SessionID: session.SessionID, ReturnTo: current.ReturnTo}, nil
+}
+
+type identityClaims struct {
+	jwt.Claims
+	AuthorizedParty *string `json:"azp"`
+	Nonce           string  `json:"nonce"`
+	AccessHash      *string `json:"at_hash"`
+}
+
+type identityToken struct {
+	payload []byte
+	claims  identityClaims
+}
+
+func (app *App) verifyIdentityToken(ctx context.Context, raw string, accessToken string) (identityToken, error) {
+	signed, err := jose.ParseSignedCompact(raw, app.issuer.algorithms)
+	if err != nil {
+		return identityToken{}, parseFailure(err)
+	}
+	payload, err := app.issuer.keys.verify(ctx, signed)
+	if err != nil {
+		return identityToken{}, err
+	}
+	var claims identityClaims
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return identityToken{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+	}
+	if err := app.issuer.typedVerifier(app.config.ClientID).validate(claims.Claims); err != nil {
+		return identityToken{}, err
+	}
+	if claims.Subject == "" {
+		return identityToken{}, fmt.Errorf("%w: sub is required", ErrMalformed)
+	}
+	if err := claims.checkAuthorizedParty(app.config.ClientID); err != nil {
+		return identityToken{}, err
+	}
+	if err := claims.checkAccessTokenHash(signed.Signatures[0].Header.Algorithm, accessToken); err != nil {
+		return identityToken{}, err
+	}
+	return identityToken{payload: payload, claims: claims}, nil
+}
+
+func (claims identityClaims) checkAuthorizedParty(clientID string) error {
+	switch {
+	case claims.AuthorizedParty != nil && *claims.AuthorizedParty != clientID:
+		return fmt.Errorf("%w: azp is not this client", ErrAudience)
+	case claims.AuthorizedParty == nil && len(claims.Audience) > 1:
+		return fmt.Errorf("%w: azp is required when there are several audiences", ErrAudience)
+	}
+	return nil
+}
+
+func (claims identityClaims) checkAccessTokenHash(algorithm string, accessToken string) error {
+	if claims.AccessHash == nil {
+		return nil
+	}
+	digest := hashFor(algorithm)
+	digest.Write([]byte(accessToken))
+	sum := digest.Sum(nil)
+	expected := base64.RawURLEncoding.EncodeToString(sum[:len(sum)/2])
+	if subtle.ConstantTimeCompare([]byte(*claims.AccessHash), []byte(expected)) != 1 {
+		return fmt.Errorf("%w: at_hash does not match the access token", ErrMalformed)
+	}
+	return nil
+}
+
+func hashFor(algorithm string) hash.Hash {
+	switch {
+	case strings.HasSuffix(algorithm, "384"):
+		return sha512.New384()
+	case strings.HasSuffix(algorithm, "512"), algorithm == string(jose.EdDSA):
+		return sha512.New()
+	}
+	return sha256.New()
 }
 
 func (app *App) checkAuthentication(claims callerClaims, current flow) error {
@@ -326,10 +423,15 @@ func (app *App) Refresh(ctx context.Context, refreshToken string) (*oauth2.Token
 	if err != nil {
 		return nil, err
 	}
+	if raw := idTokenOf(refreshed); raw != "" {
+		if _, err := app.verifyIdentityToken(ctx, raw, refreshed.AccessToken); err != nil {
+			return nil, err
+		}
+	}
 	if refreshed.RefreshToken == "" {
 		refreshed.RefreshToken = refreshToken
 	}
-	return refreshed, nil
+	return refreshed.WithExtra(map[string]any{"scope": refreshed.Extra("scope")}), nil
 }
 
 func (app *App) SignOutURL(idToken string, postLogoutRedirect string, state string) (string, error) {
@@ -342,5 +444,5 @@ func (app *App) SignOutURL(idToken string, postLogoutRedirect string, state stri
 			query.Set(name, value)
 		}
 	}
-	return app.issuer.metadata.EndSessionEndpoint + "?" + query.Encode(), nil
+	return endpointWithQuery(app.issuer.metadata.EndSessionEndpoint, query)
 }

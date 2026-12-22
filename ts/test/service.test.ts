@@ -106,7 +106,7 @@ describe('service client', () => {
     breakTokenEndpoint(true);
     await expect(source.token()).rejects.toThrow('connection reset');
     breakTokenEndpoint(false);
-    await expect(source.token()).resolves.toMatchObject({ tokenType: 'bearer' });
+    await expect(source.token()).resolves.toMatchObject({ tokenType: 'Bearer' });
     expect(fake.requests).toHaveLength(1);
   });
 
@@ -141,7 +141,7 @@ describe('service client', () => {
       scope: 'read write',
     });
     expect(token.accessToken).toBeTruthy();
-    expect(token.tokenType).toBe('bearer');
+    expect(token.tokenType).toBe('Bearer');
   });
 
   test('token endpoint failures become OAuth errors', async () => {
@@ -173,7 +173,7 @@ describe('service client', () => {
     expect(requests[0]?.dpop?.nonce).toBeUndefined();
     expect(requests[1]?.dpop?.nonce).toBe('token-nonce');
     expect(requests[1]?.dpop?.method).toBe('POST');
-    expect(token.tokenType).toBe('dpop');
+    expect(token.tokenType).toBe('DPoP');
   });
 
   test('fetch sends a DPoP proof bound to the token and retries on nonce demand', async () => {

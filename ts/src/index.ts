@@ -4,6 +4,7 @@ export { hasScope } from './caller.js';
 export type { Caller, Claims, Credential, Person, Service, SubjectKind } from './caller.js';
 export { App, isLocalPath } from './app.js';
 export type { AppConfig, HeaderSink, SignedIn, SignInOptions } from './app.js';
+export type { UserInfo } from './userinfo.js';
 export type { LogoutHandler, LogoutNotice } from './logout.js';
 export { ServiceClient, TokenSource } from './service.js';
 export type { ResourceFetch, ServiceConfig } from './service.js';
@@ -25,8 +26,11 @@ export {
   NoCredentialError,
   OAuthError,
   ReplayUnavailableError,
+  ReservedParameterError,
   StateMismatchError,
+  SubjectMismatchError,
   TargetOutsideResourceError,
+  UserInfoUnavailableError,
 } from './errors.js';
 export type { InvalidTokenReason, ProofReason } from './errors.js';
 export { Gate } from './gate.js';

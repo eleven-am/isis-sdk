@@ -2,6 +2,10 @@ package isis
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,6 +23,9 @@ type clientAuthCase struct {
 	Introspection []string `json:"introspectionEndpointAuthMethods"`
 	Endpoint      string   `json:"endpoint"`
 	Expected      string   `json:"expected"`
+
+	ClientAssertionAudience AssertionAudience `json:"clientAssertionAudience"`
+	ExpectedAudience        string            `json:"expectedAudience"`
 }
 
 type discoveryCase struct {
@@ -56,6 +63,47 @@ func flowProfile(t *testing.T, claimSet string) Profile {
 	return profile
 }
 
+func authenticationProfile(t *testing.T, entry clientAuthCase) Profile {
+	t.Helper()
+	if entry.ClaimSet == "isis" {
+		return ProfileIsis()
+	}
+	profile, err := Standard(StandardProfile{ClientAssertionAudience: entry.ClientAssertionAudience})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return profile
+}
+
+func authenticationCredential(t *testing.T, entry clientAuthCase) ClientAuth {
+	t.Helper()
+	if entry.Expected != "private_key_jwt" {
+		return ClientSecret("s3cret")
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return PrivateKey(key, "k1")
+}
+
+func assertionAudienceOf(t *testing.T, assertion string) string {
+	t.Helper()
+	segments := strings.Split(assertion, ".")
+	if len(segments) != 3 {
+		t.Fatalf("not a compact assertion: %d segments", len(segments))
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(segments[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims clientAssertionClaims
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		t.Fatal(err)
+	}
+	return claims.Audience
+}
+
 func authenticationSent(t *testing.T, entry clientAuthCase) (*http.Request, url.Values) {
 	t.Helper()
 	var sent *http.Request
@@ -75,12 +123,12 @@ func authenticationSent(t *testing.T, entry clientAuthCase) (*http.Request, url.
 		IntrospectionEndpoint:            "https://idp.example.test/introspect",
 		TokenEndpointAuthMethods:         entry.Token,
 		IntrospectionEndpointAuthMethods: entry.Introspection,
-	}, WithHTTPClient(client), WithProfile(flowProfile(t, entry.ClaimSet)))
+	}, WithHTTPClient(client), WithProfile(authenticationProfile(t, entry)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if entry.Endpoint == "token" {
-		service, err := issuer.Service(ServiceConfig{ClientID: "svc", Auth: ClientSecret("s3cret")})
+		service, err := issuer.Service(ServiceConfig{ClientID: "svc", Auth: authenticationCredential(t, entry)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +137,7 @@ func authenticationSent(t *testing.T, entry clientAuthCase) (*http.Request, url.
 		}
 		return sent, form
 	}
-	resource, err := issuer.Resource(ResourceConfig{URI: "https://api.example.test", Introspection: &Introspection{ClientID: "svc", Auth: ClientSecret("s3cret")}})
+	resource, err := issuer.Resource(ResourceConfig{URI: "https://api.example.test", Introspection: &Introspection{ClientID: "svc", Auth: authenticationCredential(t, entry)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +156,15 @@ func TestProfileVectorsChooseTheClientAuthenticationMethod(t *testing.T) {
 	for _, entry := range readProfileVectors[[]clientAuthCase](t, "client-auth.json") {
 		t.Run(entry.Name, func(t *testing.T) {
 			sent, form := authenticationSent(t, entry)
+			if entry.Expected == "private_key_jwt" {
+				if _, _, basic := sent.BasicAuth(); basic || form.Has("client_secret") || form.Get("client_id") != "svc" {
+					t.Fatalf("a signing key sent a secret: %v", form)
+				}
+				if audience := assertionAudienceOf(t, form.Get("client_assertion")); audience != entry.ExpectedAudience {
+					t.Fatalf("assertion audience %q, want %q", audience, entry.ExpectedAudience)
+				}
+				return
+			}
 			method := "client_secret_post"
 			if _, _, basic := sent.BasicAuth(); basic {
 				method = "client_secret_basic"

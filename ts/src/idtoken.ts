@@ -10,13 +10,29 @@ export interface RequestedAuthentication {
 
 export async function checkIdToken(
   issuer: Issuer,
+  clientId: string,
   idToken: string,
   accessToken: string,
   claims: IDToken,
 ): Promise<void> {
   await issuer.keys.verify(idToken, issuer.algorithms);
-  if (claims.at_hash !== undefined) {
-    await checkAccessTokenHash(claims.at_hash, accessToken, decodeProtectedHeader(idToken).alg);
+  if (typeof claims.sub !== 'string' || claims.sub === '') {
+    throw new InvalidTokenError('malformed', 'sub is required');
+  }
+  checkAuthorizedParty(claims, clientId);
+  if (issuer.now().getTime() / 1000 + issuer.leewaySeconds < claims.iat) {
+    throw new InvalidTokenError('not_yet_valid');
+  }
+  const { at_hash: accessHash }: Readonly<Record<string, unknown>> = claims;
+  if (accessHash !== undefined && accessHash !== null) {
+    await checkAccessTokenHash(accessHash, accessToken, decodeProtectedHeader(idToken).alg);
+  }
+}
+
+function checkAuthorizedParty(claims: IDToken, clientId: string): void {
+  const { azp }: Readonly<Record<string, unknown>> = claims;
+  if (azp !== undefined && azp !== null && azp !== clientId) {
+    throw new InvalidTokenError('wrong_aud');
   }
 }
 

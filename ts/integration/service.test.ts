@@ -68,7 +68,7 @@ describe.skipIf(!stackAvailable)('service and resource', () => {
     const token = await secretService(world, issuer)
       .tokenSource(world.resources.vault.uri, read)
       .token();
-    expect(token.tokenType).toBe('bearer');
+    expect(token.tokenType).toBe('Bearer');
     for (const introspect of [false, true]) {
       const caller = await resourceFor(world, issuer, introspect).verify(bearer(token.accessToken));
       expect(caller).toMatchObject({
@@ -136,7 +136,7 @@ describe.skipIf(!stackAvailable)('service and resource', () => {
     const { vault } = world.resources;
     const read = scope(world, 'things.read');
     const token = await service.tokenSource(vault.uri, read).token();
-    expect(token.tokenType).toBe('dpop');
+    expect(token.tokenType).toBe('DPoP');
     const reply = await service.fetch(vault.uri, read)(`${vault.uri}/things`);
     await expectStatus(reply, 200);
     const { caller } = await upstream.next();

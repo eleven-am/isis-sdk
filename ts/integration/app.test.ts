@@ -58,6 +58,10 @@ describe.skipIf(!stackAvailable)('application', () => {
       expect(signedIn.sessionId).not.toBe('');
       expect(signedIn.caller.person?.email).toBe(ADMIN_EMAIL);
       expect(signedIn.caller.credential).toBe('session');
+      const info = await app.userInfo(signedIn.tokens.accessToken, signedIn.caller.subject);
+      expect(info.person?.email).toBe(ADMIN_EMAIL);
+      expect(info.groups).toEqual(signedIn.caller.groups);
+      expect(info.groupsStated).toBe(signedIn.caller.groupsStated);
       const firstRefresh = signedIn.tokens.refreshToken;
       expect(firstRefresh).toBeTruthy();
 

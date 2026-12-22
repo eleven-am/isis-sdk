@@ -126,6 +126,7 @@ func expectedCaller(claims map[string]any, fallback isis.Credential) isis.Caller
 		Groups:     stringsOf(claims["groups"]),
 		TokenID:    text(claims, "jti"),
 	}
+	_, caller.GroupsStated = claims["groups"]
 	if caller.Credential == "" {
 		caller.Credential = fallback
 	}

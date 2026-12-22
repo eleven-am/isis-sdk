@@ -4,6 +4,7 @@ import { parseChallenge } from './challenge.js';
 import { authFor } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
 import { InvalidTokenError, IsisError, NonceMismatchError, OAuthError } from './errors.js';
+import { checkIdToken } from './idtoken.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
 
@@ -44,7 +45,8 @@ export class TokenEndpoint {
     auth: ClientAuth,
     dpop: oauth.DPoPHandle | undefined,
   ) {
-    if (!issuer.metadata.token_endpoint) {
+    const endpoint = issuer.metadata.token_endpoint;
+    if (!endpoint) {
       throw new IsisError('isis: the issuer does not advertise a token_endpoint');
     }
     this.#issuer = issuer;
@@ -53,6 +55,7 @@ export class TokenEndpoint {
       auth,
       issuer.profile,
       issuer.metadata.token_endpoint_auth_methods_supported,
+      endpoint,
     );
     this.#dpop = dpop;
   }
@@ -77,7 +80,7 @@ export class TokenEndpoint {
       async (response, client) => {
         const processed = await oauth.processAuthorizationCodeResponse(
           this.#issuer.metadata,
-          { ...client, id_token_signed_response_alg: await this.#idTokenAlgorithm(response) },
+          await this.#idTokenClient(client, response),
           response,
           { expectedNonce: nonce, requireIdToken: true },
         );
@@ -87,9 +90,20 @@ export class TokenEndpoint {
             description: 'the token response has no id_token',
           });
         }
+        await checkIdToken(
+          this.#issuer,
+          this.#clientId,
+          processed.id_token,
+          processed.access_token,
+          idClaims,
+        );
         return { tokens: this.#tokens(processed), idToken: processed.id_token, idClaims };
       },
     );
+  }
+
+  async #idTokenClient(client: oauth.Client, response: Response): Promise<oauth.Client> {
+    return { ...client, id_token_signed_response_alg: await this.#idTokenAlgorithm(response) };
   }
 
   async #idTokenAlgorithm(response: Response): Promise<string> {
@@ -115,21 +129,43 @@ export class TokenEndpoint {
           refreshToken,
           options,
         ),
-      async (response, client) =>
-        this.#tokens(
-          await oauth.processRefreshTokenResponse(this.#issuer.metadata, client, response),
-        ),
+      async (response, client) => {
+        const processed = await oauth.processRefreshTokenResponse(
+          this.#issuer.metadata,
+          await this.#idTokenClient(client, response),
+          response,
+        );
+        await this.#checkRefreshedIdToken(processed);
+        return this.#tokens(processed);
+      },
     );
   }
 
-  clientCredentials(resource: string, scopes: readonly string[]): Promise<Tokens> {
+  async #checkRefreshedIdToken(response: oauth.TokenEndpointResponse): Promise<void> {
+    const claims = oauth.getValidatedIdTokenClaims(response);
+    if (response.id_token === undefined || claims === undefined) {
+      return;
+    }
+    await checkIdToken(
+      this.#issuer,
+      this.#clientId,
+      response.id_token,
+      response.access_token,
+      claims,
+    );
+  }
+
+  clientCredentials(
+    parameters: Readonly<Record<string, string>>,
+    scopes: readonly string[],
+  ): Promise<Tokens> {
     return this.#request(
       ({ client, options }) =>
         oauth.clientCredentialsGrantRequest(
           this.#issuer.metadata,
           client,
           this.#auth,
-          grantParameters({ resource }, scopes),
+          grantParameters(parameters, scopes),
           options,
         ),
       async (response, client) =>
@@ -139,7 +175,11 @@ export class TokenEndpoint {
     );
   }
 
-  exchange(subjectToken: string, targetUri: string, scopes: readonly string[]): Promise<Tokens> {
+  exchange(
+    subjectToken: string,
+    parameters: Readonly<Record<string, string>>,
+    scopes: readonly string[],
+  ): Promise<Tokens> {
     return this.#request(
       ({ client, options }) =>
         oauth.genericTokenEndpointRequest(
@@ -152,7 +192,7 @@ export class TokenEndpoint {
               subject_token: subjectToken,
               subject_token_type: TOKEN_TYPE_ACCESS_TOKEN,
               requested_token_type: TOKEN_TYPE_ACCESS_TOKEN,
-              resource: targetUri,
+              ...parameters,
             },
             scopes,
           ),
@@ -189,7 +229,7 @@ export class TokenEndpoint {
   #tokens(response: oauth.TokenEndpointResponse): Tokens {
     return {
       accessToken: response.access_token,
-      tokenType: response.token_type,
+      tokenType: spelledTokenType(response.token_type),
       scopes: (response.scope ?? '').split(/\s+/).filter((scope) => scope !== ''),
       ...(response.refresh_token === undefined ? {} : { refreshToken: response.refresh_token }),
       ...(response.expires_in === undefined || response.expires_in <= 0
@@ -207,8 +247,12 @@ function headerAlgorithm(token: string): string | undefined {
   }
 }
 
+function spelledTokenType(declared: string): string {
+  return declared.toLowerCase() === 'dpop' ? 'DPoP' : 'Bearer';
+}
+
 function grantParameters(
-  parameters: Record<string, string>,
+  parameters: Readonly<Record<string, string>>,
   scopes: readonly string[],
 ): Record<string, string> {
   return scopes.length === 0 ? parameters : { ...parameters, scope: scopes.join(' ') };
@@ -232,7 +276,18 @@ export function tokenFailure(failure: unknown): unknown {
   if (failure instanceof oauth.OperationProcessingError) {
     return processingFailure(failure);
   }
+  if (failure instanceof oauth.UnsupportedOperationError && isRefusedTokenType(failure)) {
+    return new OAuthError(
+      'invalid_response',
+      { description: failure.message, status: 200 },
+      { cause: failure },
+    );
+  }
   return failure;
+}
+
+function isRefusedTokenType(failure: oauth.UnsupportedOperationError): boolean {
+  return (failure.cause as { body?: { token_type?: unknown } } | undefined)?.body !== undefined;
 }
 
 function challengeFailure(failure: oauth.WWWAuthenticateChallengeError): OAuthError {
@@ -263,7 +318,7 @@ function challengeFields(response: Response): {
 }
 
 function processingFailure(failure: oauth.OperationProcessingError): Error {
-  const claim = (failure.cause as { claim?: string } | undefined)?.claim;
+  const { claim, claims } = (failure.cause ?? {}) as { claim?: string; claims?: unknown };
   switch (failure.code) {
     case oauth.JWT_TIMESTAMP_CHECK:
       return new InvalidTokenError(claim === 'exp' ? 'expired' : 'not_yet_valid', undefined, {
@@ -271,13 +326,18 @@ function processingFailure(failure: oauth.OperationProcessingError): Error {
       });
     case oauth.JWT_CLAIM_COMPARISON:
       return claimMismatch(claim, failure);
+    case oauth.INVALID_RESPONSE:
+      if (claims !== undefined) {
+        return new InvalidTokenError('malformed', failure.message, { cause: failure });
+      }
+      return invalidResponse(failure);
     default:
-      return new OAuthError(
-        'invalid_response',
-        { description: failure.message },
-        { cause: failure },
-      );
+      return invalidResponse(failure);
   }
+}
+
+function invalidResponse(failure: Error): OAuthError {
+  return new OAuthError('invalid_response', { description: failure.message }, { cause: failure });
 }
 
 function claimMismatch(claim: string | undefined, failure: Error): Error {

@@ -27,19 +27,22 @@ type serviceJSON struct {
 }
 
 type callerJSON struct {
-	Subject    string       `json:"subject"`
-	Kind       string       `json:"kind"`
-	Credential string       `json:"credential"`
-	ClientID   string       `json:"clientId"`
-	Scopes     []string     `json:"scopes"`
-	Groups     []string     `json:"groups"`
-	Person     *personJSON  `json:"person"`
-	Service    *serviceJSON `json:"service"`
-	Actor      string       `json:"actor"`
-	TokenID    string       `json:"tokenId"`
-	Expires    int64        `json:"expires"`
-	AuthTime   int64        `json:"authTime"`
-	ACR        string       `json:"acr"`
+	Subject    string   `json:"subject"`
+	Kind       string   `json:"kind"`
+	Credential string   `json:"credential"`
+	ClientID   string   `json:"clientId"`
+	Scopes     []string `json:"scopes"`
+	Groups     []string `json:"groups"`
+
+	GroupsStated bool `json:"groupsStated"`
+
+	Person   *personJSON  `json:"person"`
+	Service  *serviceJSON `json:"service"`
+	Actor    string       `json:"actor"`
+	TokenID  string       `json:"tokenId"`
+	Expires  int64        `json:"expires"`
+	AuthTime int64        `json:"authTime"`
+	ACR      string       `json:"acr"`
 }
 
 type positiveExpectation struct {
@@ -98,6 +101,13 @@ func positiveSignIn(vector vectorInput, caller callerJSON, sessionID string) pos
 
 func negative(vector vectorInput, code string) negativeCase {
 	return negativeCase{vectorInput: vector, Expected: negativeExpectation{Error: code}}
+}
+
+func statedGroups(groups ...string) func(*callerJSON) {
+	return func(caller *callerJSON) {
+		caller.Groups = append([]string{}, groups...)
+		caller.GroupsStated = true
+	}
 }
 
 func standardUser(subject, credential string, overrides func(*callerJSON)) callerJSON {

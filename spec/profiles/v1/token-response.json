@@ -1,0 +1,51 @@
+[
+  {
+    "name": "bearer",
+    "tokenType": "Bearer",
+    "expected": "accepted",
+    "normalised": "Bearer"
+  },
+  {
+    "name": "bearer_in_lower_case",
+    "tokenType": "bearer",
+    "expected": "accepted",
+    "normalised": "Bearer"
+  },
+  {
+    "name": "bearer_in_upper_case",
+    "tokenType": "BEARER",
+    "expected": "accepted",
+    "normalised": "Bearer"
+  },
+  {
+    "name": "dpop",
+    "tokenType": "DPoP",
+    "expected": "accepted",
+    "normalised": "DPoP"
+  },
+  {
+    "name": "dpop_in_lower_case",
+    "tokenType": "dpop",
+    "expected": "accepted",
+    "normalised": "DPoP"
+  },
+  {
+    "name": "mac",
+    "tokenType": "mac",
+    "expected": "invalid_response"
+  },
+  {
+    "name": "not_applicable",
+    "tokenType": "N_A",
+    "expected": "invalid_response"
+  },
+  {
+    "name": "empty_token_type",
+    "tokenType": "",
+    "expected": "invalid_response"
+  },
+  {
+    "name": "missing_token_type",
+    "expected": "invalid_response"
+  }
+]

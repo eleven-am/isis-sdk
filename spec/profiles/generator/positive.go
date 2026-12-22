@@ -55,7 +55,7 @@ func positiveCases(ring keyring) []positiveCase {
 				"realm_access": map[string]any{"roles": []string{"admin", "user"}},
 				"groups":       []string{"ignored"},
 			}))),
-			standardUser("user-1", "oauth", func(caller *callerJSON) { caller.Groups = []string{"admin", "user"} }),
+			standardUser("user-1", "oauth", func(caller *callerJSON) { statedGroups("admin", "user")(caller) }),
 		),
 		positive(
 			input("person_actor_and_timing_claims", profileKeycloak, surfaceAccess, mint(ring.ec, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
@@ -106,7 +106,7 @@ func positiveCases(ring keyring) []positiveCase {
 			}))),
 			standardUser("user-1", "session", func(caller *callerJSON) {
 				caller.Person = &personJSON{Email: "ada@example.test"}
-				caller.Groups = []string{"eng", "ops"}
+				statedGroups("eng", "ops")(caller)
 			}),
 		),
 		positive(
@@ -121,7 +121,7 @@ func positiveCases(ring keyring) []positiveCase {
 			}))),
 			standardUser("user-1", "oauth", func(caller *callerJSON) {
 				caller.Scopes = []string{"orders.read"}
-				caller.Groups = []string{"buyers"}
+				statedGroups("buyers")(caller)
 			}),
 		),
 		positive(
@@ -133,7 +133,7 @@ func positiveCases(ring keyring) []positiveCase {
 			standardUser("user-1", "oauth", func(caller *callerJSON) {
 				caller.ClientID = "client-123"
 				caller.Scopes = []string{"hermes.read", "hermes.agent"}
-				caller.Groups = []string{"family"}
+				statedGroups("family")(caller)
 				caller.Person = &personJSON{Email: "ada@example.test", EmailVerified: true}
 				caller.Actor = "agent-7"
 				caller.TokenID = "token-1"
@@ -164,7 +164,7 @@ func positiveCases(ring keyring) []positiveCase {
 			}))),
 			standardUser("user-1", "oauth", func(caller *callerJSON) {
 				caller.Scopes = []string{"openid"}
-				caller.Groups = []string{"admins"}
+				statedGroups("admins")(caller)
 			}),
 		),
 		positiveSignIn(
@@ -201,7 +201,7 @@ func positiveCases(ring keyring) []positiveCase {
 			}))),
 			callerJSON{
 				Subject: "service-1", Kind: "service", Credential: "oauth", ClientID: "svc_service-1",
-				Scopes: []string{}, Groups: []string{}, Service: &serviceJSON{}, Expires: expires, AuthTime: 1797767700, ACR: "phr",
+				Scopes: []string{}, Groups: []string{}, GroupsStated: true, Service: &serviceJSON{}, Expires: expires, AuthTime: 1797767700, ACR: "phr",
 			},
 		),
 		positive(
@@ -262,7 +262,28 @@ func positiveCases(ring keyring) []positiveCase {
 			input("groups_as_a_single_string", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", tokenClaims(profileKeycloak, home.Audience, map[string]any{
 				"realm_access": map[string]any{"roles": "admin"},
 			}))),
-			standardUser("user-1", "oauth", func(caller *callerJSON) { caller.Groups = []string{"admin"} }),
+			standardUser("user-1", "oauth", func(caller *callerJSON) { statedGroups("admin")(caller) }),
+		),
+		positiveSignIn(
+			identityInput("id_token_multiple_audiences_with_authorized_party", profileKeycloak, mint(ring.rsa, "", tokenClaims(profileKeycloak, []string{home.Audience, "other-app"}, map[string]any{
+				"nonce": idTokenNonce, "azp": home.Audience,
+			}))),
+			standardUser("user-1", "session", nil),
+			"",
+		),
+		positiveSignIn(
+			identityInput("id_token_issued_at_the_edge_of_the_leeway", profileKeycloak, mint(ring.rsa, "", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"nonce": idTokenNonce, "iat": verifyAt + leewaySeconds,
+			}))),
+			standardUser("user-1", "session", nil),
+			"",
+		),
+		positiveSignIn(
+			identityInput("id_token_with_a_null_authorized_party", profileKeycloak, mint(ring.rsa, "", tokenClaims(profileKeycloak, home.Audience, map[string]any{
+				"nonce": idTokenNonce, "azp": jsonNull,
+			}))),
+			standardUser("user-1", "session", nil),
+			"",
 		),
 	}
 }

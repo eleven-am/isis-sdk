@@ -1,0 +1,200 @@
+[
+  {
+    "name": "person_and_groups",
+    "profile": "isis",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"email\":\"ada@example.test\",\"email_verified\":true,\"family_name\":\"Lovelace\",\"given_name\":\"Ada\",\"groups\":[\"family\"],\"name\":\"Ada Lovelace\",\"picture\":\"https://img.example.test/ada.png\",\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "person": {
+        "email": "ada@example.test",
+        "emailVerified": true,
+        "name": "Ada Lovelace",
+        "givenName": "Ada",
+        "familyName": "Lovelace",
+        "picture": "https://img.example.test/ada.png"
+      },
+      "groups": [
+        "family"
+      ],
+      "groupsStated": true
+    }
+  },
+  {
+    "name": "empty_groups_are_stated",
+    "profile": "isis",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"email\":\"ada@example.test\",\"email_verified\":true,\"family_name\":\"Lovelace\",\"given_name\":\"Ada\",\"groups\":[],\"name\":\"Ada Lovelace\",\"picture\":\"https://img.example.test/ada.png\",\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "person": {
+        "email": "ada@example.test",
+        "emailVerified": true,
+        "name": "Ada Lovelace",
+        "givenName": "Ada",
+        "familyName": "Lovelace",
+        "picture": "https://img.example.test/ada.png"
+      },
+      "groups": [],
+      "groupsStated": true
+    }
+  },
+  {
+    "name": "absent_groups_are_not_stated",
+    "profile": "isis",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"email\":\"ada@example.test\",\"email_verified\":true,\"family_name\":\"Lovelace\",\"given_name\":\"Ada\",\"name\":\"Ada Lovelace\",\"picture\":\"https://img.example.test/ada.png\",\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "person": {
+        "email": "ada@example.test",
+        "emailVerified": true,
+        "name": "Ada Lovelace",
+        "givenName": "Ada",
+        "familyName": "Lovelace",
+        "picture": "https://img.example.test/ada.png"
+      },
+      "groups": [],
+      "groupsStated": false
+    }
+  },
+  {
+    "name": "groups_along_the_claim_path",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"realm_access\":{\"roles\":[\"admin\"]},\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "groups": [
+        "admin"
+      ],
+      "groupsStated": true
+    }
+  },
+  {
+    "name": "standard_single_string_group",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"realm_access\":{\"roles\":\"admin\"},\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "groups": [
+        "admin"
+      ],
+      "groupsStated": true
+    }
+  },
+  {
+    "name": "standard_display_name_from_preferred_username",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"preferred_username\":\"ada\",\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "person": {
+        "email": "",
+        "emailVerified": false,
+        "name": "ada",
+        "givenName": "",
+        "familyName": "",
+        "picture": ""
+      },
+      "groups": [],
+      "groupsStated": false
+    }
+  },
+  {
+    "name": "isis_ignores_preferred_username",
+    "profile": "isis",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"preferred_username\":\"ada\",\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "groups": [],
+      "groupsStated": false
+    }
+  },
+  {
+    "name": "content_type_with_a_charset",
+    "profile": "isis",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"sub\":\"user-1\"}",
+    "expected": {
+      "subject": "user-1",
+      "groups": [],
+      "groupsStated": false
+    }
+  },
+  {
+    "name": "another_subject",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"email\":\"eve@example.test\",\"sub\":\"user-2\"}",
+    "expected": {
+      "error": "subject_mismatch"
+    }
+  },
+  {
+    "name": "without_subject",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": "{\"email\":\"ada@example.test\"}",
+    "expected": {
+      "error": "invalid_response"
+    }
+  },
+  {
+    "name": "signed_response_is_refused",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 200,
+    "contentType": "application/jwt",
+    "body": "header.payload.signature",
+    "expected": {
+      "error": "invalid_response"
+    }
+  },
+  {
+    "name": "rejected_access_token",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 401,
+    "contentType": "application/json",
+    "wwwAuthenticate": "Bearer error=\"invalid_token\", error_description=\"the token expired\"",
+    "body": "{\"error\":\"invalid_token\"}",
+    "expected": {
+      "error": "invalid_token"
+    }
+  },
+  {
+    "name": "failure_without_a_challenge",
+    "profile": "keycloak",
+    "expectedSubject": "user-1",
+    "status": 500,
+    "contentType": "text/plain",
+    "body": "boom",
+    "expected": {
+      "error": "invalid_response"
+    }
+  }
+]

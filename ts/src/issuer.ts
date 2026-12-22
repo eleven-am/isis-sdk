@@ -44,6 +44,7 @@ export interface IssuerMetadata {
   readonly introspectionEndpoint?: string;
   readonly authorizationEndpoint?: string;
   readonly endSessionEndpoint?: string;
+  readonly userInfoEndpoint?: string;
   readonly issuerParameter?: boolean;
   readonly signingAlgorithms?: readonly string[];
   readonly tokenEndpointAuthMethods?: readonly string[];
@@ -177,6 +178,7 @@ export async function discover(issuerUrl: string, options: DiscoverOptions = {})
       ...optional('introspectionEndpoint', document.introspection_endpoint),
       ...optional('authorizationEndpoint', document.authorization_endpoint),
       ...optional('endSessionEndpoint', document.end_session_endpoint),
+      ...optional('userInfoEndpoint', document.userinfo_endpoint),
       ...optional('issuerParameter', document.authorization_response_iss_parameter_supported),
       ...optional('signingAlgorithms', document.id_token_signing_alg_values_supported),
       ...optional('tokenEndpointAuthMethods', document.token_endpoint_auth_methods_supported),
@@ -206,6 +208,7 @@ function authorizationServer(url: string, metadata: IssuerMetadata): oauth.Autho
     ...optional('introspection_endpoint', metadata.introspectionEndpoint),
     ...optional('authorization_endpoint', metadata.authorizationEndpoint),
     ...optional('end_session_endpoint', metadata.endSessionEndpoint),
+    ...optional('userinfo_endpoint', metadata.userInfoEndpoint),
     ...optional('authorization_response_iss_parameter_supported', metadata.issuerParameter),
   };
 }
@@ -310,6 +313,7 @@ function requireSecureEndpoints(metadata: IssuerMetadata, allowInsecure: boolean
   requireSecure(metadata.introspectionEndpoint, allowInsecure, 'introspectionEndpoint');
   requireSecure(metadata.authorizationEndpoint, allowInsecure, 'authorizationEndpoint');
   requireSecure(metadata.endSessionEndpoint, allowInsecure, 'endSessionEndpoint');
+  requireSecure(metadata.userInfoEndpoint, allowInsecure, 'userInfoEndpoint');
 }
 
 function requireSecure(address: string | undefined, allowInsecure: boolean, what: string): void {

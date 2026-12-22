@@ -14,7 +14,8 @@
       "groups"
     ],
     "audience": "authentik-app",
-    "issuer": "https://authentik.example.test/application/o/app/"
+    "issuer": "https://authentik.example.test/application/o/app/",
+    "clientAssertionAudience": "issuer"
   },
   "cloudflare": {
     "claimSet": "standard",
@@ -30,7 +31,8 @@
       "groups"
     ],
     "audience": "32eafc7626e974616deaf0dca5b9a0e5b8bb1b4e5f5c3e8e3b0d4e4b8c1f0a2d",
-    "issuer": "https://team.cloudflareaccess.com"
+    "issuer": "https://team.cloudflareaccess.com",
+    "clientAssertionAudience": "issuer"
   },
   "discovered": {
     "claimSet": "standard",
@@ -49,7 +51,8 @@
       "groups"
     ],
     "audience": "api://discovered",
-    "issuer": "https://discovered.example.test"
+    "issuer": "https://discovered.example.test",
+    "clientAssertionAudience": "issuer"
   },
   "edwards": {
     "claimSet": "standard",
@@ -65,7 +68,8 @@
       "groups"
     ],
     "audience": "api://orders",
-    "issuer": "https://idp.example.test"
+    "issuer": "https://idp.example.test",
+    "clientAssertionAudience": "issuer"
   },
   "isis": {
     "claimSet": "isis",
@@ -81,7 +85,8 @@
       "groups"
     ],
     "audience": "https://app.example.test",
-    "issuer": "https://auth.example.test"
+    "issuer": "https://auth.example.test",
+    "clientAssertionAudience": "issuer"
   },
   "keycloak": {
     "claimSet": "standard",
@@ -100,7 +105,25 @@
       "roles"
     ],
     "audience": "home-app",
-    "issuer": "https://sso.example.test/realms/home"
+    "issuer": "https://sso.example.test/realms/home",
+    "clientAssertionAudience": "issuer"
+  },
+  "okta": {
+    "claimSet": "standard",
+    "algorithms": [
+      "RS256"
+    ],
+    "accessTokenTypes": [
+      "at+jwt"
+    ],
+    "assertionType": "",
+    "assertionHeader": "",
+    "groupsClaim": [
+      "groups"
+    ],
+    "audience": "api://default",
+    "issuer": "https://acme.okta.example.test/oauth2/default",
+    "clientAssertionAudience": "endpoint"
   },
   "pomerium": {
     "claimSet": "standard",
@@ -116,7 +139,8 @@
       "groups"
     ],
     "audience": "app.example.test",
-    "issuer": "app.example.test"
+    "issuer": "app.example.test",
+    "clientAssertionAudience": "issuer"
   },
   "silent": {
     "claimSet": "standard",
@@ -129,6 +153,7 @@
       "groups"
     ],
     "audience": "api://silent",
-    "issuer": "https://silent.example.test"
+    "issuer": "https://silent.example.test",
+    "clientAssertionAudience": "issuer"
   }
 }

@@ -43,20 +43,21 @@ type Service struct {
 }
 
 type Caller struct {
-	Subject    string
-	Kind       SubjectKind
-	Credential Credential
-	ClientID   string
-	Scopes     []string
-	Groups     []string
-	Person     *Person
-	Service    *Service
-	Actor      string
-	TokenID    string
-	Expires    time.Time
-	AuthTime   time.Time
-	ACR        string
-	claims     json.RawMessage
+	Subject      string
+	Kind         SubjectKind
+	Credential   Credential
+	ClientID     string
+	Scopes       []string
+	Groups       []string
+	GroupsStated bool
+	Person       *Person
+	Service      *Service
+	Actor        string
+	TokenID      string
+	Expires      time.Time
+	AuthTime     time.Time
+	ACR          string
+	claims       json.RawMessage
 }
 
 func (caller Caller) Claims(into any) error {
@@ -111,6 +112,7 @@ type callerClaims struct {
 	Scope         json.RawMessage    `json:"scope"`
 	ScopeList     json.RawMessage    `json:"scp"`
 	Groups        []string           `json:"-"`
+	GroupsStated  bool               `json:"-"`
 	Nonce         json.RawMessage    `json:"nonce"`
 	AccessHash    json.RawMessage    `json:"at_hash"`
 	CodeHash      json.RawMessage    `json:"c_hash"`
@@ -130,7 +132,7 @@ type callerClaims struct {
 	Expiry        jwt.NumericDate    `json:"exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
 	ACR           string             `json:"acr"`
-	verified      json.RawMessage
+	payload       json.RawMessage
 }
 
 func (claims callerClaims) carriesIdentityTokenClaims() bool {
@@ -149,15 +151,15 @@ func (profile Profile) decodeClaims(payload []byte) (callerClaims, error) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return callerClaims{}, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
-	groups, err := groupsAt(payload, profile.groupsPath, profile.isStandard())
+	groups, stated, err := groupsAt(payload, profile.groupsPath, profile.isStandard())
 	if err != nil {
 		return callerClaims{}, err
 	}
 	if claims.Confirmation != nil && claims.Confirmation.Thumbprint == "" {
 		return callerClaims{}, fmt.Errorf("%w: cnf must carry a jkt", ErrMalformed)
 	}
-	claims.Groups = groups
-	claims.verified = slices.Clone(payload)
+	claims.Groups, claims.GroupsStated = groups, stated
+	claims.payload = slices.Clone(payload)
 	return claims, nil
 }
 
@@ -174,15 +176,16 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		return Caller{}, err
 	}
 	caller := Caller{
-		Subject:    claims.Subject,
-		Kind:       kind,
-		Credential: credential,
-		ClientID:   claims.ClientID,
-		Scopes:     scopes,
-		Groups:     slices.Clone(claims.Groups),
-		TokenID:    claims.TokenID,
-		ACR:        claims.ACR,
-		claims:     claims.verified,
+		Subject:      claims.Subject,
+		Kind:         kind,
+		Credential:   credential,
+		ClientID:     claims.ClientID,
+		Scopes:       scopes,
+		Groups:       slices.Clone(claims.Groups),
+		GroupsStated: claims.GroupsStated,
+		TokenID:      claims.TokenID,
+		ACR:          claims.ACR,
+		claims:       claims.payload,
 	}
 	if claims.Actor != nil {
 		caller.Actor = claims.Actor.Subject
@@ -197,11 +200,11 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		caller.Service = claims.service(profile)
 		return caller, nil
 	}
-	name, err := profile.displayName(claims.Name, claims.Username)
+	person, err := claims.profilePerson(profile)
 	if err != nil {
 		return Caller{}, err
 	}
-	caller.Person = claims.person(name)
+	caller.Person = person
 	return caller, nil
 }
 
@@ -309,10 +312,14 @@ func (claims callerClaims) credential(fallback Credential) (Credential, error) {
 	return "", fmt.Errorf("%w: unknown credential %q", ErrMalformed, claims.Credential)
 }
 
-func (claims callerClaims) person(name string) *Person {
+func (claims callerClaims) profilePerson(profile Profile) (*Person, error) {
+	name, err := profile.displayName(claims.Name, claims.Username)
+	if err != nil {
+		return nil, err
+	}
 	person := Person{Email: claims.Email, EmailVerified: bool(claims.EmailVerified), Name: name, GivenName: claims.GivenName, FamilyName: claims.FamilyName, Picture: claims.Picture}
 	if person == (Person{}) {
-		return nil
+		return nil, nil
 	}
-	return &person
+	return &person, nil
 }

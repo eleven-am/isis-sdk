@@ -425,5 +425,93 @@
     "expected": {
       "error": "disallowed_alg"
     }
+  },
+  {
+    "name": "id_token_multiple_audiences_without_authorized_party",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOlsiaG9tZS1hcHAiLCJvdGhlci1hcHAiXSwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vc3NvLmV4YW1wbGUudGVzdC9yZWFsbXMvaG9tZSIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic3ViIjoidXNlci0xIn0.VXCcxG9FjyWCA9LtilY3iVqxyncL369AXaQR3NuQQLtm997gFDruIEKlk99dq9hOhxNYWft_X3lCBNX7_rYDXJw0yEaUkj6DRulJIhvR2EXLfdzJMTD2vIWbs6ZwtOzGsqxwZYgqxBySCTt9ql00CuC5lRV5GPjlZqedCrWQhoEHbAUmECCE-fueCtKvjrM_YS1H1tr2cgt8LKNJNypCbIDJYHozYS5nHGFGj-MccRQFk9ElMlTY6fT7idRqTXgv3qizD_bpStHTOCtq1QqHl0zyrpDuL4MM4dzHXTtEvzhtUTuVv5eD2c17XcvOYLtIDZW15jCPu8Ric0zY8KU8TQ",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "wrong_aud"
+    }
+  },
+  {
+    "name": "id_token_multiple_audiences_with_foreign_authorized_party",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOlsiaG9tZS1hcHAiLCJvdGhlci1hcHAiXSwiYXpwIjoib3RoZXItYXBwIiwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vc3NvLmV4YW1wbGUudGVzdC9yZWFsbXMvaG9tZSIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic3ViIjoidXNlci0xIn0.SnB1PiSTw9siXz0xs2wo9KnOSTLaFJLYHcnrHQxvKs3kXuYpLyqsNo3g9SrQCS52jzhoFjlO6OPuGaaab6ya25-Ga-pHV1Ht6QwfaTa42811gwC5ZysFCgdmMbmfqqS6yYbXGNmdDWQ71aLjSNNQAos2h2DLuL332UrOFn4L-PyMO4md0vsYTcIHF892js88yGoLoiLyDLTSU71kfJb8bMnBlaNyzGPo2cfsZu2NR42pwhtTaw7LN4FjA605b4ajgl0cCBtFYm_EjkCKHjS0YvieM0gvw4PDAY5yuA96lQErJzvkikVMEYpvl9YAdnCrSYkWVk4n8nSRQjj7rIBNvw",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "wrong_aud"
+    }
+  },
+  {
+    "name": "id_token_single_audience_with_foreign_authorized_party",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImF6cCI6Im90aGVyLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJub25jZSI6Im4tMFM2X1d6QTJNaiIsInN1YiI6InVzZXItMSJ9.NydKN7YPR2yYJ0PaYiriGU8lGz8Dpxzzm6pOYer8yvJc9NDt87wbHPvkaByuSugRtBsEJ1LMAmZoprDRHswWDEWCONuliKftSoJ4cKlJ6Q3mGP0WOjuYbtGQ3PE5BqmmsHaB6XhkDXHaFqnPE5gKgInGAPlGxZmHtPf_Kwh_9HD0KV8T_qYvq7EfXkZou9cEhgBfavHC4MEUnwKuz2mxiruglLaYvxQ1QIHf4J4Lf5TL6nFoP4Fwdv08lbGXxD8delDA9A7PAqo_Q5pxTH16ZaIR0ulINFYP8vyCSuWL2Fpy1gLPevP-3LelHlydVDl43tJWQ9DKZljEKenIZkiPxQ",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "wrong_aud"
+    }
+  },
+  {
+    "name": "id_token_without_iat",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaXNzIjoiaHR0cHM6Ly9zc28uZXhhbXBsZS50ZXN0L3JlYWxtcy9ob21lIiwibm9uY2UiOiJuLTBTNl9XekEyTWoiLCJzdWIiOiJ1c2VyLTEifQ.r6N4yDob1fvWWaj25E6sBsHEXw6R5jPmfZ79a6EW2K-FVXgeSy6f-RywdKweeanwLVi14fRc4SFXIc8ioiZoVy4Omsx2awQ8qkbeGZhOTKkrYPrjiu_RYkUr_i2BFwgPuRtccL2CdCJNkC6b0LcuCUYdU2ipyfwsmXC2e5zaIylHpS47tYbs-SrmivTNxDe896vGB3DotfREoBHp2b_Ypftqt9Bl-uglTFVsRPyrQuvVtgyfRzw_JqxtLmtXM7hjj0-f9SDHqNcHP32s05Fql8goZROyN0LruZizi0nM1uH4co2PTLIgSssVsDVDYtw1c-evwalmmf1CDyK6bDvRHg",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "id_token_issued_beyond_the_leeway",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDQxLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJub25jZSI6Im4tMFM2X1d6QTJNaiIsInN1YiI6InVzZXItMSJ9.i0QS_3dlpFhKcz1EDuOk1aIaECZwnbmb29dGEE9gS0MI21GVECmskPxNp4DrjXb15N7oa8sZ61RQ455CeJ7ihGoffmDueqYWVYVJ3VCArEsKT4mU1yrUI8sPto3BxFn0V8HAa_K4F-ohnvHsaZkNoGQ24gVB8rG_cv8SuA5KXOXfZW7ugqM274nGh02F9cqfPx9ozPSAiLa8RF9ziQl1Kz_OvwzI_V4HM2jMPl9q7cZxROP6NucDOnr4xBzPfDmVVAk4CNGKOhJrh3d4bgWr0UnPRTllq2Y7scecrjaQSCZR3zlJep94HLq7OHsj6-KE9zaX942rh_riRfp8BHq_Hw",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "not_yet_valid"
+    }
+  },
+  {
+    "name": "id_token_without_sub",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJub25jZSI6Im4tMFM2X1d6QTJNaiJ9.NaB0ektWhgLHOQ2Q4Acc5jZJDbmUEp6P4xAEqMP_jZs0yGlC47mYFm810tDThRRF5IFeTj_N7Xj9SISV2LuJBuMIwicUZNWBn46bB1Jf4Mhoa6hbbPoEhkdDGKsdT_pFGYBE1jXdfWB16Dgye2hwd6kU_U778rj9iAyxgukGDqqRmaw1cSDTcEiCG3YAWvOvO7CI87DCNT_DqeEiK9n-3MY2jRX5ZtWXElocJp2zlt_TSpyX6aoSGP-6y_4REqIe4SjMO61NDzDwJ0ktj58SzeDv6cBvLplxRosgg63rYeb33MWY9-z6I9bfLWeotCMnwbsg6DC2L4vKc7gn_FIDdw",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "id_token_mismatched_access_token_hash",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdF9oYXNoIjoiTERrdEtkb1FhazNQazBjblh4Q2x0QSIsImF1ZCI6ImhvbWUtYXBwIiwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vc3NvLmV4YW1wbGUudGVzdC9yZWFsbXMvaG9tZSIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic3ViIjoidXNlci0xIn0.TlUf1jK9d8vFPWT4Yc6wn3eXIZA2jJ4hdrc3NWNr_Naglt3h1R8Y2e9QL2p0eIOjilJW61gJ6IHUTHsytaKvjhvevOkvHdUwX5jDH_qWXDM3TUJtz5xq-PZJ2oIRnwh9Xb1mTDJZSiiLi0FVN0e24-gg-EOWCJF9tPapQff0Y_Jr-dPOr4CQ5KIQw_eMpfAukIf2YFo60rabqwgr47lfPI-XYnb-yJhyKYXi_yq2YeIMFYQoH-l9QDglRLBLLRLaS3FeTiNdOccjZUO2ofjBXfMQs4XshfmjioFKI60yMT65Bw-T81qhfN6ejMvgsjxJAwDLCPVR_rdKvw8nNl36_A",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "id_token_bad_signature_with_foreign_authorized_party",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImF6cCI6Im90aGVyLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJub25jZSI6Im4tMFM2X1d6QTJNaiIsInN1YiI6InVzZXItMSJ9.NydKN7YPR2yYJ0PaYiriGU8lGz8Dpxzzm6pOYer8yvJc9NDt87wbHPvkaByuSugRtBsEJ1LMAmZoprDRHswWDEWCONuliKftSoJ4cKlJ6Q3mGP0WOjuYbtGQ3PE5BqmmsHaB6XhkDXHaFqnPE5gKgInGAPlGxZmHtPf_Kwh_9HD0KV8T_qYvq7EfXkZou9cEhgBfavHC4MEUnwKuz2mxiruglLaYvxQ1QIHf4J4Lf5TL6nFoP4Fwdv08lbGXxD8delDA9A7PAqo_Q5pxTH16ZaIR0ulINFYP8vyCSuWL2Fpy1gLPevP-3LelHlydVDl43tJWQ9DKZlAEKenIZkiPxQ",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "bad_signature"
+    }
   }
 ]

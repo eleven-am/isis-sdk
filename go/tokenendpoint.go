@@ -68,14 +68,25 @@ func (target *endpoint) token(ctx context.Context, form url.Values) (*oauth2.Tok
 		return nil, response.failure()
 	}
 	var decoded tokenResponse
-	if err := json.Unmarshal(response.body, &decoded); err != nil || decoded.AccessToken == "" || decoded.TokenType == "" {
+	err = json.Unmarshal(response.body, &decoded)
+	tokenType, usable := usableTokenType(decoded.TokenType)
+	if err != nil || decoded.AccessToken == "" || !usable {
 		return nil, &OAuthError{Code: "invalid_response", Description: "the token response is not valid", Status: response.status}
 	}
-	token := &oauth2.Token{AccessToken: decoded.AccessToken, TokenType: decoded.TokenType, RefreshToken: decoded.RefreshToken}
+	token := &oauth2.Token{AccessToken: decoded.AccessToken, TokenType: tokenType, RefreshToken: decoded.RefreshToken}
 	if decoded.ExpiresIn > 0 {
 		token.Expiry = target.issuer.now().Add(time.Duration(decoded.ExpiresIn) * time.Second)
 	}
 	return token.WithExtra(map[string]any{"id_token": decoded.IDToken, "scope": decoded.Scope}), nil
+}
+
+func usableTokenType(declared string) (string, bool) {
+	for _, scheme := range []string{schemeBearer, schemeDPoP} {
+		if strings.EqualFold(declared, scheme) {
+			return scheme, true
+		}
+	}
+	return "", false
 }
 
 func (target *endpoint) post(ctx context.Context, form url.Values) (endpointResponse, error) {
@@ -94,7 +105,7 @@ func (target *endpoint) attempt(ctx context.Context, form url.Values) (endpointR
 	signed := cloneForm(form)
 	signed.Set("client_id", target.clientID)
 	header := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Accept": {"application/json"}}
-	authentication := &clientRequest{clientID: target.clientID, issuer: target.issuer.url, now: target.issuer.now(), postSecret: target.postSecret, form: signed, header: header}
+	authentication := &clientRequest{clientID: target.clientID, audience: target.issuer.profile.assertionAudience(target.issuer.url, target.url), now: target.issuer.now(), postSecret: target.postSecret, form: signed, header: header}
 	if err := target.auth.apply(authentication); err != nil {
 		return endpointResponse{}, err
 	}

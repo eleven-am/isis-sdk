@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { decodeJwt } from 'jose';
 import { describe, expect, test } from 'vitest';
 import {
   clientSecret,
@@ -7,6 +8,7 @@ import {
   discover,
   InvalidTokenError,
   IssuerMismatchError,
+  privateKey,
   PROFILE_ISIS,
   standardProfile,
 } from '../src/index.js';
@@ -24,6 +26,8 @@ interface ClientAuthCase {
   readonly introspectionEndpointAuthMethods?: string[];
   readonly endpoint: 'token' | 'introspection';
   readonly expected: string;
+  readonly clientAssertionAudience?: 'issuer' | 'endpoint';
+  readonly expectedAudience?: string;
 }
 
 interface DiscoveryCase {
@@ -42,8 +46,14 @@ function read(name: string): unknown {
   return JSON.parse(readFileSync(join(DIRECTORY, name), 'utf8'));
 }
 
-function profileOf(claimSet: 'isis' | 'standard'): Profile {
-  return claimSet === 'isis' ? PROFILE_ISIS : standardProfile({});
+function profileOf(
+  claimSet: 'isis' | 'standard',
+  clientAssertionAudience?: 'issuer' | 'endpoint',
+): Profile {
+  if (claimSet === 'isis') {
+    return PROFILE_ISIS;
+  }
+  return standardProfile(clientAssertionAudience === undefined ? {} : { clientAssertionAudience });
 }
 
 async function authenticationSent(entry: ClientAuthCase) {
@@ -69,9 +79,9 @@ async function authenticationSent(entry: ClientAuthCase) {
         ? {}
         : { introspectionEndpointAuthMethods: entry.introspectionEndpointAuthMethods }),
     },
-    { profile: profileOf(entry.claimSet), fetch },
+    { profile: profileOf(entry.claimSet, entry.clientAssertionAudience), fetch },
   );
-  const auth = clientSecret('s3cret');
+  const auth = entry.expected === 'private_key_jwt' ? await signingKey() : clientSecret('s3cret');
   if (entry.endpoint === 'token') {
     await issuer.service({ clientId: 'svc', auth }).tokenSource(RESOURCE_URI).token();
   } else {
@@ -86,14 +96,35 @@ async function authenticationSent(entry: ClientAuthCase) {
   return sent;
 }
 
+async function signingKey() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  return privateKey(pair.privateKey, 'k1');
+}
+
+function methodOf(sent: { authorization: string | null; form: URLSearchParams } | undefined) {
+  if (sent?.form.has('client_assertion') === true) {
+    return 'private_key_jwt';
+  }
+  return sent?.authorization?.startsWith('Basic ') === true
+    ? 'client_secret_basic'
+    : 'client_secret_post';
+}
+
 describe('the client authentication method vectors', () => {
   for (const entry of read('client-auth.json') as ClientAuthCase[]) {
     test(entry.name, async () => {
       const sent = await authenticationSent(entry);
-      const method = sent?.authorization?.startsWith('Basic ')
-        ? 'client_secret_basic'
-        : 'client_secret_post';
+      const method = methodOf(sent);
       expect(method).toBe(entry.expected);
+      if (method === 'private_key_jwt') {
+        expect(decodeJwt(sent?.form.get('client_assertion') ?? '').aud).toBe(
+          entry.expectedAudience,
+        );
+        return;
+      }
       expect(sent?.form.get('client_secret') ?? undefined).toBe(
         method === 'client_secret_post' ? 's3cret' : undefined,
       );

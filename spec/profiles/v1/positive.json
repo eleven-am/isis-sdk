@@ -16,6 +16,7 @@
           "write"
         ],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -43,6 +44,7 @@
           "write"
         ],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -70,6 +72,7 @@
           "write"
         ],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -96,6 +99,7 @@
           "first"
         ],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -123,6 +127,7 @@
           "admin"
         ],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -147,6 +152,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -171,6 +177,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -195,6 +202,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -219,6 +227,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -246,6 +255,7 @@
           "admin",
           "user"
         ],
+        "groupsStated": true,
         "person": null,
         "service": null,
         "actor": "",
@@ -270,6 +280,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "ada@example.test",
           "emailVerified": true,
@@ -301,6 +312,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -327,6 +339,7 @@
           "jobs.run"
         ],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": {
           "name": "",
@@ -356,6 +369,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "ada@example.test",
           "emailVerified": false,
@@ -389,6 +403,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -417,6 +432,7 @@
           "eng",
           "ops"
         ],
+        "groupsStated": true,
         "person": {
           "email": "ada@example.test",
           "emailVerified": false,
@@ -448,6 +464,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "ada@example.test",
           "emailVerified": false,
@@ -483,6 +500,7 @@
         "groups": [
           "buyers"
         ],
+        "groupsStated": true,
         "person": null,
         "service": null,
         "actor": "",
@@ -512,6 +530,7 @@
         "groups": [
           "family"
         ],
+        "groupsStated": true,
         "person": {
           "email": "ada@example.test",
           "emailVerified": true,
@@ -543,6 +562,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": {
           "name": "Billing",
@@ -572,6 +592,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -601,6 +622,7 @@
         "groups": [
           "admins"
         ],
+        "groupsStated": true,
         "person": null,
         "service": null,
         "actor": "",
@@ -626,6 +648,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -651,6 +674,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "ada@example.test",
           "emailVerified": true,
@@ -682,6 +706,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "ada@example.test",
           "emailVerified": false,
@@ -716,6 +741,7 @@
           "write"
         ],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -740,6 +766,7 @@
         "clientId": "svc_service-1",
         "scopes": [],
         "groups": [],
+        "groupsStated": true,
         "person": null,
         "service": {
           "name": "",
@@ -768,6 +795,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -792,6 +820,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -816,6 +845,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -840,6 +870,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -865,6 +896,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -890,6 +922,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -914,6 +947,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "",
           "emailVerified": false,
@@ -945,6 +979,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "",
           "emailVerified": false,
@@ -977,6 +1012,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": {
           "email": "",
           "emailVerified": false,
@@ -1009,6 +1045,7 @@
         "clientId": "",
         "scopes": [],
         "groups": [],
+        "groupsStated": false,
         "person": null,
         "service": null,
         "actor": "",
@@ -1035,6 +1072,7 @@
         "groups": [
           "admin"
         ],
+        "groupsStated": true,
         "person": null,
         "service": null,
         "actor": "",
@@ -1043,6 +1081,87 @@
         "authTime": 0,
         "acr": ""
       }
+    }
+  },
+  {
+    "name": "id_token_multiple_audiences_with_authorized_party",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOlsiaG9tZS1hcHAiLCJvdGhlci1hcHAiXSwiYXpwIjoiaG9tZS1hcHAiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9zc28uZXhhbXBsZS50ZXN0L3JlYWxtcy9ob21lIiwibm9uY2UiOiJuLTBTNl9XekEyTWoiLCJzdWIiOiJ1c2VyLTEifQ.fXMyj5JTEWme8lvboSLIpEnl84PW6e-zPAJ8fHf5tqxyp8wmEikAz9EsMNCMSmEv6jWZoPf1uC6CKatsqKH42NAiHsSnxNSrg_wegbea1LSdAJNI4MV0Uy3FeiMSwKHQsh_MMELlSzsLj4NXlcWt592NauiNCRQfdoKtqLxsomO-w2qSfrno_EyQsLw5wGjk_dF4ul-rMFqlAzZj5OAcZrJ4PVWdgHBT6SDwJzv09sY6oL0MYdDMWaq8I6-FlbMRMd8xFpzBCv8oTjqZ0DOp8rfzmz95_n3975c-JGqNsRTowFVjp2CyfCkOSUAQdFZOSo1Bv9RJvK38QmFP85edXw",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "groupsStated": false,
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      },
+      "sessionId": ""
+    }
+  },
+  {
+    "name": "id_token_issued_at_the_edge_of_the_leeway",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDQwLCJpc3MiOiJodHRwczovL3Nzby5leGFtcGxlLnRlc3QvcmVhbG1zL2hvbWUiLCJub25jZSI6Im4tMFM2X1d6QTJNaiIsInN1YiI6InVzZXItMSJ9.F0aC5NPDUNVIa4oEX-nsOj2BcDKwvvqoULqFFQlH8deClIBt10BvRsJ4TZIUuXGOqik84joSXlbyZ_eiy0_de97RXJS4XZUa3obb6Qjx46OLCNymwx4miid9BTrsTCqmB4lTxIdYuC_Rct_SiRC0wz5rTuQg27yoSDZznCy7Ko7E36pl8BdXw0Is5qUsvqENYMICAdWGuJhwPyhO7tZCMxFCEKJj_kLaSUGxrgDL8zH_WLhe8o8zlhDQ6IdOJg_-A0Fn-bhhzLhonTIC_Wtnibw32z-4Qew5mNrPTzSVKew2r13AJ7eO9WuJzWmbFgLnom4BhAKA8D0947Q5R20cDw",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "groupsStated": false,
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      },
+      "sessionId": ""
+    }
+  },
+  {
+    "name": "id_token_with_a_null_authorized_party",
+    "profile": "keycloak",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJob21lLWFwcCIsImF6cCI6bnVsbCwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vc3NvLmV4YW1wbGUudGVzdC9yZWFsbXMvaG9tZSIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic3ViIjoidXNlci0xIn0.PL-nLFoXsrhwVuZvwPZsvg4cRHFblEonu7d2wPMXjdFvSIWazFAKZw5CI_ST-zLjV_oJciqfkkkh6T_8x9pbuYszYiZL8OhjDlZa3DdMaeDtZgdakV3VgiG8_Al1RrHZD3BbcuC657hz6jVIsPNa6vGDSEKWD5W36oxpClZ-979Gjy8DNm0C3AeXgo1ZrlAazE-PXt3hCej8PmAezI84SplYBpwYqvkosQHhGMbEXU055dyF2xzZlHogs9c0T7-OHkeiIO-D0JRQDUeUwsLFODtDpqCnJY9A1vyLNJJrv4AQc4eJlPF3DkMLGf84tf_7_IjHbFhAYo0UQuUk3dIS5g",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "caller": {
+        "subject": "user-1",
+        "kind": "user",
+        "credential": "session",
+        "clientId": "",
+        "scopes": [],
+        "groups": [],
+        "groupsStated": false,
+        "person": null,
+        "service": null,
+        "actor": "",
+        "tokenId": "",
+        "expires": 1797771600,
+        "authTime": 0,
+        "acr": ""
+      },
+      "sessionId": ""
     }
   }
 ]

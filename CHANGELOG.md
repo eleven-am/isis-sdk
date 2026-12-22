@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.0
+
+Applies to the Go module (`go/v0.4.0`) and the TypeScript package (`ts/v0.4.0`).
+
+### Breaking
+
+- A token response whose `token_type` is not `Bearer` or `DPoP` (case-insensitive) is refused as `invalid_response`; the accepted value is returned as `Bearer` or `DPoP` in both SDKs (TypeScript returned `bearer` and `dpop` before) (RFC 6749 sections 5.1 and 7.1; RFC 9449 section 5). TypeScript now reports a refusal as an `OAuthError`.
+- ID tokens, at sign-in and on refresh, need `iat`; several audiences need `azp`, and a present `azp` must equal the client id (OpenID Connect Core sections 2 and 3.1.3.7).
+- ID tokens, at sign-in and on refresh, need a non-empty `sub`. `at_hash`, when present and not `null`, must match the access token, and a mismatch is `malformed`. A `null` `azp` counts as absent.
+- A UserInfo response without `sub` is `invalid_response`.
+- TypeScript: `Requirement.missingFrom` is replaced by `Requirement.isMetBy`, which returns a boolean.
+- An ID token issued further in the future than the issuer's leeway is refused as not yet valid.
+- Go: ID token `nbf` uses the issuer's leeway instead of a fixed 5 minutes, and ID token failures are the SDK's typed errors.
+- TypeScript: a missing or ill-typed ID token claim, the nonce included, is an `InvalidTokenError` with reason `malformed`.
+- `refresh` verifies a returned ID token and fails when it is invalid (OpenID Connect Core section 12.2); TypeScript now checks its signature. Go no longer returns `id_token` in the token's `Extra`.
+- An `insufficient_scope` challenge lists every scope of the first failing requirement, not only the missing ones (RFC 6750 section 3).
+- An empty resource URI is no longer sent as `resource=` (RFC 8707 section 2).
+- TypeScript: `Caller` has a required `groupsStated` field, so code that builds a `Caller` itself (for example for `FakeIssuer`) must set it.
+
+### Added
+
+- `App.UserInfo` / `app.userInfo` (OpenID Connect Core section 5.3), refusing a `sub` other than the expected one; `userinfo_endpoint` in the issuer metadata (`UserInfoEndpoint` / `userInfoEndpoint`, https unless insecure requests are allowed). Errors: `ErrNoUserInfo` and `ErrSubjectMismatch`; `UserInfoUnavailableError` and `SubjectMismatchError`.
+- `SignIn.Parameters` / `parameters`: extra authorization parameters; names the SDK sets are refused with `ErrReservedParameter` / `ReservedParameterError` (OpenID Connect Core section 3.1.2.1).
+- `Caller.GroupsStated` / `caller.groupsStated`: tells an absent groups claim from an empty one.
+- `Standard` profile: `ClientAssertionAudience` / `clientAssertionAudience` (`issuer` by default, or `endpoint`) for `private_key_jwt` (RFC 7523 section 3).
+- `Standard` profile: `ServiceConfig.OmitResource` and `TokenParameters` / `omitResource` and `tokenParameters`.
+- Profile vectors: `authorization.json`, `token-response.json`, `token-request.json`, `refresh.json`, `challenges.json`, `logout.json`, `userinfo.json`, an `okta` profile and new `groups`, `positive`, `negative` and `client-auth` cases.
+
+### Fixed
+
+- The shared contract vector `logout_token_positive.json` is re-synced with isis 0.0.24, whose logout tokens always carry `sid`; the `without_session_id` case is gone. Both SDKs still accept a logout token with only `sub` (OpenID Connect Back-Channel Logout 1.0 section 2.4).
+- Go: a query already on the authorization or end-session endpoint is kept (RFC 6749 section 3.1; OpenID Connect RP-Initiated Logout section 2).
+- `Standard` back-channel logout accepts `typ` `JWT`, `application/jwt` or none, as well as `logout+jwt` (OpenID Connect Back-Channel Logout 1.0 sections 2.4 and 2.6). The isis profile still requires `logout+jwt`.
+
 ## 0.3.0
 
 Applies to the Go module (`go/v0.3.0`) and the TypeScript package (`ts/v0.3.0`).

@@ -10,6 +10,7 @@ import {
   publicClient,
   standardProfile,
   StateMismatchError,
+  UserInfoUnavailableError,
 } from '../src/index.js';
 import type { Claims } from '../src/index.js';
 import type { FetchLike, SignInOptions } from '../src/index.js';
@@ -91,7 +92,7 @@ describe('app', () => {
     expect(signedIn).toMatchObject({
       returnTo: '/dashboard',
       sessionId: 'sid-1',
-      tokens: { tokenType: 'bearer' },
+      tokens: { tokenType: 'Bearer' },
     });
     expect(signedIn.idToken).toBeTruthy();
     expect(signedIn.tokens.refreshToken).toBeTruthy();
@@ -546,6 +547,38 @@ describe('sign-in request bounds', () => {
       app.signIn(headers, { acrValues: ['a'.repeat(128), 'b'.repeat(128)] }),
     ).rejects.toBeInstanceOf(InvalidAcrValuesError);
     expect(headers.has('set-cookie')).toBe(false);
+  });
+});
+
+describe('userInfo', () => {
+  test('needs an access token and the expected subject', async () => {
+    const { app } = await newAppWorld();
+    await expect(app.userInfo('', 'user-1')).rejects.toBeInstanceOf(IsisError);
+    await expect(app.userInfo('access', '')).rejects.toBeInstanceOf(IsisError);
+  });
+
+  test('needs an advertised userinfo_endpoint', async () => {
+    const { app } = await newAppWorld();
+    await expect(app.userInfo('access', 'user-1')).rejects.toBeInstanceOf(UserInfoUnavailableError);
+  });
+
+  test('uses the discovered endpoint and keeps the whole frozen response', async () => {
+    const fake = await FakeIssuer.create();
+    const endpoint = `${fake.url}/oauth2/userinfo`;
+    const fetch: FetchLike = async (input, init) => {
+      if (String(input) === endpoint) {
+        return Response.json({ sub: 'user-1', nickname: 'ada' });
+      }
+      const response = await fake.fetch(input, init);
+      return String(input).endsWith('/.well-known/openid-configuration')
+        ? Response.json({ ...((await response.json()) as object), userinfo_endpoint: endpoint })
+        : response;
+    };
+    const app = (await fake.connect({ fetch })).app(webConfig());
+    const info = await app.userInfo('access', 'user-1');
+    expect(info).toMatchObject({ subject: 'user-1', groups: [], groupsStated: false });
+    expect(info.claims.nickname).toBe('ada');
+    expect(Object.isFrozen(info.claims)).toBe(true);
   });
 });
 

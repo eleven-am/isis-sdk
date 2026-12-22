@@ -14,6 +14,7 @@ const bare: Caller = {
   credential: 'oauth',
   scopes: [],
   groups: [],
+  groupsStated: false,
 };
 
 const ada = {
