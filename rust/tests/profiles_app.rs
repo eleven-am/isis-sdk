@@ -203,6 +203,7 @@ fn empty_reply() -> Reply {
 struct RefreshCase {
     name: String,
     profile: String,
+    expected_subject: String,
     #[serde(default)]
     id_token: String,
     #[serde(default)]
@@ -229,12 +230,19 @@ async fn refreshed_id_tokens_are_verified_as_the_vectors_say() {
             ..empty_reply()
         });
         let app = app_for(definition, case.verify_at, client, |_| {});
-        let outcome = app.refresh("refresh").await;
+        let outcome = app.refresh("refresh", &case.expected_subject).await;
         if case.expected == "accepted" {
             let tokens = outcome.unwrap_or_else(|error| panic!("{}: {error}", case.name));
             assert!(tokens.id_token.is_empty(), "{}", case.name);
             assert_eq!(tokens.scopes, ["openid"], "{}", case.name);
             assert_eq!(tokens.refresh_token, "refresh", "{}", case.name);
+        } else if case.expected == "subject_mismatch" {
+            let error = outcome.expect_err(&case.name);
+            assert!(
+                matches!(error, Error::SubjectMismatch),
+                "{}: {error}",
+                case.name
+            );
         } else {
             let error = outcome.expect_err(&case.name);
             assert!(
@@ -355,4 +363,15 @@ async fn logout_tokens_are_verified_as_the_vectors_say() {
         };
         assert_eq!(outcome, case.expected, "{}", case.name);
     }
+}
+
+#[tokio::test]
+async fn refresh_requires_the_expected_subject() {
+    let all = definitions();
+    let app = app_for(&all["keycloak"], 0, serving(empty_reply()), |_| {});
+    let error = app
+        .refresh("refresh", "")
+        .await
+        .expect_err("an empty subject");
+    assert!(matches!(error, Error::Configuration(_)), "{error}");
 }

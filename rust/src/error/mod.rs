@@ -128,8 +128,8 @@ pub enum Error {
     /// The issuer does not advertise a `userinfo_endpoint`.
     #[error("isis: the issuer does not advertise a userinfo_endpoint")]
     NoUserInfo,
-    /// The UserInfo subject is not the expected subject.
-    #[error("isis: the UserInfo subject is not the expected subject")]
+    /// The subject of a UserInfo response or a refreshed ID token is not the expected subject.
+    #[error("isis: the subject is not the expected subject")]
     SubjectMismatch,
     /// A request target is outside the resource it is sent for.
     #[error("isis: the request target is outside the resource")]

@@ -94,13 +94,15 @@ async fn an_application_signs_in_refreshes_and_is_told_of_logout_on_the_back_cha
     assert_eq!(info.person.expect("a person").email, ADMIN_EMAIL);
 
     let refreshed = app
-        .refresh(&signed_in.tokens.refresh_token)
+        .refresh(&signed_in.tokens.refresh_token, &signed_in.caller.subject)
         .await
         .expect("a refresh");
     assert!(!refreshed.refresh_token.is_empty());
     assert_ne!(refreshed.access_token, signed_in.tokens.access_token);
     assert!(
-        app.refresh(&signed_in.tokens.refresh_token).await.is_err(),
+        app.refresh(&signed_in.tokens.refresh_token, &signed_in.caller.subject)
+            .await
+            .is_err(),
         "a rotated refresh token was accepted again"
     );
 
@@ -142,7 +144,7 @@ async fn a_public_application_signs_in_with_pkce_only_and_refreshes() {
         ADMIN_EMAIL
     );
     let refreshed = app
-        .refresh(&signed_in.tokens.refresh_token)
+        .refresh(&signed_in.tokens.refresh_token, &signed_in.caller.subject)
         .await
         .expect("a refresh");
     assert_ne!(refreshed.access_token, signed_in.tokens.access_token);
