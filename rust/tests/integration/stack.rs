@@ -1,34 +1,20 @@
-//! The seeded world, the itstack helper and the transports of the integration scenarios.
+//! The seeded world and the itstack helper that seeds it.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::OnceLock;
 
-use axum::Router;
-use axum::body::Body;
-use axum::extract::State;
-use axum::response::Response;
-use bytes::Bytes;
-use futures_util::future::BoxFuture;
-use http::{HeaderValue, Request, StatusCode};
-use isis_sdk::{Caller, Gate, HttpClient, HttpError, Issuer, IssuerOptions, ReqwestClient};
 use serde::Deserialize;
-use tokio::net::TcpListener;
-use tokio::sync::oneshot;
-
-const FIXTURE_HOST_SUFFIX: &str = ".sdk.test";
 
 #[derive(Debug, Deserialize)]
 pub struct Origins {
     pub issuer: String,
     pub envoy: String,
+    pub web_redirect: String,
+    pub web_post_logout: String,
     pub upstream_address: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct HostedApplication {
-    pub host: String,
+    pub apps_address: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,9 +23,60 @@ pub struct Admin {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct HostedApplication {
+    pub host: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WebApplication {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PublicApplication {
+    pub client_id: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct Applications {
     pub plain: HostedApplication,
     pub vault: HostedApplication,
+    pub web: WebApplication,
+    pub public: PublicApplication,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Resource {
+    pub uri: String,
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Resources {
+    pub vault: Resource,
+    pub other: Resource,
+    pub target: Resource,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SecretService {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct KeyService {
+    pub client_id: String,
+    pub key_id: String,
+    pub private_key_pkcs8_pem: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Services {
+    pub secret: SecretService,
+    pub key: KeyService,
 }
 
 #[derive(Debug, Deserialize)]
@@ -47,30 +84,38 @@ pub struct World {
     pub origins: Origins,
     pub admin: Admin,
     pub applications: Applications,
+    pub resources: Resources,
+    pub services: Services,
+    pub scopes: HashMap<String, String>,
+}
+
+impl World {
+    /// The scope name seeded for a short name such as `things.read`.
+    pub fn scope(&self, name: &str) -> String {
+        self.scopes
+            .get(name)
+            .unwrap_or_else(|| panic!("the seeded world declares no scope {name}"))
+            .clone()
+    }
 }
 
 pub struct Stack {
     pub world: World,
+    pub itstack: PathBuf,
 }
 
 static STACK: OnceLock<Option<Stack>> = OnceLock::new();
 
-fn itstack_command(binary: &PathBuf, arguments: &[&str]) -> Vec<u8> {
-    let output = Command::new(binary)
-        .args(arguments)
-        .output()
-        .expect("the itstack helper runs");
-    assert!(
-        output.status.success(),
-        "itstack {arguments:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
+fn target_directory() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target"),
+        PathBuf::from,
+    )
 }
 
-fn build_and_seed() -> Stack {
-    let directory = std::env::temp_dir().join(format!("isis-sdk-itstack-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a scratch directory");
+fn build_itstack() -> PathBuf {
+    let directory = target_directory();
+    std::fs::create_dir_all(&directory).expect("the target directory");
     let binary = directory.join("itstack");
     let go_module = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -83,10 +128,24 @@ fn build_and_seed() -> Stack {
         .status()
         .expect("go builds itstack");
     assert!(built.success(), "itstack did not build");
-    let world =
-        serde_json::from_slice(&itstack_command(&binary, &["seed"])).expect("the seeded world");
-    std::fs::remove_dir_all(&directory).expect("the scratch directory is removed");
-    Stack { world }
+    binary
+}
+
+fn build_and_seed() -> Stack {
+    let itstack = build_itstack();
+    let output = Command::new(&itstack)
+        .arg("seed")
+        .output()
+        .expect("the itstack helper runs");
+    assert!(
+        output.status.success(),
+        "itstack seed failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Stack {
+        world: serde_json::from_slice(&output.stdout).expect("the seeded world"),
+        itstack,
+    }
 }
 
 /// The seeded stack, or `None` when `ISIS_SDK_IT_ISSUER` is not set and the scenarios skip.
@@ -98,215 +157,4 @@ pub fn stack() -> Option<&'static Stack> {
                 .then(build_and_seed)
         })
         .as_ref()
-}
-
-/// Routes requests for `*.sdk.test` hosts through Envoy with the original host kept in `Host`.
-pub struct EnvoyClient {
-    envoy: String,
-    inner: ReqwestClient,
-}
-
-impl EnvoyClient {
-    pub fn new(world: &World) -> Arc<Self> {
-        let inner = ReqwestClient::with_timeout(std::time::Duration::from_secs(20))
-            .expect("a reqwest client");
-        Arc::new(Self {
-            envoy: world.origins.envoy.trim_end_matches('/').to_owned(),
-            inner,
-        })
-    }
-}
-
-impl HttpClient for EnvoyClient {
-    fn send(
-        &self,
-        request: Request<Bytes>,
-    ) -> BoxFuture<'_, Result<http::Response<Bytes>, HttpError>> {
-        let fixture = request
-            .uri()
-            .host()
-            .is_some_and(|host| host.ends_with(FIXTURE_HOST_SUFFIX));
-        if !fixture {
-            return self.inner.send(request);
-        }
-        let (mut parts, body) = request.into_parts();
-        let authority = parts
-            .uri
-            .authority()
-            .map(ToString::to_string)
-            .unwrap_or_default();
-        let path = parts
-            .uri
-            .path_and_query()
-            .map(ToString::to_string)
-            .unwrap_or_else(|| "/".to_owned());
-        parts.uri = format!("{}{path}", self.envoy)
-            .parse()
-            .expect("an Envoy URL");
-        parts.headers.insert(
-            http::header::HOST,
-            HeaderValue::from_str(&authority).expect("a host header"),
-        );
-        self.inner.send(Request::from_parts(parts, body))
-    }
-}
-
-pub async fn issuer_for(world: &World) -> Issuer {
-    let options = IssuerOptions::new()
-        .http_client(EnvoyClient::new(world))
-        .allow_insecure_requests();
-    Issuer::discover(&world.origins.issuer, options)
-        .await
-        .expect("discovery through Envoy")
-}
-
-/// The application Envoy forwards to: it verifies the assertion for the host it is addressed as.
-pub struct Upstream {
-    observed: Arc<Mutex<Vec<Caller>>>,
-    shutdown: Option<oneshot::Sender<()>>,
-}
-
-struct UpstreamState {
-    gates: HashMap<String, Gate>,
-    observed: Arc<Mutex<Vec<Caller>>>,
-}
-
-async fn admit(State(state): State<Arc<UpstreamState>>, request: Request<Body>) -> Response {
-    let host = request
-        .headers()
-        .get(http::header::HOST)
-        .and_then(|host| host.to_str().ok())
-        .unwrap_or("")
-        .to_owned();
-    let Some(gate) = state.gates.get(&host) else {
-        return reply(StatusCode::MISDIRECTED_REQUEST);
-    };
-    match gate.verify(request.headers()).await {
-        Ok(caller) => {
-            state
-                .observed
-                .lock()
-                .expect("the observed callers")
-                .push(caller);
-            reply(StatusCode::OK)
-        }
-        Err(error) => gate.refusal(&error).into_response().map(Body::from),
-    }
-}
-
-fn reply(status: StatusCode) -> Response {
-    let mut response = Response::new(Body::empty());
-    *response.status_mut() = status;
-    response
-}
-
-impl Upstream {
-    pub async fn start(world: &World, issuer: &Issuer) -> Self {
-        let gates = [
-            &world.applications.plain.host,
-            &world.applications.vault.host,
-        ]
-        .into_iter()
-        .map(|host| {
-            (
-                host.clone(),
-                issuer.gate(&format!("https://{host}")).expect("a gate"),
-            )
-        })
-        .collect();
-        let observed = Arc::new(Mutex::new(Vec::new()));
-        let state = Arc::new(UpstreamState {
-            gates,
-            observed: observed.clone(),
-        });
-        let listener = TcpListener::bind(&world.origins.upstream_address)
-            .await
-            .expect("the upstream listener");
-        let (shutdown, stop) = oneshot::channel();
-        let app = Router::new().fallback(admit).with_state(state);
-        tokio::spawn(async move {
-            let _ = axum::serve(listener, app)
-                .with_graceful_shutdown(async {
-                    let _ = stop.await;
-                })
-                .await;
-        });
-        Self {
-            observed,
-            shutdown: Some(shutdown),
-        }
-    }
-
-    pub fn count(&self) -> usize {
-        self.observed.lock().expect("the observed callers").len()
-    }
-
-    pub fn take(&self) -> Option<Caller> {
-        let mut observed = self.observed.lock().expect("the observed callers");
-        (!observed.is_empty()).then(|| observed.remove(0))
-    }
-}
-
-impl Drop for Upstream {
-    fn drop(&mut self) {
-        if let Some(shutdown) = self.shutdown.take() {
-            let _ = shutdown.send(());
-        }
-    }
-}
-
-pub struct Reply {
-    pub status: u16,
-}
-
-pub async fn send_through_envoy(
-    world: &World,
-    host: &str,
-    path: &str,
-    authorization: Option<&str>,
-) -> Reply {
-    let mut request = Request::builder()
-        .method("GET")
-        .uri(format!(
-            "{}{path}",
-            world.origins.envoy.trim_end_matches('/')
-        ))
-        .header(http::header::HOST, host);
-    if let Some(authorization) = authorization {
-        request = request.header(http::header::AUTHORIZATION, authorization);
-    }
-    let client =
-        ReqwestClient::with_timeout(std::time::Duration::from_secs(20)).expect("a reqwest client");
-    let response = client
-        .send(request.body(Bytes::new()).expect("a request"))
-        .await
-        .expect("Envoy answers");
-    Reply {
-        status: response.status().as_u16(),
-    }
-}
-
-pub async fn send_to_upstream(world: &World, host: &str, headers: &[(&str, &str)]) -> Reply {
-    let port = world
-        .origins
-        .upstream_address
-        .rsplit(':')
-        .next()
-        .unwrap_or("0");
-    let mut request = Request::builder()
-        .method("GET")
-        .uri(format!("http://127.0.0.1:{port}/photos"))
-        .header(http::header::HOST, host);
-    for (name, value) in headers {
-        request = request.header(*name, *value);
-    }
-    let client =
-        ReqwestClient::with_timeout(std::time::Duration::from_secs(20)).expect("a reqwest client");
-    let response = client
-        .send(request.body(Bytes::new()).expect("a request"))
-        .await
-        .expect("the upstream answers");
-    Reply {
-        status: response.status().as_u16(),
-    }
 }
