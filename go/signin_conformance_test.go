@@ -162,7 +162,7 @@ func TestProfileVectorsVerifyTheRefreshedIDToken(t *testing.T) {
 				TokenEndpoint:         signInExampleIssuer + "/token",
 				AuthorizationEndpoint: signInExampleIssuer + "/authorize",
 			}, definition.Audience, WithHTTPClient(client), WithProfile(vectorProfile(t, definition)), WithLeeway(vectorLeeway), WithClock(func() time.Time { return time.Unix(entry.VerifyAt, 0) }))
-			refreshed, err := app.Refresh(context.Background(), "refresh")
+			refreshed, err := app.Refresh(context.Background(), "refresh", entry.ExpectedSubject)
 			if entry.Expected != "accepted" {
 				if err == nil {
 					t.Fatal("the refresh response was accepted")

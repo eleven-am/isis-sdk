@@ -173,4 +173,4 @@ func scopesOf(token *oauth2.Token) []string {
 	return strings.Fields(text)
 }
 
-var errNoRefreshToken = errors.New("isis: a refresh token is required")
+var errRefreshArguments = errors.New("isis: a refresh token and the expected subject are required")

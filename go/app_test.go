@@ -278,14 +278,14 @@ func TestRefreshReturnsRotatedRefreshToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := signedIn.Tokens.RefreshToken
-	refreshed, err := w.app.Refresh(t.Context(), original)
+	refreshed, err := w.app.Refresh(t.Context(), original, signedIn.Caller.Subject)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if refreshed.RefreshToken == "" || refreshed.RefreshToken == original || refreshed.AccessToken == signedIn.Tokens.AccessToken {
 		t.Fatalf("tokens were not rotated: %+v", refreshed)
 	}
-	_, err = w.app.Refresh(t.Context(), original)
+	_, err = w.app.Refresh(t.Context(), original, signedIn.Caller.Subject)
 	var oauthFailure *isis.OAuthError
 	if !errors.As(err, &oauthFailure) || oauthFailure.Code != "invalid_grant" || oauthFailure.Status != http.StatusBadRequest {
 		t.Fatalf("replayed refresh token accepted: %v", err)
@@ -417,7 +417,7 @@ func TestPublicClientSignsInWithPKCEOnlyAndRefreshes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken); err != nil {
+	if _, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken, signedIn.Caller.Subject); err != nil {
 		t.Fatal(err)
 	}
 	requests := w.fake.Requests()
@@ -484,5 +484,17 @@ func TestSignInBoundsTheACRValuesKeptInTheFlowCookie(t *testing.T) {
 	err := w.app.SignIn(recorder, httptest.NewRequest(http.MethodGet, "https://app.example.com/login", nil), isis.SignIn{ACRValues: []string{strings.Repeat("a", 128), strings.Repeat("b", 128)}})
 	if !errors.Is(err, isis.ErrInvalidACRValues) || len(recorder.Result().Cookies()) != 0 {
 		t.Fatalf("oversized ACRValues accepted: error %v", err)
+	}
+}
+
+func TestRefreshRequiresTheExpectedSubject(t *testing.T) {
+	w := newAppWorld(t)
+	location, cookie := w.startSignIn(t, isis.SignIn{})
+	signedIn, err := w.complete(t, w.fake.Authorize(location, ada), cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.app.Refresh(t.Context(), signedIn.Tokens.RefreshToken, ""); err == nil {
+		t.Fatal("a refresh without the expected subject was accepted")
 	}
 }
