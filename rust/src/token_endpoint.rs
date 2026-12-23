@@ -33,7 +33,7 @@ impl TokenType {
 }
 
 /// The tokens a token endpoint issued.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Tokens {
     /// The access token.
     pub access_token: String,
@@ -47,6 +47,17 @@ pub struct Tokens {
     pub scopes: Vec<String>,
     /// The ID token; empty when none was issued.
     pub id_token: String,
+}
+
+impl std::fmt::Debug for Tokens {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Tokens")
+            .field("token_type", &self.token_type)
+            .field("expires_at", &self.expires_at)
+            .field("scopes", &self.scopes)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Deserialize)]

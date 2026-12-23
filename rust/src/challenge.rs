@@ -10,6 +10,7 @@ use crate::error::OAuthError;
 
 pub(crate) const SCHEME_BEARER: &str = "Bearer";
 pub(crate) const SCHEME_DPOP: &str = "DPoP";
+pub(crate) const CODE_USE_DPOP_NONCE: &str = "use_dpop_nonce";
 pub(crate) const CODE_INVALID_TOKEN: &str = "invalid_token";
 pub(crate) const CODE_INVALID_DPOP_PROOF: &str = "invalid_dpop_proof";
 pub(crate) const CODE_INSUFFICIENT_SCOPE: &str = "insufficient_scope";

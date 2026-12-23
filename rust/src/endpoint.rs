@@ -1,5 +1,6 @@
 //! A form POST to an endpoint of the issuer, authenticated as the client.
 
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use bytes::Bytes;
@@ -7,12 +8,16 @@ use http::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue};
 use http::{Method, Request, StatusCode};
 use serde::Deserialize;
 
-use crate::challenge::parse_challenge;
+use crate::challenge::{CODE_USE_DPOP_NONCE, parse_challenge};
 use crate::client_auth::{ClientAuth, ClientRequest};
+use crate::dpop::Prover;
 use crate::error::{Error, OAuthError};
 use crate::form::{Form, encode};
 use crate::http_client::send_limited;
 use crate::issuer::Issuer;
+
+const DPOP: &str = "dpop";
+pub(crate) const DPOP_NONCE: &str = "dpop-nonce";
 
 /// An endpoint the client calls with its credentials.
 pub(crate) struct Endpoint {
@@ -21,6 +26,7 @@ pub(crate) struct Endpoint {
     client_id: String,
     auth: ClientAuth,
     post_secret: bool,
+    dpop: Option<Arc<Prover>>,
 }
 
 /// What an endpoint answered.
@@ -40,6 +46,13 @@ struct ErrorBody {
 }
 
 impl EndpointResponse {
+    /// Whether the endpoint refused the request only for lack of the nonce it just supplied.
+    fn demands_nonce(&self) -> bool {
+        self.status.as_u16() >= 400
+            && self.headers.contains_key(DPOP_NONCE)
+            && self.failure().code == CODE_USE_DPOP_NONCE
+    }
+
     /// The OAuth error the response carries. A response without an `error` member is reported as
     /// `invalid_response`; a step-up challenge adds its `max_age` and `acr_values`.
     pub(crate) fn failure(&self) -> OAuthError {
@@ -78,7 +91,14 @@ impl Endpoint {
             client_id: client_id.to_owned(),
             post_secret: issuer.profile().posts_client_secret(advertised_methods),
             auth,
+            dpop: None,
         }
+    }
+
+    /// The same endpoint, with each request carrying a DPoP proof from `prover`.
+    pub(crate) fn with_dpop(mut self, prover: Arc<Prover>) -> Self {
+        self.dpop = Some(prover);
+        self
     }
 
     /// The current time of the issuer's clock.
@@ -86,13 +106,22 @@ impl Endpoint {
         self.issuer.now()
     }
 
-    /// Posts `form` with the client's credentials added.
+    /// Posts `form` with the client's credentials added; a DPoP endpoint that demands a nonce gets
+    /// the request once more with it.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Http`] when no response is obtained, and [`Error::Configuration`] when
     /// the credentials cannot be applied.
-    pub(crate) async fn post(&self, mut form: Form) -> Result<EndpointResponse, Error> {
+    pub(crate) async fn post(&self, form: Form) -> Result<EndpointResponse, Error> {
+        let response = self.attempt(form.clone()).await?;
+        if self.dpop.is_some() && response.demands_nonce() {
+            return self.attempt(form).await;
+        }
+        Ok(response)
+    }
+
+    async fn attempt(&self, mut form: Form) -> Result<EndpointResponse, Error> {
         form.insert("client_id".to_owned(), self.client_id.clone());
         let mut headers = HeaderMap::new();
         headers.insert(
@@ -111,6 +140,14 @@ impl Endpoint {
             form: &mut form,
             headers: &mut headers,
         })?;
+        if let Some(prover) = &self.dpop {
+            let proof = prover.proof("POST", &self.url, "", self.issuer.now())?;
+            headers.insert(
+                DPOP,
+                HeaderValue::from_str(&proof)
+                    .map_err(|_| Error::configuration("the DPoP proof is not a header value"))?,
+            );
+        }
         let mut request = Request::builder()
             .method(Method::POST)
             .uri(&self.url)
@@ -119,6 +156,14 @@ impl Endpoint {
         request.headers_mut().extend(headers);
         let response = send_limited(self.issuer.http(), request).await?;
         let (parts, body) = response.into_parts();
+        if let Some(prover) = &self.dpop {
+            let nonce = parts
+                .headers
+                .get(DPOP_NONCE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("");
+            prover.remember(&self.url, nonce);
+        }
         Ok(EndpointResponse {
             status: parts.status,
             headers: parts.headers,

@@ -27,6 +27,7 @@ struct Inner {
     url: String,
     metadata: IssuerMetadata,
     open_id_connect: bool,
+    allow_insecure_requests: bool,
     http: Arc<dyn HttpClient>,
     proofs: ProofVerifier,
     algorithms: Vec<SigAlg>,
@@ -106,6 +107,7 @@ impl Issuer {
                 url: metadata.issuer.clone(),
                 metadata,
                 open_id_connect,
+                allow_insecure_requests: options.allow_insecure_requests,
                 http: options.http_client,
                 proofs: ProofVerifier::new(options.replay_store, options.clock.clone()),
                 algorithms,
@@ -138,6 +140,10 @@ impl Issuer {
 
     pub(crate) fn is_open_id_connect(&self) -> bool {
         self.inner.open_id_connect
+    }
+
+    pub(crate) fn allows_insecure_requests(&self) -> bool {
+        self.inner.allow_insecure_requests
     }
 
     pub(crate) fn http(&self) -> &dyn HttpClient {
