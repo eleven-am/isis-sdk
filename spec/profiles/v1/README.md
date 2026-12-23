@@ -103,7 +103,7 @@ Token parameter names that are refused, compared exactly: `grant_type`, `client_
 
 ## Refresh
 
-`{name, profile, idToken, accessToken, verifyAt, expected}`: the refresh response carries `idToken` when present, and `accessToken` when the case depends on it (any value otherwise). The client id is the profile's `audience`. `expected` is `accepted`, a refresh whose result exposes no ID token, or a negative code.
+`{name, profile, expectedSubject, idToken, accessToken, verifyAt, expected}`: `expectedSubject` is the subject of the sign-in being refreshed. The refresh response carries `idToken` when present, and `accessToken` when the case depends on it (any value otherwise). The client id is the profile's `audience`. `expected` is `accepted`, a refresh whose result exposes no ID token, or a negative code; an ID token whose `sub` differs from `expectedSubject` is refused as `subject_mismatch`.
 
 ## Challenges
 
