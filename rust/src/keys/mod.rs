@@ -11,29 +11,20 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use futures_util::future::{BoxFuture, FutureExt, Shared};
 use http::{Method, StatusCode};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::error::Error;
 use crate::http_client::{HttpClient, json_request, send_limited};
 use crate::jose::alg::SigAlg;
 use crate::jose::compact::Compact;
-use crate::jose::public_key::PublicKey;
+
+mod snapshot;
+
+use snapshot::{PublishedKey, Snapshot, published_key};
 
 pub(crate) const DEFAULT_KEY_MAX_AGE: Duration = Duration::from_secs(5 * 60);
 pub(crate) const DEFAULT_KEY_REFETCH_INTERVAL: Duration = Duration::from_secs(30);
 pub(crate) const DEFAULT_KEY_EXPIRY: Duration = Duration::from_secs(10 * 60);
-
-struct PublishedKey {
-    key_id: Option<String>,
-    algorithm: Option<String>,
-    key: PublicKey,
-}
-
-struct Snapshot {
-    keys: Vec<PublishedKey>,
-    fetched_at: Instant,
-    version: u64,
-}
 
 type Download = Shared<BoxFuture<'static, Result<Arc<Snapshot>, String>>>;
 
@@ -244,51 +235,5 @@ impl Inner {
         } else {
             Ok(keys)
         }
-    }
-}
-
-fn published_key(jwk: &Map<String, Value>) -> Option<PublishedKey> {
-    if jwk.get("use").and_then(Value::as_str) == Some("enc") {
-        return None;
-    }
-    Some(PublishedKey {
-        key_id: jwk.get("kid").and_then(Value::as_str).map(str::to_owned),
-        algorithm: jwk.get("alg").and_then(Value::as_str).map(str::to_owned),
-        key: PublicKey::from_jwk(jwk)?,
-    })
-}
-
-impl Snapshot {
-    fn verify(&self, compact: &Compact<'_>, algorithm: SigAlg) -> Result<(), Error> {
-        let key_id = compact.key_id();
-        let verified = self.candidates(key_id).any(|published| {
-            published
-                .algorithm
-                .as_deref()
-                .is_none_or(|declared| declared == algorithm.name())
-                && published.key.verify(
-                    algorithm,
-                    compact.signing_input.as_bytes(),
-                    &compact.signature,
-                )
-        });
-        if verified {
-            Ok(())
-        } else {
-            Err(Error::token(
-                crate::error::TokenFailure::BadSignature,
-                format!("no published key verifies the signature (kid {key_id:?})"),
-            ))
-        }
-    }
-
-    fn candidates<'snapshot>(
-        &'snapshot self,
-        key_id: &'snapshot str,
-    ) -> impl Iterator<Item = &'snapshot PublishedKey> {
-        let single = self.keys.len() == 1 && key_id.is_empty();
-        self.keys.iter().filter(move |published| {
-            single || (!key_id.is_empty() && published.key_id.as_deref() == Some(key_id))
-        })
     }
 }
