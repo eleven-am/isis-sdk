@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+Applies to the Go module (`go/v0.5.0`), the TypeScript package (`ts/v0.5.0`) and the Rust crate (`rust/v0.5.0`).
+
+### Breaking
+
+- `Refresh` / `refresh` takes the subject of the sign-in being refreshed. An ID token in the answer whose `sub` differs fails with `ErrSubjectMismatch` / `SubjectMismatchError` / `Error::SubjectMismatch` and no tokens are returned (OpenID Connect Core section 12.2). An answer without an ID token is accepted, and an empty expected subject is a configuration error. `auth_time` equality and the nonce are not compared.
+
+Migration: pass the subject from sign-in.
+
+- Go: `app.Refresh(ctx, refreshToken, signedIn.Caller.Subject)`
+- TypeScript: `await app.refresh(refreshToken, signedIn.caller.subject)`
+- Rust: `app.refresh(&refresh_token, &signed_in.caller.subject).await`
+
+### Changed
+
+- The `profiles v1` refresh vectors name `expectedSubject` on every case and add `subject_mismatch` and `subject_match_without_id_token`.
+- The subject mismatch errors no longer say they concern UserInfo only.
+
 ## 0.4.0
 
 Applies to the Go module (`go/v0.4.0`), the TypeScript package (`ts/v0.4.0`) and the Rust crate (`rust/v0.4.0`).
