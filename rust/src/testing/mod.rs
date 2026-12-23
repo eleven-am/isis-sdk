@@ -4,8 +4,10 @@
 //! verify against it, so applications can test their gate, resource and sign-in code. Available
 //! with the `testing` feature.
 
+mod dpop;
 mod issuer;
 mod mint;
 
+pub use dpop::dpop_proof;
 pub use issuer::FakeIssuer;
-pub use mint::TYPE_ASSERTION;
+pub use mint::{TYPE_ACCESS_TOKEN, TYPE_ASSERTION};

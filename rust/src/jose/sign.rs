@@ -1,6 +1,5 @@
 //! Signing keys for client assertions and DPoP proofs.
 
-#[cfg(feature = "testing")]
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::rsa::KeySize;
 use aws_lc_rs::signature::{
@@ -162,7 +161,8 @@ impl SigningKey {
             .ok_or_else(|| unusable("thumbprint unavailable"))
     }
 
-    #[cfg(feature = "testing")]
+    /// Signs `claims` as a compact JWS whose header carries the `typ`, the `kid` when there is one
+    /// and, when `embed_jwk` is set, the public key.
     pub(crate) fn sign_jws(
         &self,
         token_type: &str,
@@ -184,7 +184,6 @@ impl SigningKey {
         Ok(format!("{signing_input}.{}", b64::encode(signature)))
     }
 
-    #[cfg(feature = "testing")]
     fn sign_bytes(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
         match &self.pair {
             Pair::Rsa(pair) => {

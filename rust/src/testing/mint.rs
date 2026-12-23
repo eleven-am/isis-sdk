@@ -8,6 +8,9 @@ use super::FakeIssuer;
 use crate::caller::Caller;
 use crate::error::Error;
 
+/// The `typ` of an access token.
+pub const TYPE_ACCESS_TOKEN: &str = crate::profile::TYPE_ACCESS_TOKEN;
+
 /// The `typ` of an isis gate assertion.
 pub const TYPE_ASSERTION: &str = crate::profile::TYPE_ASSERTION;
 
@@ -50,6 +53,26 @@ impl FakeIssuer {
         let mut claims = self.standard_claims(audience, Duration::from_secs(60));
         caller_claims(&mut claims, caller);
         self.sign(TYPE_ASSERTION, claims)
+    }
+
+    /// An access token for `caller` addressed to `audience`, bound to the DPoP key with
+    /// `thumbprint` when one is given.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Configuration`] when signing fails.
+    pub fn access_token_for(
+        &self,
+        audience: &str,
+        caller: &Caller,
+        thumbprint: Option<&str>,
+    ) -> Result<String, Error> {
+        let mut claims = self.standard_claims(audience, Duration::from_secs(300));
+        caller_claims(&mut claims, caller);
+        if let Some(thumbprint) = thumbprint {
+            claims.insert("cnf".to_owned(), json!({ "jkt": thumbprint }));
+        }
+        self.sign(TYPE_ACCESS_TOKEN, claims)
     }
 }
 

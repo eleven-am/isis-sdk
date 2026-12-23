@@ -5,5 +5,7 @@
 //! axum, read it with `Extension<Caller>`.
 
 mod gate;
+mod resource;
 
 pub use gate::{GateLayer, GateService};
+pub use resource::{ResourceLayer, ResourceService};

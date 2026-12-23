@@ -5,7 +5,7 @@ mod support;
 use std::collections::HashMap;
 
 use http::{HeaderMap, HeaderValue};
-use isis_sdk::{Caller, Credential, Error, Issuer, IssuerOptions, TokenFailure};
+use isis_sdk::{Caller, Credential, Error, Issuer, IssuerOptions, ResourceConfig, TokenFailure};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use support::{
@@ -127,4 +127,43 @@ async fn negative_vectors_fail_with_their_named_reason() {
 #[test]
 fn an_empty_vector_file_is_refused() {
     assert!(decode_vectors::<Vector>(b"[]").is_err());
+}
+
+#[tokio::test]
+async fn access_tokens_decode_to_the_expected_callers() {
+    for entry in read_vectors::<Vector>(&["vectors", "v1", "access_token_positive.json"]) {
+        let resource = vector_issuer(&entry.verify.at)
+            .await
+            .resource(ResourceConfig::new(entry.verify.aud.clone()))
+            .expect("a resource");
+        let (parts, ()) = http::Request::get(&entry.verify.aud)
+            .header("authorization", format!("Bearer {}", entry.token))
+            .body(())
+            .expect("a request")
+            .into_parts();
+        let outcome = resource.verify(&parts).await;
+        if entry.expected_claims.contains_key("cnf") {
+            let error = outcome.expect_err(&entry.name);
+            assert_eq!(
+                error.token_failure(),
+                Some(TokenFailure::SenderConstrained),
+                "{}: {error}",
+                entry.name
+            );
+            continue;
+        }
+        let got = outcome.unwrap_or_else(|error| panic!("{}: {error}", entry.name));
+        assert_eq!(
+            shape_of(&got),
+            expected_caller(&entry.expected_claims, Credential::Oauth),
+            "{}",
+            entry.name
+        );
+        assert_eq!(
+            got.raw_claims(),
+            &payload_of(&entry.token),
+            "{}: raw claims",
+            entry.name
+        );
+    }
 }

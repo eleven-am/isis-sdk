@@ -6,7 +6,9 @@ mod support;
 use std::collections::HashMap;
 
 use http::{HeaderMap, HeaderName, HeaderValue};
-use isis_sdk::{Caller, Error, Issuer, IssuerMetadata, IssuerOptions, Profile, StandardProfile};
+use isis_sdk::{
+    Caller, Error, Issuer, IssuerMetadata, IssuerOptions, Profile, ResourceConfig, StandardProfile,
+};
 use serde::Deserialize;
 use serde_json::Value;
 use std::time::Duration;
@@ -99,6 +101,20 @@ async fn run(definition: &ProfileDefinition, case: &Case) -> Option<Result<Calle
                 HeaderValue::from_str(&case.token).expect("a header value"),
             );
             Some(gate.verify(&headers).await)
+        }
+        "access" => {
+            let resource = issuer
+                .resource(
+                    ResourceConfig::new("https://api.example.test/v1")
+                        .audience(&definition.audience),
+                )
+                .expect("a resource");
+            let (parts, ()) = http::Request::get("https://api.example.test/v1")
+                .header("authorization", format!("Bearer {}", case.token))
+                .body(())
+                .expect("a request")
+                .into_parts();
+            Some(resource.verify(&parts).await)
         }
         _ => None,
     }

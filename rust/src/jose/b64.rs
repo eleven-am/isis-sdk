@@ -21,3 +21,9 @@ pub(crate) fn encode(bytes: impl AsRef<[u8]>) -> String {
 pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
     LENIENT.decode(text).ok()
 }
+
+/// Decodes base64url that is in its one canonical spelling: no padding, no non-zero trailing bits.
+pub(crate) fn decode_canonical(text: &str) -> Option<Vec<u8>> {
+    let decoded = URL_SAFE_NO_PAD.decode(text).ok()?;
+    (URL_SAFE_NO_PAD.encode(&decoded) == text).then_some(decoded)
+}

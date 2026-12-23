@@ -34,6 +34,7 @@ pub(crate) struct CallerClaims {
     expires: Option<f64>,
     auth_time: Option<f64>,
     acr: String,
+    thumbprint: String,
     payload: Arc<Map<String, Value>>,
 }
 
@@ -98,9 +99,8 @@ impl CallerClaims {
     pub(crate) fn decode(profile: &Profile, payload: Map<String, Value>) -> Result<Self, Error> {
         let (groups, groups_stated) =
             groups_at(&payload, profile.groups_path(), profile.is_standard())?;
-        if matches!(payload.get("cnf"), Some(Value::Object(_)))
-            && nested_text(&payload, "cnf", "jkt")?.is_empty()
-        {
+        let thumbprint = nested_text(&payload, "cnf", "jkt")?;
+        if matches!(payload.get("cnf"), Some(Value::Object(_))) && thumbprint.is_empty() {
             return Err(Error::malformed("cnf must carry a jkt"));
         }
         Ok(Self {
@@ -127,7 +127,22 @@ impl CallerClaims {
             expires: numeric_date(&payload, "exp")?,
             auth_time: numeric_date(&payload, "auth_time")?,
             acr: text(&payload, "acr")?,
+            thumbprint,
             payload: Arc::new(payload),
+        })
+    }
+
+    /// The thumbprint of the key the token is bound to (`cnf.jkt`); empty for a bearer token.
+    pub(crate) fn thumbprint(&self) -> &str {
+        &self.thumbprint
+    }
+
+    /// Whether the payload carries a claim only an ID token has (`nonce`, `at_hash`, `c_hash`).
+    pub(crate) fn carries_identity_token_claims(&self) -> bool {
+        ["nonce", "at_hash", "c_hash"].iter().any(|name| {
+            self.payload
+                .get(*name)
+                .is_some_and(|value| !value.is_null())
         })
     }
 

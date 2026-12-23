@@ -303,3 +303,21 @@ pub fn vector_code(error: &isis_sdk::Error) -> String {
         other => format!("unclassified: {other}"),
     }
 }
+
+pub type Sent = Vec<(http::HeaderMap, Bytes)>;
+
+pub fn capture(sent: &Arc<Mutex<Sent>>, request: &Request<Bytes>) {
+    sent.lock()
+        .expect("the sent log")
+        .push((request.headers().clone(), request.body().clone()));
+}
+
+pub fn form_of(body: &Bytes) -> std::collections::HashMap<String, String> {
+    url_pairs(std::str::from_utf8(body).expect("a text form"))
+}
+
+fn url_pairs(text: &str) -> std::collections::HashMap<String, String> {
+    form_urlencoded::parse(text.as_bytes())
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect()
+}
