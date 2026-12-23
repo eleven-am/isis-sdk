@@ -14,7 +14,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub use metadata::IssuerMetadata;
 pub use options::{Clock, IssuerOptions};
 
+use crate::dpop::ProofVerifier;
 use crate::error::Error;
+use crate::http_client::HttpClient;
 use crate::jose::alg::SigAlg;
 use crate::keys::KeySet;
 use crate::profile::Profile;
@@ -23,6 +25,9 @@ use options::ResolvedOptions;
 
 struct Inner {
     url: String,
+    metadata: IssuerMetadata,
+    http: Arc<dyn HttpClient>,
+    proofs: ProofVerifier,
     algorithms: Vec<SigAlg>,
     leeway: Duration,
     clock: Clock,
@@ -86,14 +91,17 @@ impl Issuer {
             .signing_algorithms(&metadata.signing_algorithms)?;
         let keys = KeySet::new(
             metadata.jwks_uri.clone(),
-            options.http_client,
+            options.http_client.clone(),
             options.key_max_age,
             options.key_refetch_interval,
             options.key_expiry,
         );
         Ok(Self {
             inner: Arc::new(Inner {
-                url: metadata.issuer,
+                url: metadata.issuer.clone(),
+                metadata,
+                http: options.http_client,
+                proofs: ProofVerifier::new(options.replay_store, options.clock.clone()),
                 algorithms,
                 leeway: options.leeway,
                 clock: options.clock,
@@ -116,6 +124,18 @@ impl Issuer {
     /// Returns [`Error::KeysUnavailable`] when the key set cannot be read.
     pub async fn ready(&self) -> Result<(), Error> {
         self.inner.keys.ready().await
+    }
+
+    pub(crate) fn metadata(&self) -> &IssuerMetadata {
+        &self.inner.metadata
+    }
+
+    pub(crate) fn http(&self) -> &dyn HttpClient {
+        self.inner.http.as_ref()
+    }
+
+    pub(crate) fn proofs(&self) -> &ProofVerifier {
+        &self.inner.proofs
     }
 
     pub(crate) fn algorithms(&self) -> &[SigAlg] {

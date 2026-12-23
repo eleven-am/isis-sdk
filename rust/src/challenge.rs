@@ -10,6 +10,22 @@ use crate::error::OAuthError;
 
 pub(crate) const SCHEME_BEARER: &str = "Bearer";
 pub(crate) const SCHEME_DPOP: &str = "DPoP";
+pub(crate) const CODE_INVALID_TOKEN: &str = "invalid_token";
+pub(crate) const CODE_INVALID_DPOP_PROOF: &str = "invalid_dpop_proof";
+pub(crate) const CODE_INSUFFICIENT_SCOPE: &str = "insufficient_scope";
+
+/// Formats a challenge: the scheme followed by its parameters as quoted strings. A parameter with
+/// an empty value is left out.
+pub(crate) fn format_challenge(scheme: &str, parameters: &[(&str, &str)]) -> String {
+    let mut challenge = scheme.to_owned();
+    let mut separator = " ";
+    for (name, value) in parameters.iter().filter(|(_, value)| !value.is_empty()) {
+        let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+        challenge.push_str(&format!("{separator}{name}=\"{escaped}\""));
+        separator = ", ";
+    }
+    challenge
+}
 
 /// Reads the first Bearer or DPoP challenge that carries an `error` from the `WWW-Authenticate`
 /// headers of a response.

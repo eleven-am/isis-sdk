@@ -7,6 +7,7 @@ use crate::error::Error;
 use crate::http_client::HttpClient;
 use crate::keys::{DEFAULT_KEY_EXPIRY, DEFAULT_KEY_MAX_AGE, DEFAULT_KEY_REFETCH_INTERVAL};
 use crate::profile::Profile;
+use crate::replay::{CappedReplayStore, ReplayStore};
 
 const DEFAULT_LEEWAY: Duration = Duration::from_secs(30);
 
@@ -18,6 +19,7 @@ pub type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
 #[derive(Clone)]
 pub struct IssuerOptions {
     http_client: Option<Arc<dyn HttpClient>>,
+    replay_store: Option<Arc<dyn ReplayStore>>,
     leeway: Duration,
     clock: Clock,
     profile: Profile,
@@ -31,6 +33,7 @@ impl Default for IssuerOptions {
     fn default() -> Self {
         Self {
             http_client: None,
+            replay_store: None,
             leeway: DEFAULT_LEEWAY,
             clock: Arc::new(SystemTime::now),
             profile: Profile::isis(),
@@ -45,6 +48,7 @@ impl Default for IssuerOptions {
 /// Settings after defaults and consistency checks.
 pub(crate) struct ResolvedOptions {
     pub(crate) http_client: Arc<dyn HttpClient>,
+    pub(crate) replay_store: Arc<dyn ReplayStore>,
     pub(crate) leeway: Duration,
     pub(crate) clock: Clock,
     pub(crate) profile: Profile,
@@ -65,6 +69,13 @@ impl IssuerOptions {
     /// Sends every request through `client` instead of the default reqwest client.
     pub fn http_client(mut self, client: Arc<dyn HttpClient>) -> Self {
         self.http_client = Some(client);
+        self
+    }
+
+    /// Records accepted DPoP proofs in `store` instead of the process-wide in-memory store. A
+    /// deployment with several replicas needs a shared store.
+    pub fn replay_store(mut self, store: Arc<dyn ReplayStore>) -> Self {
+        self.replay_store = Some(store);
         self
     }
 
@@ -123,8 +134,12 @@ impl IssuerOptions {
                 self.key_expiry, self.key_max_age
             )));
         }
+        let replay_store = self
+            .replay_store
+            .unwrap_or_else(|| Arc::new(CappedReplayStore::process(self.clock.clone())));
         Ok(ResolvedOptions {
             http_client: default_client(self.http_client)?,
+            replay_store,
             leeway: self.leeway,
             clock: self.clock,
             profile: self.profile,

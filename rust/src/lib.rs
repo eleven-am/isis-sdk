@@ -5,6 +5,8 @@
 //!
 //! - **Gate**: an application behind the isis proxy verifies the forwarded identity assertion
 //!   ([`Issuer::gate`]).
+//! - **Resource**: an API verifies Bearer and DPoP access tokens, optionally through introspection
+//!   ([`Issuer::resource`]).
 //!
 //! Every role yields the same [`Caller`]. Signing keys are cached; during an issuer outage
 //! verification continues on the last fetched keys for ten minutes, then fails closed.
@@ -20,7 +22,11 @@
 mod address;
 mod caller;
 mod challenge;
+mod client_auth;
+mod dpop;
+mod endpoint;
 mod error;
+mod form;
 mod gate;
 mod http_client;
 mod issuer;
@@ -28,6 +34,9 @@ mod jose;
 mod keys;
 mod profile;
 mod refusal;
+mod replay;
+mod resource;
+mod target;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod token;
@@ -36,6 +45,7 @@ pub mod tower;
 
 pub use caller::{Caller, Credential, Person, Service, SubjectKind};
 pub use challenge::parse_challenge;
+pub use client_auth::ClientAuth;
 pub use error::{Error, HttpError, OAuthError, ProofReason, ReplayError, TokenFailure};
 pub use gate::Gate;
 pub use http_client::HttpClient;
@@ -45,3 +55,5 @@ pub use issuer::{Clock, Issuer, IssuerMetadata, IssuerOptions};
 pub use jose::SigningKey;
 pub use profile::{AssertionAudience, Profile, StandardProfile};
 pub use refusal::Refusal;
+pub use replay::{CappedReplayStore, ReplayStore};
+pub use resource::{Introspection, PublicUrl, Requirement, Resource, ResourceConfig};

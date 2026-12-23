@@ -280,6 +280,10 @@ impl Error {
         }
     }
 
+    pub(crate) fn proof(reason: ProofReason, detail: impl Into<String>) -> Self {
+        Self::token(TokenFailure::DpopProof(reason), detail)
+    }
+
     pub(crate) fn malformed(detail: impl Into<String>) -> Self {
         Self::token(TokenFailure::Malformed, detail)
     }

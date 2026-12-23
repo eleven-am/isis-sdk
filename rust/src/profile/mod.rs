@@ -11,6 +11,7 @@ use crate::jose::alg::{SUPPORTED, SigAlg};
 
 pub(crate) const TYPE_ASSERTION: &str = "isis-assertion+jwt";
 pub(crate) const TYPE_JWT: &str = "JWT";
+pub(crate) const TYPE_ACCESS_TOKEN: &str = "at+jwt";
 const DEFAULT_GROUPS_CLAIM: &str = "groups";
 const ISIS_ASSERTION_HEADER: &str = "x-isis-assertion";
 
@@ -56,9 +57,11 @@ pub struct StandardProfile {
 pub struct Profile {
     kind: Kind,
     algorithms: Option<Vec<SigAlg>>,
+    access_token_types: Vec<String>,
     assertion_type: String,
     assertion_header: String,
     groups_path: Vec<String>,
+    client_assertion_audience: AssertionAudience,
 }
 
 impl Profile {
@@ -68,9 +71,11 @@ impl Profile {
         Self {
             kind: Kind::Isis,
             algorithms: Some(vec![SigAlg::Rs256]),
+            access_token_types: vec![TYPE_ACCESS_TOKEN.to_owned()],
             assertion_type: TYPE_ASSERTION.to_owned(),
             assertion_header: ISIS_ASSERTION_HEADER.to_owned(),
             groups_path: vec![DEFAULT_GROUPS_CLAIM.to_owned()],
+            client_assertion_audience: AssertionAudience::Issuer,
         }
     }
 
@@ -86,13 +91,14 @@ impl Profile {
                 "assertion_type and assertion_header must be set together",
             ));
         }
-        standard_access_token_types(settings.access_token_types)?;
         Ok(Self {
             kind: Kind::Standard,
             algorithms: standard_algorithms(settings.algorithms)?,
+            access_token_types: standard_access_token_types(settings.access_token_types)?,
             assertion_type: settings.assertion_type,
             assertion_header: settings.assertion_header.to_ascii_lowercase(),
             groups_path: standard_groups_path(settings.groups_claim)?,
+            client_assertion_audience: settings.client_assertion_audience,
         })
     }
 
@@ -102,6 +108,10 @@ impl Profile {
 
     pub(crate) fn groups_path(&self) -> &[String] {
         &self.groups_path
+    }
+
+    pub(crate) fn access_token_types(&self) -> &[String] {
+        &self.access_token_types
     }
 
     pub(crate) fn assertion_type(&self) -> &str {
@@ -133,16 +143,16 @@ fn standard_algorithms(names: Option<Vec<String>>) -> Result<Option<Vec<SigAlg>>
         .map(Some)
 }
 
-fn standard_access_token_types(types: Option<Vec<String>>) -> Result<(), Error> {
+fn standard_access_token_types(types: Option<Vec<String>>) -> Result<Vec<String>, Error> {
     match types {
-        None => Ok(()),
+        None => Ok(vec![TYPE_ACCESS_TOKEN.to_owned()]),
         Some(types) if types.is_empty() => {
             Err(Error::configuration("access_token_types must not be empty"))
         }
         Some(types) if types.iter().any(|name| name.trim().is_empty()) => Err(
             Error::configuration("access_token_types cannot contain an empty type"),
         ),
-        Some(_) => Ok(()),
+        Some(types) => Ok(types),
     }
 }
 
