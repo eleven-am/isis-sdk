@@ -4,10 +4,12 @@
 
 mod key;
 mod proof;
+mod prover;
 #[cfg(test)]
 mod vectors_test;
 
 pub(crate) use proof::{Presentation, ProofVerifier};
+pub(crate) use prover::Prover;
 
 use crate::jose::alg::SigAlg;
 use crate::jose::b64;

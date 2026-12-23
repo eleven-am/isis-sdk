@@ -12,7 +12,7 @@ use http::{Request, Response};
 use isis_sdk::tower::ResourceLayer;
 use isis_sdk::{
     AssertionAudience, ClientAuth, Introspection, Issuer, IssuerMetadata, IssuerOptions, Profile,
-    Requirement, ResourceConfig, SigningKey, StandardProfile,
+    Requirement, ResourceConfig, ServiceConfig, SigningKey, StandardProfile,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -172,30 +172,41 @@ fn credential_of(case: &AuthenticationCase) -> ClientAuth {
 }
 
 #[tokio::test]
-async fn introspection_authenticates_as_the_vectors_say() {
+async fn the_endpoints_authenticate_as_the_vectors_say() {
     for case in read_vectors::<AuthenticationCase>(&["profiles", "v1", "client-auth.json"]) {
-        if case.endpoint != "introspection" {
-            continue;
-        }
         let sent: Arc<Mutex<Sent>> = Arc::default();
         let log = sent.clone();
         let client = ScriptedClient::new(move |request| {
             capture(&log, request);
-            (200, json!({"active": false}))
+            (
+                200,
+                json!({"active": false, "access_token": "a", "token_type": "Bearer"}),
+            )
         });
         let mut advertised = metadata();
         advertised.token_endpoint_auth_methods = case.token_endpoint_auth_methods.clone();
         advertised.introspection_endpoint_auth_methods =
             case.introspection_endpoint_auth_methods.clone();
-        let resource = issuer_of(profile_of(&case), advertised, client)
-            .resource(ResourceConfig::new(RESOURCE).introspection(Introspection {
-                client_id: "svc".to_owned(),
-                auth: credential_of(&case),
-            }))
-            .expect("a resource");
-        let (parts, ()) = opaque_request().into_parts();
-        let error = resource.verify(&parts).await.expect_err(&case.name);
-        assert!(error.is_invalid_token(), "{}: {error}", case.name);
+        let issuer = issuer_of(profile_of(&case), advertised, client);
+        if case.endpoint == "token" {
+            issuer
+                .service(ServiceConfig::new("svc", credential_of(&case)))
+                .expect("a service")
+                .token_source(RESOURCE, &[])
+                .token()
+                .await
+                .expect(&case.name);
+        } else {
+            let resource = issuer
+                .resource(ResourceConfig::new(RESOURCE).introspection(Introspection {
+                    client_id: "svc".to_owned(),
+                    auth: credential_of(&case),
+                }))
+                .expect("a resource");
+            let (parts, ()) = opaque_request().into_parts();
+            let error = resource.verify(&parts).await.expect_err(&case.name);
+            assert!(error.is_invalid_token(), "{}: {error}", case.name);
+        }
         let sent = sent.lock().expect("the sent log");
         let (headers, body) = &sent[0];
         let form = form_of(body);

@@ -30,6 +30,15 @@ pub(crate) fn normalized_target(raw: &str) -> String {
     }
 }
 
+/// The normalised `scheme://authority` of an absolute URL; empty for anything that is not one.
+pub(crate) fn origin_of(raw: &str) -> String {
+    let normal = normalized_target(raw);
+    match normal.split_once("://") {
+        Some((scheme, rest)) => format!("{scheme}://{}", rest.split('/').next().unwrap_or("")),
+        None => String::new(),
+    }
+}
+
 /// Whether `text` is a URI scheme.
 fn is_scheme(text: &str) -> bool {
     text.chars()
