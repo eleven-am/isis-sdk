@@ -22,6 +22,7 @@ testing = []
 
 [dependencies]
 aws-lc-rs = "=1.19.0"
+jsonwebtoken = { version = "=12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 base64 = "=0.23.1"
 bytes = "=1.12.2"
 form_urlencoded = "=1.2.3"
