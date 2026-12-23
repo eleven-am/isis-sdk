@@ -126,18 +126,25 @@ async fn back_channel_logout_asks_the_issuer_to_retry_when_its_keys_are_unavaila
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
 
-#[tokio::test]
-async fn a_logout_token_without_the_logout_event_or_with_a_nonce_is_refused() {
+async fn refused_logout_token(events: Value, nonce: bool) -> bool {
     let (fake, app) = app_on_fake().await;
-    let event = json!({"http://schemas.openid.net/event/backchannel-logout": {}});
-    for (name, events, nonce) in [("no event", json!({}), false), ("a nonce", event, true)] {
-        let mut claims = fake.standard_claims(CLIENT, Duration::from_secs(60));
-        claims.insert("sid".to_owned(), json!("session-1"));
-        claims.insert("events".to_owned(), events);
-        if nonce {
-            claims.insert("nonce".to_owned(), json!("n"));
-        }
-        let token = fake.sign("logout+jwt", claims).expect("a logout token");
-        assert!(app.logout_notice(&token).await.is_err(), "{name}");
+    let mut claims = fake.standard_claims(CLIENT, Duration::from_secs(60));
+    claims.insert("sid".to_owned(), json!("session-1"));
+    claims.insert("events".to_owned(), events);
+    if nonce {
+        claims.insert("nonce".to_owned(), json!("n"));
     }
+    let token = fake.sign("logout+jwt", claims).expect("a logout token");
+    app.logout_notice(&token).await.is_err()
+}
+
+#[tokio::test]
+async fn a_logout_token_without_the_logout_event_is_refused() {
+    assert!(refused_logout_token(json!({}), false).await);
+}
+
+#[tokio::test]
+async fn a_logout_token_with_a_nonce_is_refused() {
+    let event = json!({"http://schemas.openid.net/event/backchannel-logout": {}});
+    assert!(refused_logout_token(event, true).await);
 }
