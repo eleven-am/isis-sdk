@@ -188,8 +188,32 @@ func TestEveryRefusalCarriesTheSameStatusAndChallengeLines(t *testing.T) {
 			if recorder.Code != entry.status || called || !slices.Equal(recorder.Header().Values("WWW-Authenticate"), entry.want) {
 				t.Fatalf("status %d challenges %q", recorder.Code, recorder.Header().Values("WWW-Authenticate"))
 			}
+			direct := refuseDirectly(t, entry.setup(t))
+			if direct.Code != entry.status || !slices.Equal(direct.Header().Values("WWW-Authenticate"), entry.want) {
+				t.Fatalf("direct refusal: status %d challenges %q", direct.Code, direct.Header().Values("WWW-Authenticate"))
+			}
 		})
 	}
+}
+
+// refuseDirectly answers setup's request without the middleware, as an application that calls Verify
+// itself would: Refuse for a failed Verify, RefuseScope for the first requirement the caller misses.
+func refuseDirectly(t *testing.T, setup refusalSetup) *httptest.ResponseRecorder {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	caller, err := setup.resource.Verify(setup.request)
+	if err != nil {
+		setup.resource.Refuse(recorder, setup.request, err)
+		return recorder
+	}
+	for _, requirement := range setup.requirements {
+		if !requirement.IsMetBy(caller) {
+			setup.resource.RefuseScope(recorder, setup.request, requirement)
+			return recorder
+		}
+	}
+	t.Fatal("the request was admitted")
+	return recorder
 }
 
 func TestResourceUsesTheConfiguredPublicURLBehindAProxy(t *testing.T) {

@@ -231,6 +231,7 @@ The resource URI is canonicalised like isis does: scheme and host lower-cased, t
 - No credential: 401 with two challenges, `Bearer resource_metadata="..."` (RFC 9728) and `DPoP algs="ES256 RS256 EdDSA", resource_metadata="..."`.
 - Invalid token: 401 `invalid_token` under the scheme the caller used. Missing scope: 403 `insufficient_scope`, whose `scope` lists every scope of the first requirement that fails (RFC 6750 section 3).
 - Signing keys, introspection or replay protection unavailable: 503, no challenge.
+- Verifying without the middleware: call `resource.Verify(r)` yourself and answer a failure with `resource.Refuse(w, r, err)`, which writes the same status and challenges as `Middleware`. For a verified caller, `requirement.IsMetBy(caller)` checks a `RequireScope` requirement and `resource.RefuseScope(w, r, requirement)` writes the 403 `insufficient_scope` answer.
 - With `Introspection: &isis.Introspection{ClientID, Auth}` every request is introspected (no cache) and the introspection response is authoritative for scopes, groups and the key binding. A token that is not a compact JWS (an opaque token) is checked by introspection alone.
 
 ### DPoP-bound tokens

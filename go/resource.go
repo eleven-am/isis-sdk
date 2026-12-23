@@ -43,7 +43,8 @@ func RequireScope(scopes ...string) Requirement {
 	return Requirement{scopes: scopes}
 }
 
-func (requirement Requirement) isMetBy(caller Caller) bool {
+// IsMetBy reports whether caller holds every scope of the requirement.
+func (requirement Requirement) IsMetBy(caller Caller) bool {
 	return !slices.ContainsFunc(requirement.scopes, func(scope string) bool { return !caller.HasScope(scope) })
 }
 
@@ -181,12 +182,12 @@ func (resource *Resource) Middleware(next http.Handler, requirements ...Requirem
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		caller, err := resource.Verify(request)
 		if err != nil {
-			resource.refuse(response, request, err)
+			resource.Refuse(response, request, err)
 			return
 		}
 		for _, requirement := range requirements {
-			if !requirement.isMetBy(caller) {
-				resource.refuseScope(response, request, requirement)
+			if !requirement.IsMetBy(caller) {
+				resource.RefuseScope(response, request, requirement)
 				return
 			}
 		}
@@ -194,7 +195,14 @@ func (resource *Resource) Middleware(next http.Handler, requirements ...Requirem
 	})
 }
 
-func (resource *Resource) refuse(response http.ResponseWriter, request *http.Request, err error) {
+// Refuse writes the answer for an error returned by Verify, as Middleware does: 503 without a
+// challenge when signing keys, introspection or replay protection are unavailable; otherwise 401
+// with the challenges of RFC 6750, RFC 9449 and RFC 9728. No credential gets a Bearer and a DPoP
+// challenge, a bad DPoP proof gets DPoP invalid_dpop_proof, a bound token sent without its proof gets
+// DPoP invalid_token, and any other error gets invalid_token under the scheme the caller used. Every
+// challenge names the resource metadata URL, and DPoP challenges list the accepted algorithms. r is
+// the refused request.
+func (resource *Resource) Refuse(response http.ResponseWriter, request *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrKeysUnavailable), errors.Is(err, ErrIntrospectionUnavailable), errors.Is(err, ErrReplayUnavailable):
 		http.Error(response, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
@@ -209,7 +217,10 @@ func (resource *Resource) refuse(response http.ResponseWriter, request *http.Req
 	}
 }
 
-func (resource *Resource) refuseScope(response http.ResponseWriter, request *http.Request, requirement Requirement) {
+// RefuseScope writes the 403 insufficient_scope answer for a verified caller that does not meet
+// requirement, as Middleware does: the challenge, under the scheme the caller used, lists every
+// scope of requirement and names the resource metadata URL (RFC 6750 section 3.1).
+func (resource *Resource) RefuseScope(response http.ResponseWriter, request *http.Request, requirement Requirement) {
 	resource.challenge(response, http.StatusForbidden, resource.challengeLine(presentedScheme(request),
 		challengeParameter{"error", codeInsufficientScope},
 		challengeParameter{"scope", strings.Join(requirement.scopes, " ")},
