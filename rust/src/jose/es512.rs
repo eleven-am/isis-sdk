@@ -30,3 +30,34 @@ impl P521Key {
             .is_ok()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use aws_lc_rs::rand::SystemRandom;
+    use aws_lc_rs::signature::{ECDSA_P521_SHA512_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
+
+    use super::P521Key;
+
+    fn pair() -> (EcdsaKeyPair, P521Key) {
+        let pair = EcdsaKeyPair::generate(&ECDSA_P521_SHA512_FIXED_SIGNING).expect("a key");
+        let point = pair.public_key().as_ref().to_vec();
+        let key = P521Key::new(&point[1..67], &point[67..]).expect("a P-521 key");
+        (pair, key)
+    }
+
+    #[test]
+    fn a_signature_of_the_message_verifies_and_another_does_not() {
+        let (pair, key) = pair();
+        let signature = pair
+            .sign(&SystemRandom::new(), b"message")
+            .expect("a signature");
+        assert!(key.verify(b"message", signature.as_ref()));
+        assert!(!key.verify(b"other", signature.as_ref()));
+    }
+
+    #[test]
+    fn coordinates_of_the_wrong_size_are_refused() {
+        assert!(P521Key::new(&[0; 65], &[0; 66]).is_none());
+        assert!(P521Key::new(&[0; 66], &[0; 67]).is_none());
+    }
+}
