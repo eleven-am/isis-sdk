@@ -2,7 +2,7 @@
 
 Client libraries for applications and services that sit behind [isis](https://github.com/eleven-am/isis), the identity provider and access gate. The SDK implements the isis contract and the standards it builds on, so an application never parses tokens or headers by hand.
 
-isis first; works with any OIDC/OAuth provider through standards profiles. The default profile reads isis tokens exactly; a `Standard` profile (`isis.Standard` in Go, `standardProfile` in TypeScript) verifies tokens from Keycloak, Authentik, Pomerium, Cloudflare Access and other providers that follow RFC 9068 or issue plain JWTs. See the profiles section of each language's README.
+isis first; works with any OIDC/OAuth provider through standards profiles. The default profile reads isis tokens exactly; a `Standard` profile (`isis.Standard` in Go, `standardProfile` in TypeScript, `Profile::standard` in Rust) verifies tokens from Keycloak, Authentik, Pomerium, Cloudflare Access and other providers that follow RFC 9068 or issue plain JWTs. See the profiles section of each language's README.
 
 ## Roles
 
@@ -13,14 +13,14 @@ isis first; works with any OIDC/OAuth provider through standards profiles. The d
 | 3. Calling     | A service that calls protected resources | Client-credentials token source, DPoP-aware HTTP client, token exchange                                     |
 | 3. Receiving   | A protected resource                     | Bearer and DPoP verification, optional introspection, RFC 6750, RFC 9449 and RFC 9728 challenges            |
 
-One `Discover` per process builds an `Issuer` (or `NewIssuer` / `createIssuer` from metadata you supply, with no network request); every role hangs off it. All roles produce the same `Caller` type. Signing keys are cached; during an isis outage verification continues on the last fetched keys for ten minutes after the last successful fetch, then fails closed.
+One `Discover` per process builds an `Issuer` (or `NewIssuer` / `createIssuer` / `Issuer::new` from metadata you supply, with no network request); every role hangs off it. All roles produce the same `Caller` type. Signing keys are cached; during an isis outage verification continues on the last fetched keys for ten minutes after the last successful fetch, then fails closed.
 
 ## Languages
 
 | Language   | Status    | Path  |
 | ---------- | --------- | ----- |
 | Go         | available | `go/` |
-| Rust       | planned   |       |
+| Rust       | available | `rust/` |
 | TypeScript | available | `ts/` |
 
 ## Contract

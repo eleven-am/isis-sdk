@@ -5,6 +5,10 @@
 //!
 //! - **Gate**: an application behind the isis proxy verifies the forwarded identity assertion
 //!   ([`Issuer::gate`]).
+//! - **App**: a web application signs people in with the authorization code flow and PKCE
+//!   ([`Issuer::app`]).
+//! - **Service**: a service calls protected resources with client credentials, DPoP and token
+//!   exchange ([`Issuer::service`]).
 //! - **Resource**: an API verifies Bearer and DPoP access tokens, optionally through introspection
 //!   ([`Issuer::resource`]).
 //!

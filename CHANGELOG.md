@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-Applies to the Go module (`go/v0.4.0`) and the TypeScript package (`ts/v0.4.0`).
+Applies to the Go module (`go/v0.4.0`), the TypeScript package (`ts/v0.4.0`) and the Rust crate (`rust/v0.4.0`).
 
 ### Breaking
 
@@ -20,6 +20,8 @@ Applies to the Go module (`go/v0.4.0`) and the TypeScript package (`ts/v0.4.0`).
 - TypeScript: `Caller` has a required `groupsStated` field, so code that builds a `Caller` itself (for example for `FakeIssuer`) must set it.
 
 ### Added
+
+- Rust: the `isis-sdk` crate (`rust/`), async, with the gate, resource, application and service roles, DPoP with the nonce retry, introspection, `private_key_jwt`, RFC 8693 token exchange, back-channel logout and tower layers (`tower` feature), a `FakeIssuer` (`testing` feature), and integration scenarios against a real isis stack. It passes every shared vector in `spec/`. Minimum Rust version 1.88.
 
 - `App.UserInfo` / `app.userInfo` (OpenID Connect Core section 5.3), refusing a `sub` other than the expected one; `userinfo_endpoint` in the issuer metadata (`UserInfoEndpoint` / `userInfoEndpoint`, https unless insecure requests are allowed). Errors: `ErrNoUserInfo` and `ErrSubjectMismatch`; `UserInfoUnavailableError` and `SubjectMismatchError`.
 - `SignIn.Parameters` / `parameters`: extra authorization parameters; names the SDK sets are refused with `ErrReservedParameter` / `ReservedParameterError` (OpenID Connect Core section 3.1.2.1).
