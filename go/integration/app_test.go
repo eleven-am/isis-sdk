@@ -65,14 +65,14 @@ func TestApplicationSignInRefreshAndLogoutWithBackChannelDelivery(t *testing.T) 
 		t.Fatalf("unexpected user info %+v", info)
 	}
 
-	refreshed, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken)
+	refreshed, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken, signedIn.Caller.Subject)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if refreshed.RefreshToken == "" || refreshed.AccessToken == signedIn.Tokens.AccessToken {
 		t.Fatalf("refresh did not rotate: %+v", refreshed)
 	}
-	if _, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken); err == nil {
+	if _, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken, signedIn.Caller.Subject); err == nil {
 		t.Fatal("a rotated refresh token was accepted again")
 	}
 
@@ -129,7 +129,7 @@ func TestPublicApplicationSignsInWithPKCEOnlyAndRefreshes(t *testing.T) {
 	if signedIn.Caller.Person == nil || signedIn.Caller.Person.Email != itstack.AdminEmail {
 		t.Fatalf("unexpected sign-in %+v", signedIn)
 	}
-	refreshed, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken)
+	refreshed, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken, signedIn.Caller.Subject)
 	if err != nil {
 		t.Fatal(err)
 	}

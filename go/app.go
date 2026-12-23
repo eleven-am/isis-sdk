@@ -415,17 +415,28 @@ func (app *App) checkAuthentication(claims callerClaims, current flow) error {
 	return nil
 }
 
-func (app *App) Refresh(ctx context.Context, refreshToken string) (*oauth2.Token, error) {
-	if refreshToken == "" {
-		return nil, errNoRefreshToken
+// Refresh exchanges a refresh token for rotated tokens. expectedSubject is the
+// subject of the sign-in being refreshed, normally SignedIn.Caller.Subject.
+// A returned ID token is verified like the sign-in one, without the nonce,
+// MaxAge and ACRValues checks, and its sub must equal expectedSubject
+// (OpenID Connect Core section 12.2); otherwise Refresh returns
+// ErrSubjectMismatch and no tokens. An answer without an ID token is
+// accepted. An empty refresh token or expected subject is an error.
+func (app *App) Refresh(ctx context.Context, refreshToken string, expectedSubject string) (*oauth2.Token, error) {
+	if refreshToken == "" || expectedSubject == "" {
+		return nil, errRefreshArguments
 	}
 	refreshed, err := app.endpoint.token(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}})
 	if err != nil {
 		return nil, err
 	}
 	if raw := idTokenOf(refreshed); raw != "" {
-		if _, err := app.verifyIdentityToken(ctx, raw, refreshed.AccessToken); err != nil {
+		identity, err := app.verifyIdentityToken(ctx, raw, refreshed.AccessToken)
+		if err != nil {
 			return nil, err
+		}
+		if identity.claims.Subject != expectedSubject {
+			return nil, ErrSubjectMismatch
 		}
 	}
 	if refreshed.RefreshToken == "" {
