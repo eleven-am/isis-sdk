@@ -14,6 +14,10 @@ Migration: pass the subject from sign-in.
 - TypeScript: `await app.refresh(refreshToken, signedIn.caller.subject)`
 - Rust: `app.refresh(&refresh_token, &signed_in.caller.subject).await`
 
+### Added
+
+- Go: `Resource.Refuse`, `Resource.RefuseScope` and `Requirement.IsMetBy`, so an application that calls `Verify` itself answers with the same status and `WWW-Authenticate` challenges as `Middleware`. TypeScript (`refusal`, `isMetBy`) and Rust (`refusal`, `refusal_for_scope`, `is_met_by`) already had them.
+
 ### Changed
 
 - The `profiles v1` refresh vectors name `expectedSubject` on every case and add `subject_mismatch` and `subject_match_without_id_token`.
