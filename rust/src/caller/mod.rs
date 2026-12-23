@@ -2,6 +2,7 @@
 
 mod decode;
 mod groups;
+pub(crate) mod members;
 
 use std::sync::Arc;
 use std::time::SystemTime;
