@@ -19,21 +19,35 @@ pub(crate) async fn discover_metadata(
     client: &dyn HttpClient,
     profile: &Profile,
     issuer_url: &str,
-) -> Result<IssuerMetadata, Error> {
+) -> Result<Discovered, Error> {
     let openid_location = format!(
         "{}{OPENID_DISCOVERY_PATH}",
         issuer_url.trim_end_matches('/')
     );
     if let Some(document) = read_metadata(client, &openid_location).await? {
-        return Ok(document);
+        return Ok(Discovered {
+            document,
+            open_id_connect: true,
+        });
     }
     if !profile.accepts_discovery_fallback() {
         return Err(failed(NOT_FOUND));
     }
     let location = oauth_metadata_location(issuer_url)?;
-    read_metadata(client, &location)
+    let document = read_metadata(client, &location)
         .await?
-        .ok_or_else(|| failed(NOT_FOUND))
+        .ok_or_else(|| failed(NOT_FOUND))?;
+    Ok(Discovered {
+        document,
+        open_id_connect: false,
+    })
+}
+
+/// A discovered document and whether it was the OpenID Connect configuration, which sign-in
+/// needs, rather than plain OAuth metadata.
+pub(crate) struct Discovered {
+    pub(crate) document: IssuerMetadata,
+    pub(crate) open_id_connect: bool,
 }
 
 fn failed(reason: &str) -> Error {

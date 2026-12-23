@@ -26,6 +26,7 @@ use options::ResolvedOptions;
 struct Inner {
     url: String,
     metadata: IssuerMetadata,
+    open_id_connect: bool,
     http: Arc<dyn HttpClient>,
     proofs: ProofVerifier,
     algorithms: Vec<SigAlg>,
@@ -55,19 +56,19 @@ impl Issuer {
         if !options.allow_insecure_requests && !uses_https(issuer_url) {
             return Err(insecure_address("the issuer URL"));
         }
-        let document = discovery::discover_metadata(
+        let discovered = discovery::discover_metadata(
             options.http_client.as_ref(),
             &options.profile,
             issuer_url,
         )
         .await?;
-        if document.issuer != issuer_url {
+        if discovered.document.issuer != issuer_url {
             return Err(Error::IssuerMismatch(format!(
                 "the discovery document of {issuer_url} names {}",
-                document.issuer
+                discovered.document.issuer
             )));
         }
-        Self::build(document, options)
+        Self::build(discovered.document, discovered.open_id_connect, options)
     }
 
     /// Builds an issuer from `metadata` without any request.
@@ -78,10 +79,14 @@ impl Issuer {
     /// issuer or `jwks_uri`, an address is not https (unless insecure requests are allowed), or
     /// the issuer advertises no signing algorithm the profile accepts.
     pub fn new(metadata: IssuerMetadata, options: IssuerOptions) -> Result<Self, Error> {
-        Self::build(metadata, options.resolve()?)
+        Self::build(metadata, true, options.resolve()?)
     }
 
-    fn build(metadata: IssuerMetadata, options: ResolvedOptions) -> Result<Self, Error> {
+    fn build(
+        metadata: IssuerMetadata,
+        open_id_connect: bool,
+        options: ResolvedOptions,
+    ) -> Result<Self, Error> {
         metadata.require()?;
         if !options.allow_insecure_requests {
             metadata.require_secure(&options.profile)?;
@@ -100,6 +105,7 @@ impl Issuer {
             inner: Arc::new(Inner {
                 url: metadata.issuer.clone(),
                 metadata,
+                open_id_connect,
                 http: options.http_client,
                 proofs: ProofVerifier::new(options.replay_store, options.clock.clone()),
                 algorithms,
@@ -128,6 +134,10 @@ impl Issuer {
 
     pub(crate) fn metadata(&self) -> &IssuerMetadata {
         &self.inner.metadata
+    }
+
+    pub(crate) fn is_open_id_connect(&self) -> bool {
+        self.inner.open_id_connect
     }
 
     pub(crate) fn http(&self) -> &dyn HttpClient {

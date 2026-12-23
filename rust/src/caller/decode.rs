@@ -83,6 +83,43 @@ impl CallerClaims {
         &self.thumbprint
     }
 
+    /// The `sub` claim, empty when absent.
+    pub(crate) fn subject(&self) -> &str {
+        &self.subject
+    }
+
+    /// The groups and whether the claim was stated.
+    pub(crate) fn groups(&self) -> (&[String], bool) {
+        (&self.groups, self.groups_stated)
+    }
+
+    /// The claims exactly as received.
+    pub(crate) fn payload(&self) -> &Arc<Map<String, Value>> {
+        &self.payload
+    }
+
+    /// The `auth_time` claim in seconds, `None` when absent or zero.
+    pub(crate) fn auth_time(&self) -> Option<f64> {
+        self.auth_time
+    }
+
+    /// The `acr` claim, empty when absent.
+    pub(crate) fn acr(&self) -> &str {
+        &self.acr
+    }
+
+    /// Reads the claims as those of a person who just signed in to `client_id`: a session of a
+    /// user of that client, with no scopes and no expiry of its own.
+    pub(crate) fn for_sign_in(mut self, client_id: &str) -> Self {
+        self.credential = "session".to_owned();
+        self.subject_type = "user".to_owned();
+        self.client_id = client_id.to_owned();
+        self.scope = None;
+        self.scope_list = None;
+        self.expires = None;
+        self
+    }
+
     /// Whether the payload carries a claim only an ID token has (`nonce`, `at_hash`, `c_hash`).
     pub(crate) fn carries_identity_token_claims(&self) -> bool {
         ["nonce", "at_hash", "c_hash"].iter().any(|name| {
@@ -193,7 +230,8 @@ impl CallerClaims {
         }
     }
 
-    fn person(&self, profile: &Profile) -> Result<Option<Person>, Error> {
+    /// The person profile claims, `None` when there are none.
+    pub(crate) fn person(&self, profile: &Profile) -> Result<Option<Person>, Error> {
         let person = Person {
             email: self.email.clone(),
             email_verified: self.email_verified,

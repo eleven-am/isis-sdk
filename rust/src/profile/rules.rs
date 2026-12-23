@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{AssertionAudience, Profile, TYPE_ACCESS_TOKEN, TYPE_JWT};
+use super::{AssertionAudience, Profile, TYPE_ACCESS_TOKEN, TYPE_JWT, TYPE_LOGOUT_TOKEN};
 use crate::address::canonical_origin;
 use crate::caller::Credential;
 use crate::error::{Error, TokenFailure};
@@ -131,5 +131,21 @@ impl Profile {
             Some(issuer) if issuer == expected => Ok(()),
             _ => Err(Error::token(TokenFailure::WrongIssuer, "")),
         }
+    }
+}
+
+impl Profile {
+    /// The `typ` values accepted for a logout token.
+    pub(crate) fn logout_token_types(&self) -> Vec<String> {
+        let mut types = vec![TYPE_LOGOUT_TOKEN.to_owned()];
+        if self.is_standard() {
+            types.push(TYPE_JWT.to_owned());
+        }
+        types
+    }
+
+    /// Whether an ID token must name its session (`sid`): isis always does.
+    pub(crate) fn requires_session_id(&self) -> bool {
+        !self.is_standard()
     }
 }
