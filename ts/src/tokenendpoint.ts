@@ -3,7 +3,13 @@ import * as oauth from 'oauth4webapi';
 import { parseChallenge } from './challenge.js';
 import { authFor } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
-import { InvalidTokenError, IsisError, NonceMismatchError, OAuthError } from './errors.js';
+import {
+  InvalidTokenError,
+  IsisError,
+  NonceMismatchError,
+  OAuthError,
+  SubjectMismatchError,
+} from './errors.js';
 import { checkIdToken } from './idtoken.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
@@ -119,7 +125,7 @@ export class TokenEndpoint {
       : (algorithms[0] as string);
   }
 
-  refresh(refreshToken: string): Promise<Tokens> {
+  refresh(refreshToken: string, expectedSubject: string): Promise<Tokens> {
     return this.#request(
       ({ client, options }) =>
         oauth.refreshTokenGrantRequest(
@@ -135,13 +141,16 @@ export class TokenEndpoint {
           await this.#idTokenClient(client, response),
           response,
         );
-        await this.#checkRefreshedIdToken(processed);
+        await this.#checkRefreshedIdToken(processed, expectedSubject);
         return this.#tokens(processed);
       },
     );
   }
 
-  async #checkRefreshedIdToken(response: oauth.TokenEndpointResponse): Promise<void> {
+  async #checkRefreshedIdToken(
+    response: oauth.TokenEndpointResponse,
+    expectedSubject: string,
+  ): Promise<void> {
     const claims = oauth.getValidatedIdTokenClaims(response);
     if (response.id_token === undefined || claims === undefined) {
       return;
@@ -153,6 +162,9 @@ export class TokenEndpoint {
       response.access_token,
       claims,
     );
+    if (claims.sub !== expectedSubject) {
+      throw new SubjectMismatchError();
+    }
   }
 
   clientCredentials(

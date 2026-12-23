@@ -65,10 +65,10 @@ describe.skipIf(!stackAvailable)('application', () => {
       const firstRefresh = signedIn.tokens.refreshToken;
       expect(firstRefresh).toBeTruthy();
 
-      const refreshed = await app.refresh(firstRefresh ?? '');
+      const refreshed = await app.refresh(firstRefresh ?? '', signedIn.caller.subject);
       expect(refreshed.refreshToken).toBeTruthy();
       expect(refreshed.accessToken).not.toBe(signedIn.tokens.accessToken);
-      await expect(app.refresh(firstRefresh ?? '')).rejects.toThrow();
+      await expect(app.refresh(firstRefresh ?? '', signedIn.caller.subject)).rejects.toThrow();
 
       const signOut = app.signOutUrl(signedIn.idToken, world.origins.web_post_logout, 'bye');
       const landed = await browser.browse(signOut, world.origins.web_post_logout);
@@ -111,7 +111,7 @@ describe.skipIf(!stackAvailable)('application', () => {
       const callbackUrl = await browser.browse(authorization, world.origins.web_redirect);
       const signedIn = await app.complete(callbackRequest(callbackUrl, headers), new Headers());
       expect(signedIn.caller.person?.email).toBe(ADMIN_EMAIL);
-      const refreshed = await app.refresh(signedIn.tokens.refreshToken ?? '');
+      const refreshed = await app.refresh(signedIn.tokens.refreshToken ?? '', signedIn.caller.subject);
       expect(refreshed.accessToken).not.toBe(signedIn.tokens.accessToken);
     } finally {
       await browser.close();

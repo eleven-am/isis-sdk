@@ -8,6 +8,7 @@ import {
   PROFILE_ISIS,
   requireScope,
   standardProfile,
+  SubjectMismatchError,
 } from '../src/index.js';
 import type { Caller, IssuerMetadata, Profile, ServiceConfig } from '../src/index.js';
 import { STATE_KEY } from './appworld.js';
@@ -55,6 +56,7 @@ interface SignedCase {
 }
 
 interface RefreshCase extends SignedCase {
+  readonly expectedSubject: string;
   readonly idToken?: string;
   readonly accessToken?: string;
 }
@@ -211,10 +213,14 @@ describe('the refresh vectors', () => {
         token_type: 'Bearer',
         ...(entry.idToken === undefined ? {} : { id_token: entry.idToken }),
       }));
-      const outcome = await app.refresh('refresh-1').then((tokens) => {
-        expect(Object.keys(tokens)).not.toContain('idToken');
-        return 'accepted';
-      }, reasonOf);
+      const outcome = await app.refresh('refresh-1', entry.expectedSubject).then(
+        (tokens) => {
+          expect(Object.keys(tokens)).not.toContain('idToken');
+          return 'accepted';
+        },
+        (failure: unknown) =>
+          failure instanceof SubjectMismatchError ? 'subject_mismatch' : reasonOf(failure),
+      );
       expect(outcome).toBe(entry.expected);
     });
   }
