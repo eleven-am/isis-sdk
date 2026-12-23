@@ -5,7 +5,9 @@
 //! axum, read it with `Extension<Caller>`.
 
 mod gate;
+mod logout;
 mod resource;
 
 pub use gate::{GateLayer, GateService};
+pub use logout::BackChannelLogout;
 pub use resource::{ResourceLayer, ResourceService};

@@ -1,5 +1,7 @@
 //! A form POST to an endpoint of the issuer, authenticated as the client.
 
+use std::time::SystemTime;
+
 use bytes::Bytes;
 use http::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue};
 use http::{Method, Request, StatusCode};
@@ -77,6 +79,11 @@ impl Endpoint {
             post_secret: issuer.profile().posts_client_secret(advertised_methods),
             auth,
         }
+    }
+
+    /// The current time of the issuer's clock.
+    pub(crate) fn now(&self) -> SystemTime {
+        self.issuer.now()
     }
 
     /// Posts `form` with the client's credentials added.

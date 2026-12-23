@@ -12,6 +12,7 @@ use crate::jose::alg::{SUPPORTED, SigAlg};
 pub(crate) const TYPE_ASSERTION: &str = "isis-assertion+jwt";
 pub(crate) const TYPE_JWT: &str = "JWT";
 pub(crate) const TYPE_ACCESS_TOKEN: &str = "at+jwt";
+pub(crate) const TYPE_LOGOUT_TOKEN: &str = "logout+jwt";
 const DEFAULT_GROUPS_CLAIM: &str = "groups";
 const ISIS_ASSERTION_HEADER: &str = "x-isis-assertion";
 

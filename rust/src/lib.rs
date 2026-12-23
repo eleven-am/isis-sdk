@@ -19,7 +19,11 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+extern crate self as isis_sdk;
+
 mod address;
+mod app;
 mod caller;
 mod challenge;
 mod client_auth;
@@ -40,9 +44,11 @@ mod target;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod token;
+mod token_endpoint;
 #[cfg(feature = "tower")]
 pub mod tower;
 
+pub use app::{App, AppConfig, LogoutNotice, SignIn, SignedIn, UserInfo};
 pub use caller::{Caller, Credential, Person, Service, SubjectKind};
 pub use challenge::parse_challenge;
 pub use client_auth::ClientAuth;
@@ -57,3 +63,4 @@ pub use profile::{AssertionAudience, Profile, StandardProfile};
 pub use refusal::Refusal;
 pub use replay::{CappedReplayStore, ReplayStore};
 pub use resource::{Introspection, PublicUrl, Requirement, Resource, ResourceConfig};
+pub use token_endpoint::{TokenType, Tokens};

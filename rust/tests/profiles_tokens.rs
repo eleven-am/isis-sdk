@@ -6,32 +6,11 @@ mod support;
 use std::collections::HashMap;
 
 use http::{HeaderMap, HeaderName, HeaderValue};
-use isis_sdk::{
-    Caller, Error, Issuer, IssuerMetadata, IssuerOptions, Profile, ResourceConfig, StandardProfile,
-};
+use isis_sdk::{Caller, Error, Profile, ResourceConfig, StandardProfile};
 use serde::Deserialize;
-use serde_json::Value;
-use std::time::Duration;
 use support::{
-    CallerShape, ScriptedClient, clock_at, payload_of, read_json, read_vectors, shape_of,
-    vector_code,
+    CallerShape, ProfileDefinition, payload_of, read_json, read_vectors, shape_of, vector_code,
 };
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ProfileDefinition {
-    claim_set: String,
-    algorithms: Option<Vec<String>>,
-    advertised_algorithms: Option<Vec<String>>,
-    access_token_types: Option<Vec<String>>,
-    #[serde(default)]
-    assertion_type: String,
-    #[serde(default)]
-    assertion_header: String,
-    groups_claim: Option<Vec<String>>,
-    audience: String,
-    issuer: String,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,45 +31,8 @@ struct Case {
     expected: Expected,
 }
 
-fn profile_of(definition: &ProfileDefinition) -> Profile {
-    if definition.claim_set == "isis" {
-        return Profile::isis();
-    }
-    Profile::standard(StandardProfile {
-        algorithms: definition.algorithms.clone(),
-        access_token_types: definition.access_token_types.clone(),
-        assertion_type: definition.assertion_type.clone(),
-        assertion_header: definition.assertion_header.clone(),
-        groups_claim: definition.groups_claim.clone(),
-        ..StandardProfile::default()
-    })
-    .expect("a buildable profile")
-}
-
-fn issuer_for(definition: &ProfileDefinition, at: i64) -> Issuer {
-    let keys: Value = read_json(&["profiles", "v1", "jwks.json"]);
-    let client = ScriptedClient::new(move |_| (200, keys.clone()));
-    let metadata = IssuerMetadata {
-        issuer: definition.issuer.clone(),
-        jwks_uri: "https://idp.example.test/jwks".to_owned(),
-        token_endpoint: "https://idp.example.test/token".to_owned(),
-        authorization_endpoint: "https://idp.example.test/authorize".to_owned(),
-        signing_algorithms: definition.advertised_algorithms.clone().unwrap_or_default(),
-        ..IssuerMetadata::default()
-    };
-    Issuer::new(
-        metadata,
-        IssuerOptions::new()
-            .http_client(client)
-            .profile(profile_of(definition))
-            .leeway(Duration::from_secs(30))
-            .clock(clock_at(at)),
-    )
-    .expect("an issuer")
-}
-
 async fn run(definition: &ProfileDefinition, case: &Case) -> Option<Result<Caller, Error>> {
-    let issuer = issuer_for(definition, case.verify_at);
+    let issuer = definition.issuer(case.verify_at);
     match case.surface.as_str() {
         "assertion" => {
             let gate = issuer.gate(&definition.audience).expect("a gate");
