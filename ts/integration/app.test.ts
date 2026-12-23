@@ -111,7 +111,10 @@ describe.skipIf(!stackAvailable)('application', () => {
       const callbackUrl = await browser.browse(authorization, world.origins.web_redirect);
       const signedIn = await app.complete(callbackRequest(callbackUrl, headers), new Headers());
       expect(signedIn.caller.person?.email).toBe(ADMIN_EMAIL);
-      const refreshed = await app.refresh(signedIn.tokens.refreshToken ?? '', signedIn.caller.subject);
+      const refreshed = await app.refresh(
+        signedIn.tokens.refreshToken ?? '',
+        signedIn.caller.subject,
+      );
       expect(refreshed.accessToken).not.toBe(signedIn.tokens.accessToken);
     } finally {
       await browser.close();
