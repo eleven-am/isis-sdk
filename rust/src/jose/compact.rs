@@ -15,7 +15,8 @@ pub(crate) struct Compact<'raw> {
 }
 
 impl<'raw> Compact<'raw> {
-    /// Splits and decodes `raw`; the error is a description of what is wrong.
+    /// Splits and decodes `raw`; the error is a description of what is wrong. A header with `crit`
+    /// is refused, because the SDK understands no critical extension (RFC 7515 section 4.1.11).
     pub(crate) fn parse(raw: &'raw str) -> Result<Self, String> {
         let segments: Vec<&str> = raw.split('.').collect();
         let [header, payload, signature] = segments[..] else {
@@ -29,6 +30,9 @@ impl<'raw> Compact<'raw> {
             Ok(Value::Object(members)) => members,
             _ => return Err("the protected header is not a JSON object".to_owned()),
         };
+        if header.contains_key("crit") {
+            return Err("the protected header lists critical extensions".to_owned());
+        }
         Ok(Self {
             signing_input: &raw[..raw.len() - signature.len() - 1],
             header,
@@ -46,5 +50,32 @@ impl<'raw> Compact<'raw> {
     /// The `kid` header, empty when absent or not a string.
     pub(crate) fn key_id(&self) -> &str {
         self.header.get("kid").and_then(Value::as_str).unwrap_or("")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn token_with_header(header: &str) -> String {
+        format!(
+            "{}.{}.{}",
+            b64::encode(header),
+            b64::encode("{}"),
+            b64::encode("sig")
+        )
+    }
+
+    #[test]
+    fn a_header_without_critical_extensions_parses() {
+        assert!(Compact::parse(&token_with_header(r#"{"alg":"ES256"}"#)).is_ok());
+    }
+
+    #[test]
+    fn a_header_that_lists_critical_extensions_is_refused() {
+        let refused = token_with_header(r#"{"alg":"ES256","crit":["exp"],"exp":1}"#);
+        assert!(Compact::parse(&refused).is_err());
+        let empty = token_with_header(r#"{"alg":"ES256","crit":[]}"#);
+        assert!(Compact::parse(&empty).is_err());
     }
 }

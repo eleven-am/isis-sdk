@@ -2,9 +2,12 @@
 //!
 //! [`ProofVerifier`] checks the proof a client presents with a resource request.
 
+#[cfg(test)]
+mod critical_test;
 mod key;
 mod proof;
 mod prover;
+mod signed;
 #[cfg(test)]
 mod vectors_test;
 

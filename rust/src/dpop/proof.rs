@@ -3,14 +3,13 @@
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
+use super::access_token_hash;
 use super::key::ProofKey;
-use super::{PROOF_ALGORITHMS, PROOF_TYPE, access_token_hash};
+use super::signed::SignedProof;
 use crate::error::{Error, ProofReason};
 use crate::issuer::Clock;
-use crate::jose::alg::SigAlg;
-use crate::jose::b64;
 use crate::jose::strict_json::parse_strict_object;
 use crate::replay::ReplayStore;
 use crate::target::normalized_target;
@@ -18,7 +17,6 @@ use crate::target::normalized_target;
 const PROOF_WINDOW: Duration = Duration::from_secs(60);
 const REPLAY_LIFETIME: Duration = Duration::from_secs(120);
 const MAXIMUM_PROOF_BYTES: usize = 8192;
-const FOREIGN_KEY_SOURCES: [&str; 3] = ["x5c", "x5u", "jku"];
 
 /// What a request presents: the proof and the facts it must agree with.
 pub(crate) struct Presentation<'request> {
@@ -160,74 +158,6 @@ fn parse(proof: &str) -> Result<(ProofKey, ProofClaims), Error> {
         ));
     }
     Ok((key, claims_of(&signed.payload)?))
-}
-
-/// A proof split into its decoded segments.
-struct SignedProof<'proof> {
-    signing_input: &'proof [u8],
-    header: Vec<u8>,
-    payload: Vec<u8>,
-    signature: Vec<u8>,
-}
-
-/// The header members of a proof the checks use.
-struct Header {
-    algorithm: SigAlg,
-    jwk: Option<Value>,
-}
-
-impl<'proof> SignedProof<'proof> {
-    /// Splits `proof` into three canonically encoded segments.
-    fn split(proof: &'proof str) -> Result<Self, Error> {
-        let malformed = || refuse(ProofReason::Malformed, "the proof is not a signed JWT");
-        let segments: Vec<&str> = proof.split('.').collect();
-        let [header, payload, signature] = segments[..] else {
-            return Err(malformed());
-        };
-        let decode = |segment: &str| b64::decode_canonical(segment).ok_or_else(malformed);
-        Ok(Self {
-            signing_input: &proof.as_bytes()[..proof.len() - signature.len() - 1],
-            header: decode(header)?,
-            payload: decode(payload)?,
-            signature: decode(signature)?,
-        })
-    }
-
-    /// Reads the strict header: an accepted `alg`, the `dpop+jwt` type and no foreign key source.
-    fn header(&self) -> Result<Header, Error> {
-        let members: Map<String, Value> = parse_strict_object(&self.header)
-            .ok_or_else(|| refuse(ProofReason::Malformed, "the proof is not a signed JWT"))?;
-        let algorithm = members
-            .get("alg")
-            .and_then(Value::as_str)
-            .and_then(SigAlg::parse)
-            .filter(|algorithm| PROOF_ALGORITHMS.contains(algorithm))
-            .ok_or_else(|| {
-                refuse(
-                    ProofReason::DisallowedAlgorithm,
-                    "the proof algorithm is not accepted",
-                )
-            })?;
-        if members.get("typ").and_then(Value::as_str) != Some(PROOF_TYPE) {
-            return Err(refuse(
-                ProofReason::WrongType,
-                "the proof type must be dpop+jwt",
-            ));
-        }
-        if FOREIGN_KEY_SOURCES
-            .iter()
-            .any(|member| members.contains_key(*member))
-        {
-            return Err(refuse(
-                ProofReason::Malformed,
-                "the proof key must be carried in jwk",
-            ));
-        }
-        Ok(Header {
-            algorithm,
-            jwk: members.get("jwk").cloned(),
-        })
-    }
 }
 
 /// Reads the strict payload of a proof; absent or mistyped claims read as empty.
