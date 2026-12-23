@@ -1,0 +1,53 @@
+name: Publish Rust SDK
+
+on:
+  push:
+    tags: ["rust/v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-rust
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: rust
+
+jobs:
+  test:
+    uses: ./.github/workflows/test-rust.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: crates-io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - run: rustup default 1.100.1
+      - name: Tag matches crate version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#rust/v}"
+          actual="$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')"
+          if [ "$actual" != "$version" ]; then
+            echo "rust/Cargo.toml is $actual but the tag is $TAG" >&2
+            exit 1
+          fi
+      - run: cargo package --locked
+      - name: Publish unless this version exists
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#rust/v}"
+          status="$(curl -s -o /dev/null -w '%{http_code}' "https://crates.io/api/v1/crates/isis-sdk/$version")"
+          if [ "$status" = "200" ]; then
+            echo "isis-sdk $version already published, skipping"
+          else
+            cargo publish --locked
+          fi

@@ -1,0 +1,131 @@
+# isis-sdk for Rust
+
+Rust client for applications and services that sit behind [isis](https://github.com/eleven-am/isis). It implements the isis contract in `spec/` and the standards it builds on, so an application never parses tokens or headers by hand. The API is async and mirrors the Go and TypeScript SDKs.
+
+Minimum supported Rust version: 1.88 (edition 2024). License: GPL-3.0-only.
+
+## Start
+
+    [dependencies]
+    isis-sdk = "0.4"
+
+| Feature   | Default | Gives you                                                                                           |
+| --------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `reqwest` | yes     | `ReqwestClient`, the default `HttpClient` (rustls, no redirects, 10 second timeout, 1 MiB response cap) |
+| `tower`   | no      | `GateLayer`, `ResourceLayer` and `BackChannelLogout` for axum, hyper and any tower stack            |
+| `testing` | no      | `FakeIssuer` and token minting for your tests                                                       |
+
+Without `reqwest`, pass your own `HttpClient` to `IssuerOptions::http_client`.
+
+## Discover the issuer
+
+    use isis_sdk::{Issuer, IssuerOptions};
+
+    let issuer = Issuer::discover("https://isis.example.com", IssuerOptions::new()).await?;
+
+Create one `Issuer` per process; every role hangs off it. It fetches discovery once and shares one signing-key cache and one DPoP replay store. `Issuer::new(IssuerMetadata { .. }, options)` builds the same issuer from endpoints you already know, with no request. `issuer` and `jwks_uri` are required there; the roles that need other endpoints refuse to start without them.
+
+Options: `http_client`, `replay_store`, `allow_insecure_requests`, `profile`, `leeway` (30 seconds by default), `clock`, `key_max_age`, `key_refetch_interval` and `key_expiry`. During an issuer outage verification continues on the last fetched keys for ten minutes after the last successful fetch, then fails closed.
+
+The issuer is compared exactly, byte for byte, including a trailing slash: give `discover` the string the provider publishes. A discovery document that names any other issuer is refused with `Error::IssuerMismatch`. `issuer.ready().await` loads the signing keys, for readiness probes. Requests to the issuer never follow redirects.
+
+When an issuer has no `/.well-known/openid-configuration` and the profile is a standard one, discovery reads the RFC 8414 document instead. Such an issuer serves `resource` and `service`; `app` refuses it, because sign-in needs OpenID Connect.
+
+The issuer and every endpoint must use `https://` unless `allow_insecure_requests()` is set.
+
+## Profiles
+
+An issuer verifies tokens under one profile. `Profile::isis()` is the default. `Profile::standard(StandardProfile { .. })` builds a profile for any other OIDC or OAuth provider:
+
+    use isis_sdk::{IssuerOptions, Profile, StandardProfile};
+
+    let profile = Profile::standard(StandardProfile {
+        access_token_types: Some(vec!["at+jwt".to_owned()]),
+        ..StandardProfile::default()
+    })?;
+    let options = IssuerOptions::new().profile(profile);
+
+The fields of `StandardProfile` are `algorithms`, `access_token_types`, `assertion_type`, `assertion_header`, `groups_claim`, `client_assertion_audience` and the like; the rustdoc of the type lists each one. Their meaning, defaults and the provider recipes (Keycloak, Authentik, Google, Pomerium, Cloudflare Access, Okta, Entra ID, Auth0) are the same as in the [Go](../go/README.md) and [TypeScript](../ts/README.md) READMEs; the shared vectors in `spec/profiles/v1` pin them.
+
+## The caller
+
+Every role yields a `Caller`: `subject`, `kind` (`SubjectKind::User` or `Service`), `credential` (`Session`, `UserKey` or `Oauth`), `client_id`, `scopes`, `groups`, `groups_stated`, `person`, `service`, `actor` (the `act.sub` of a delegated token), `token_id`, `expires`, `auth_time` and `acr`. `groups` is empty when the token has none; `groups_stated` tells an absent claim from an empty one. `caller.has_scope("x")` and `caller.raw_claims()` read the rest.
+
+With the `tower` feature the layers put the `Caller` in the request extensions; in axum extract it with `Extension<Caller>`.
+
+## Role 2: an app behind the gate
+
+`examples/gate.rs`. isis signs an identity assertion into `X-Isis-Assertion`. The gate verifies it and nothing else: plain `x-isis-*` headers are never read, so a request that bypasses the proxy is refused with 401.
+
+    let gate = issuer.gate("https://app.example.com")?;
+    let app = Router::new().route("/", get(handler)).layer(GateLayer::new(gate));
+
+`issuer.gate` fails when the profile has no assertion settings or the audience is empty. `gate.verify(&headers).await` returns the `Caller` without a layer, and `gate.refusal(&error)` builds the response to send. The audience must equal the application's registered public origin.
+
+## Role 1: an application that signs users in
+
+`examples/app.rs`.
+
+    let app = issuer.app(AppConfig {
+        client_id: "web".to_owned(),
+        auth: ClientAuth::Secret(secret),
+        redirect_url: "https://app.example.com/callback".to_owned(),
+        scopes: vec!["profile".to_owned(), "email".to_owned(), "offline_access".to_owned()],
+        state_key,
+    })?;
+
+`state_key` is 32 random bytes shared by all replicas; it seals the flow cookie.
+
+- `app.sign_in(&SignIn { return_to: "/".into(), ..Default::default() }, &mut response_headers)` returns the authorization URL to redirect to and appends a sealed `__Host-` flow cookie holding state, nonce and the S256 PKCE verifier. `return_to` must be empty or a local path. `prompt`, `max_age`, `acr_values` and `parameters` request re-authentication or extra authorization parameters; names the SDK sets are refused with `Error::ReservedParameter` before any cookie is set.
+- `app.complete(&request_parts, &mut response_headers).await` checks the state, the RFC 9207 `iss` parameter, exchanges the code, verifies the ID token and nonce, clears the flow cookie, and returns `SignedIn { caller, tokens, session_id, return_to }`.
+- `app.refresh(&refresh_token).await` returns the rotated tokens, with the refreshed ID token verified. Store the new refresh token.
+- `app.user_info(&access_token, &expected_subject).await` reads UserInfo and refuses another `sub`.
+- `app.sign_out_url(&id_token, &post_logout_uri, &state)` builds the RP-initiated logout redirect, or fails with `Error::NoEndSession`.
+- `app.back_channel_logout(request, handler).await` answers a back-channel logout request and passes a verified `LogoutNotice` to your handler; with the `tower` feature `BackChannelLogout::new(app, handler)` is a ready service. The handler must be idempotent; the SDK keeps no replay cache.
+
+`ClientAuth::PrivateKey(signing_key)` replaces the secret for `private_key_jwt`; `ClientAuth::Public` signs in with PKCE only. A public client cannot be a service or introspect.
+
+## Role 3: calling a protected resource
+
+`examples/service.rs`.
+
+    let service = issuer.service(ServiceConfig::new(client_id, ClientAuth::Secret(secret)))?;
+    let client = service.client("https://api.example.com/v1", &["read".to_owned()]);
+    let response = client.send(request).await?;
+
+- `service.token_source(resource, scopes)` uses client credentials with the RFC 8707 `resource` parameter. It renews 60 seconds before expiry, fetches once under concurrency, and never caches a token that came without `expires_in`.
+- `service.client(resource, scopes)` attaches the token to each request. With `ServiceConfig::dpop_key(SigningKey)` tokens are DPoP-bound and each request carries a fresh proof with `ath`; a `use_dpop_nonce` answer is retried once, on the token endpoint and on the resource.
+- The client sends its token only to the origin of the resource. Another origin, or `http://` without `allow_insecure_requests`, fails with `Error::TargetOutsideResource` before anything is sent. Redirects are never followed.
+- `service.exchange(subject_token, target, scopes).await` performs RFC 8693 token exchange.
+- Under a standard profile `ServiceConfig::omit_resource()` stops sending `resource`, and `token_parameter(name, value)` adds a form parameter; names the SDK sets are refused.
+- A token response whose `token_type` is not `Bearer` or `DPoP` is an `Error::OAuth` with code `invalid_response`.
+
+`parse_challenge(response.headers())` reads an `insufficient_user_authentication` challenge, with `max_age` and `acr_values`, so the caller can send the user through step-up.
+
+## Role 3: receiving calls
+
+`examples/resource.rs`.
+
+    let resource = issuer.resource(ResourceConfig::new("https://api.example.com/v1"))?;
+    let layer = ResourceLayer::new(resource, vec![Requirement::scopes(["read"])]);
+
+`ResourceConfig::audience` sets the audience tokens must carry; it defaults to the resource URI, which still drives the metadata URL and the DPoP `htu`. `introspection(Introspection { client_id, auth })` introspects every token, and a token that is not a compact JWS is checked by introspection alone. `public_url` supplies the URL the client called when a proxy changes the host or path.
+
+- No credential: 401 with `Bearer resource_metadata="..."` (RFC 9728) and a `DPoP` challenge. Invalid token: 401 `invalid_token`. Missing scope: 403 `insufficient_scope`, listing every scope of the first requirement that fails.
+- Signing keys, introspection or replay protection unavailable: 503 without a challenge.
+- A DPoP-bound token must arrive as `Authorization: DPoP` with exactly one proof (RFC 9449); a bound token sent as Bearer is refused, and a proof is accepted once. The default replay store is in memory, shared by every `Issuer` in the process and bounded to 65536 proofs; run several processes with a shared `ReplayStore` passed to `IssuerOptions::replay_store`. When the store errors or is full the request is refused as unavailable.
+- `resource.verify(&parts).await` returns the `Caller` without a layer, and `resource.refusal(&error, &parts)` builds the response.
+
+## Errors
+
+`Error` is non-exhaustive and distinguishes `NoCredential`, `InvalidToken { failure, .. }` (with `TokenFailure` such as `Expired` or `BadSignature`), `StateMismatch`, `NonceMismatch`, `IssuerMismatch`, `KeysUnavailable`, `IntrospectionUnavailable`, `ReplayUnavailable`, `OAuth(OAuthError)`, `Configuration` and `Http`. Display messages never include tokens, secrets or keys; `Tokens` redacts them in `Debug` too.
+
+## Testing your app
+
+With the `testing` feature, `FakeIssuer` is an in-memory issuer with discovery, JWKS and token minting:
+
+    let fake = FakeIssuer::new()?;
+    let issuer = fake.issuer(IssuerOptions::new()).await?;
+    let assertion = fake.assertion_for("https://app.example.com", &Caller::new("u1", SubjectKind::User, Credential::Session))?;
+
+`fake.access_token_for`, `fake.sign`, `fake.standard_claims`, `fake.rotate_key`, `fake.set_available` and `testing::dpop_proof` cover the other roles. Integration tests against a real isis stack live in `tests/integration` and skip unless `ISIS_SDK_IT_ISSUER` is set; `go/integration/README.md` describes the stack.
