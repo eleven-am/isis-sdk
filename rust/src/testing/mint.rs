@@ -44,6 +44,17 @@ impl FakeIssuer {
             .sign_jws(token_type, false, &Value::Object(claims))
     }
 
+    /// Signs `claims` like [`Self::sign`], with a `crit` header member.
+    #[cfg(test)]
+    pub(crate) fn sign_critical(
+        &self,
+        token_type: &str,
+        claims: Map<String, Value>,
+    ) -> Result<String, Error> {
+        self.signing_key()
+            .sign_jws_critical(token_type, false, &Value::Object(claims))
+    }
+
     /// An isis gate assertion for `caller`, addressed to `audience`.
     ///
     /// # Errors

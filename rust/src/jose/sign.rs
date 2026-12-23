@@ -158,12 +158,30 @@ impl SigningKey {
         embed_jwk: bool,
         claims: &Value,
     ) -> Result<String, Error> {
+        jsonwebtoken::encode(&self.header(token_type, embed_jwk), claims, &self.key)
+            .map_err(unusable)
+    }
+
+    /// Like [`Self::sign_jws`], with a `crit` header member listing the `exp` extension.
+    #[cfg(test)]
+    pub(crate) fn sign_jws_critical(
+        &self,
+        token_type: &str,
+        embed_jwk: bool,
+        claims: &Value,
+    ) -> Result<String, Error> {
+        let mut header = self.header(token_type, embed_jwk);
+        header.crit = Some(vec!["exp".to_owned()]);
+        jsonwebtoken::encode(&header, claims, &self.key).map_err(unusable)
+    }
+
+    fn header(&self, token_type: &str, embed_jwk: bool) -> Header {
         let mut header = Header::new(self.algorithm);
         header.typ = Some(token_type.to_owned());
         header.kid.clone_from(&self.key_id);
         if embed_jwk {
             header.jwk = Some((*self.public).clone());
         }
-        jsonwebtoken::encode(&header, claims, &self.key).map_err(unusable)
+        header
     }
 }

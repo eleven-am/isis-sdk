@@ -74,8 +74,8 @@ mod tests {
     #[test]
     fn a_header_that_lists_critical_extensions_is_refused() {
         let refused = token_with_header(r#"{"alg":"ES256","crit":["exp"],"exp":1}"#);
-        assert!(Compact::parse(&refused).is_err());
+        assert!(Compact::parse(&refused).is_err_and(|detail| detail.contains("critical")));
         let empty = token_with_header(r#"{"alg":"ES256","crit":[]}"#);
-        assert!(Compact::parse(&empty).is_err());
+        assert!(Compact::parse(&empty).is_err_and(|detail| detail.contains("critical")));
     }
 }
