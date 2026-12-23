@@ -123,12 +123,13 @@ func TestProfileVectorsBuildTheAuthorizationAndSignOutURLs(t *testing.T) {
 }
 
 type refreshVector struct {
-	Name        string `json:"name"`
-	Profile     string `json:"profile"`
-	IDToken     string `json:"idToken"`
-	AccessToken string `json:"accessToken"`
-	VerifyAt    int64  `json:"verifyAt"`
-	Expected    string `json:"expected"`
+	Name            string `json:"name"`
+	Profile         string `json:"profile"`
+	ExpectedSubject string `json:"expectedSubject"`
+	IDToken         string `json:"idToken"`
+	AccessToken     string `json:"accessToken"`
+	VerifyAt        int64  `json:"verifyAt"`
+	Expected        string `json:"expected"`
 }
 
 func TestProfileVectorsVerifyTheRefreshedIDToken(t *testing.T) {
@@ -165,6 +166,12 @@ func TestProfileVectorsVerifyTheRefreshedIDToken(t *testing.T) {
 			if entry.Expected != "accepted" {
 				if err == nil {
 					t.Fatal("the refresh response was accepted")
+				}
+				if entry.Expected == "subject_mismatch" {
+					if !errors.Is(err, ErrSubjectMismatch) {
+						t.Fatalf("expected a subject mismatch, got %v", err)
+					}
+					return
 				}
 				if got := vectorErrorCode(err); got != entry.Expected || !errors.Is(err, ErrInvalidToken) {
 					t.Fatalf("refused as %s (%v), want %s", got, err, entry.Expected)
