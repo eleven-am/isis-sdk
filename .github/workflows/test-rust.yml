@@ -1,0 +1,42 @@
+name: Test Rust SDK
+
+on:
+  push:
+    branches: [main, develop]
+    paths: ["rust/**", "spec/**", ".github/workflows/test-rust.yml"]
+  pull_request:
+    paths: ["rust/**", "spec/**", ".github/workflows/test-rust.yml"]
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: rust
+
+env:
+  RUSTFLAGS: -D warnings
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: rustup toolchain install 1.100.1 --profile minimal -c rustfmt,clippy
+      - run: rustup default 1.100.1
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo clippy --locked --no-default-features -- -D warnings
+      - run: cargo test --locked --all-features
+      - run: cargo doc --locked --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo build --locked --examples --all-features
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: rustup toolchain install 1.88 --profile minimal
+      - run: cargo +1.88 check --locked --all-features

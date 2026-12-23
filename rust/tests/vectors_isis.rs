@@ -1,0 +1,130 @@
+//! Runs the isis contract vectors of `spec/vectors/v1` against the gate.
+
+mod support;
+
+use std::collections::HashMap;
+
+use http::{HeaderMap, HeaderValue};
+use isis_sdk::{Caller, Credential, Error, Issuer, IssuerOptions, TokenFailure};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use support::{
+    ScriptedClient, clock_at_rfc3339, decode_vectors, expected_caller, payload_of, read_json,
+    read_vectors, shape_of, text,
+};
+
+const VECTOR_ISSUER: &str = "https://auth.example.test";
+
+#[derive(Deserialize)]
+struct Verify {
+    aud: String,
+    at: String,
+}
+
+#[derive(Deserialize)]
+struct Vector {
+    name: String,
+    token: String,
+    verify: Verify,
+    #[serde(default)]
+    expected_claims: Map<String, Value>,
+    #[serde(default)]
+    failure: String,
+}
+
+#[derive(Deserialize)]
+struct DeclaredCaller {
+    name: String,
+    audience: String,
+    claims: Map<String, Value>,
+}
+
+async fn vector_issuer(at: &str) -> Issuer {
+    let keys: Value = read_json(&["vectors", "v1", "jwks.json"]);
+    let client = ScriptedClient::new(move |request| match request.uri().path() {
+        "/.well-known/openid-configuration" => (
+            200,
+            json!({"issuer": VECTOR_ISSUER, "jwks_uri": format!("{VECTOR_ISSUER}/jwks.json"), "token_endpoint": format!("{VECTOR_ISSUER}/oauth2/token"), "authorization_endpoint": format!("{VECTOR_ISSUER}/oauth2/authorize")}),
+        ),
+        "/jwks.json" => (200, keys.clone()),
+        _ => (404, Value::Null),
+    });
+    Issuer::discover(
+        VECTOR_ISSUER,
+        IssuerOptions::new()
+            .http_client(client)
+            .clock(clock_at_rfc3339(at)),
+    )
+    .await
+    .expect("discovery of the vector issuer")
+}
+
+async fn gate_at(entry: &Vector) -> Result<Caller, Error> {
+    let gate = vector_issuer(&entry.verify.at)
+        .await
+        .gate(&entry.verify.aud)
+        .expect("a gate");
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "x-isis-assertion",
+        HeaderValue::from_str(&entry.token).expect("a header value"),
+    );
+    gate.verify(&headers).await
+}
+
+#[tokio::test]
+async fn assertions_decode_to_the_declared_callers() {
+    let declared: HashMap<String, DeclaredCaller> =
+        read_vectors::<DeclaredCaller>(&["vectors", "v1", "callers.json"])
+            .into_iter()
+            .map(|entry| (entry.name.clone(), entry))
+            .collect();
+    for entry in read_vectors::<Vector>(&["vectors", "v1", "assertion_positive.json"]) {
+        let caller = declared
+            .get(&entry.name)
+            .unwrap_or_else(|| panic!("no declared caller for {}", entry.name));
+        assert_eq!(caller.audience, entry.verify.aud, "{}", entry.name);
+        let got = gate_at(&entry)
+            .await
+            .unwrap_or_else(|error| panic!("{}: {error}", entry.name));
+        let mut want = expected_caller(&caller.claims, Credential::Session);
+        want.token_id = text(&entry.expected_claims, "jti");
+        want.expires = expected_caller(&entry.expected_claims, Credential::Session).expires;
+        assert_eq!(shape_of(&got), want, "{}", entry.name);
+        assert_eq!(
+            got.raw_claims(),
+            &payload_of(&entry.token),
+            "{}: raw claims",
+            entry.name
+        );
+    }
+}
+
+#[tokio::test]
+async fn negative_vectors_fail_with_their_named_reason() {
+    let reasons = HashMap::from([
+        ("disallowed_alg", TokenFailure::DisallowedAlgorithm),
+        ("wrong_typ", TokenFailure::WrongType),
+        ("wrong_aud", TokenFailure::WrongAudience),
+        ("expired", TokenFailure::Expired),
+        ("unknown_kid", TokenFailure::BadSignature),
+        ("bad_signature", TokenFailure::BadSignature),
+    ]);
+    for entry in read_vectors::<Vector>(&["vectors", "v1", "negative.json"]) {
+        let want = reasons
+            .get(entry.failure.as_str())
+            .unwrap_or_else(|| panic!("unmapped failure reason {}", entry.failure));
+        let error = gate_at(&entry).await.expect_err(&entry.name);
+        assert_eq!(
+            error.token_failure().as_ref(),
+            Some(want),
+            "{}: {error}",
+            entry.name
+        );
+    }
+}
+
+#[test]
+fn an_empty_vector_file_is_refused() {
+    assert!(decode_vectors::<Vector>(b"[]").is_err());
+}

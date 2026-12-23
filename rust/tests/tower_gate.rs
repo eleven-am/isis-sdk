@@ -1,0 +1,79 @@
+//! The gate as a tower layer.
+
+use std::convert::Infallible;
+use std::future::{Ready, ready};
+use std::task::{Context, Poll};
+
+use http::{Request, Response, StatusCode};
+use isis_sdk::testing::FakeIssuer;
+use isis_sdk::tower::GateLayer;
+use isis_sdk::{Caller, Credential, IssuerOptions, SubjectKind};
+use tower::{Layer, Service};
+
+const AUDIENCE: &str = "https://app.sdk.test";
+
+#[derive(Clone)]
+struct Echo;
+
+impl Service<Request<()>> for Echo {
+    type Response = Response<String>;
+    type Error = Infallible;
+    type Future = Ready<Result<Self::Response, Self::Error>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, request: Request<()>) -> Self::Future {
+        let subject = request
+            .extensions()
+            .get::<Caller>()
+            .map(|caller| caller.subject.clone())
+            .unwrap_or_default();
+        ready(Ok(Response::new(subject)))
+    }
+}
+
+async fn layered(
+    fake: &FakeIssuer,
+) -> impl Service<Request<()>, Response = Response<String>, Error = Infallible> {
+    let gate = fake
+        .issuer(IssuerOptions::new())
+        .await
+        .expect("discovery")
+        .gate(AUDIENCE)
+        .expect("a gate");
+    GateLayer::new(gate).layer(Echo)
+}
+
+#[tokio::test]
+async fn an_admitted_request_reaches_the_service_with_its_caller() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut service = layered(&fake).await;
+    let assertion = fake
+        .assertion_for(
+            AUDIENCE,
+            &Caller::new("user-7", SubjectKind::User, Credential::Session),
+        )
+        .expect("an assertion");
+    let request = Request::builder()
+        .header("x-isis-assertion", assertion)
+        .body(())
+        .expect("a request");
+    let response = service.call(request).await.expect("a response");
+    assert_eq!(
+        (response.status(), response.body().as_str()),
+        (StatusCode::OK, "user-7")
+    );
+}
+
+#[tokio::test]
+async fn a_request_without_an_assertion_is_refused_before_the_service() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut service = layered(&fake).await;
+    let response = service
+        .call(Request::builder().body(()).expect("a request"))
+        .await
+        .expect("a response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}

@@ -1,0 +1,46 @@
+[package]
+name = "isis-sdk"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Rust client library for isis, the identity provider and access gate: gate, resource, application and service roles."
+license = "GPL-3.0-only"
+repository = "https://github.com/eleven-am/isis-sdk"
+readme = "README.md"
+keywords = ["oauth2", "oidc", "dpop", "jwt", "isis"]
+categories = ["authentication", "web-programming"]
+include = ["src/**", "README.md", "LICENSE", "Cargo.toml"]
+
+[lib]
+name = "isis_sdk"
+
+[features]
+default = ["reqwest"]
+reqwest = ["dep:reqwest"]
+tower = ["dep:tower"]
+testing = []
+
+[dependencies]
+aws-lc-rs = "=1.19.0"
+base64 = "=0.23.1"
+bytes = "=1.12.2"
+futures-util = { version = "=0.3.34", default-features = false, features = ["std", "async-await", "async-await-macro"] }
+http = "=1.6.0"
+reqwest = { version = "=0.13.5", optional = true, default-features = false, features = ["rustls", "http2"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+thiserror = "=2.0.21"
+tower = { version = "=0.5.3", optional = true, default-features = false }
+
+[dev-dependencies]
+axum = { version = "=0.8.9", default-features = false, features = ["tokio", "http1"] }
+isis-sdk = { path = ".", features = ["testing", "tower"] }
+time = { version = "=0.3.55", features = ["parsing"] }
+tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

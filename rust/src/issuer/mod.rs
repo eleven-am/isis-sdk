@@ -1,0 +1,147 @@
+//! The issuer: the identity provider every role of the SDK hangs off.
+//!
+//! One [`Issuer`] per process, built with [`Issuer::discover`] (one discovery request) or
+//! [`Issuer::new`] (metadata you supply, no request). It is a cheap [`Clone`] and is shared
+//! between the roles.
+
+mod discovery;
+mod metadata;
+mod options;
+
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub use metadata::IssuerMetadata;
+pub use options::{Clock, IssuerOptions};
+
+use crate::error::Error;
+use crate::jose::alg::SigAlg;
+use crate::keys::KeySet;
+use crate::profile::Profile;
+use metadata::{insecure_address, uses_https};
+use options::ResolvedOptions;
+
+struct Inner {
+    url: String,
+    algorithms: Vec<SigAlg>,
+    leeway: Duration,
+    clock: Clock,
+    profile: Profile,
+    keys: KeySet,
+}
+
+/// An identity provider the application trusts.
+#[derive(Clone)]
+pub struct Issuer {
+    inner: Arc<Inner>,
+}
+
+impl Issuer {
+    /// Discovers the issuer at `issuer_url` with one request to its OpenID configuration (or, for
+    /// standards profiles, its RFC 8414 metadata).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Configuration`] when the options are inconsistent, the URL is not https
+    /// (unless insecure requests are allowed), or discovery fails, and
+    /// [`Error::IssuerMismatch`] when the document names another issuer.
+    pub async fn discover(issuer_url: &str, options: IssuerOptions) -> Result<Self, Error> {
+        let options = options.resolve()?;
+        if !options.allow_insecure_requests && !uses_https(issuer_url) {
+            return Err(insecure_address("the issuer URL"));
+        }
+        let document = discovery::discover_metadata(
+            options.http_client.as_ref(),
+            &options.profile,
+            issuer_url,
+        )
+        .await?;
+        if document.issuer != issuer_url {
+            return Err(Error::IssuerMismatch(format!(
+                "the discovery document of {issuer_url} names {}",
+                document.issuer
+            )));
+        }
+        Self::build(document, options)
+    }
+
+    /// Builds an issuer from `metadata` without any request.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Configuration`] when the options are inconsistent, the metadata lacks an
+    /// issuer or `jwks_uri`, an address is not https (unless insecure requests are allowed), or
+    /// the issuer advertises no signing algorithm the profile accepts.
+    pub fn new(metadata: IssuerMetadata, options: IssuerOptions) -> Result<Self, Error> {
+        Self::build(metadata, options.resolve()?)
+    }
+
+    fn build(metadata: IssuerMetadata, options: ResolvedOptions) -> Result<Self, Error> {
+        metadata.require()?;
+        if !options.allow_insecure_requests {
+            metadata.require_secure(&options.profile)?;
+        }
+        let algorithms = options
+            .profile
+            .signing_algorithms(&metadata.signing_algorithms)?;
+        let keys = KeySet::new(
+            metadata.jwks_uri.clone(),
+            options.http_client,
+            options.key_max_age,
+            options.key_refetch_interval,
+            options.key_expiry,
+        );
+        Ok(Self {
+            inner: Arc::new(Inner {
+                url: metadata.issuer,
+                algorithms,
+                leeway: options.leeway,
+                clock: options.clock,
+                profile: options.profile,
+                keys,
+            }),
+        })
+    }
+
+    /// The issuer identifier.
+    pub fn url(&self) -> &str {
+        &self.inner.url
+    }
+
+    /// Fetches the signing keys now, so a misconfigured issuer fails at start-up rather than on
+    /// the first request.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::KeysUnavailable`] when the key set cannot be read.
+    pub async fn ready(&self) -> Result<(), Error> {
+        self.inner.keys.ready().await
+    }
+
+    pub(crate) fn algorithms(&self) -> &[SigAlg] {
+        &self.inner.algorithms
+    }
+
+    pub(crate) fn profile(&self) -> &Profile {
+        &self.inner.profile
+    }
+
+    pub(crate) fn keys(&self) -> &KeySet {
+        &self.inner.keys
+    }
+
+    pub(crate) fn leeway(&self) -> Duration {
+        self.inner.leeway
+    }
+
+    pub(crate) fn now(&self) -> SystemTime {
+        (self.inner.clock)()
+    }
+
+    pub(crate) fn now_seconds(&self) -> f64 {
+        self.now().duration_since(UNIX_EPOCH).map_or_else(
+            |before| -before.duration().as_secs_f64(),
+            |since| since.as_secs_f64(),
+        )
+    }
+}
