@@ -2,7 +2,9 @@
 
 use isis_sdk::{Credential, SubjectKind};
 
-use crate::stack::{Upstream, issuer_for, send_through_envoy, send_to_upstream, stack};
+use crate::envoy::send_through_envoy;
+use crate::stack::stack;
+use crate::upstream::upstream;
 
 const ADMIN_EMAIL: &str = "admin@sdk.test";
 
@@ -10,17 +12,17 @@ const ADMIN_EMAIL: &str = "admin@sdk.test";
 async fn envoy_delivers_a_verifiable_assertion_for_a_person() {
     let Some(stack) = stack() else { return };
     let world = &stack.world;
-    let upstream = Upstream::start(world, &issuer_for(world).await).await;
+    let lane = upstream(world).lane(world).await;
     let authorization = format!("Bearer {}", world.admin.user_key);
     let reply = send_through_envoy(
         world,
         &world.applications.plain.host,
-        "/photos",
-        Some(&authorization),
+        &format!("/photos?{}", lane.query()),
+        &[("authorization", &authorization)],
     )
     .await;
     assert_eq!(reply.status, 200);
-    let caller = upstream.take().expect("the upstream saw a request");
+    let caller = lane.next().await;
     assert_eq!(caller.kind, SubjectKind::User);
     assert_eq!(caller.credential, Credential::UserKey);
     let person = caller.person.expect("a person");
@@ -32,7 +34,7 @@ async fn envoy_delivers_a_verifiable_assertion_for_a_person() {
 async fn envoy_refuses_an_anonymous_request() {
     let Some(stack) = stack() else { return };
     let world = &stack.world;
-    let reply = send_through_envoy(world, &world.applications.plain.host, "/photos", None).await;
+    let reply = send_through_envoy(world, &world.applications.plain.host, "/photos", &[]).await;
     assert_eq!(reply.status, 401);
 }
 
@@ -40,13 +42,23 @@ async fn envoy_refuses_an_anonymous_request() {
 async fn the_upstream_refuses_forged_headers_that_bypass_the_proxy() {
     let Some(stack) = stack() else { return };
     let world = &stack.world;
-    let upstream = Upstream::start(world, &issuer_for(world).await).await;
-    let forged = [
-        ("x-isis-user-id", "someone"),
-        ("x-isis-subject-type", "user"),
-        ("x-isis-scopes", "admin"),
-    ];
-    let reply = send_to_upstream(world, &world.applications.plain.host, &forged).await;
+    let lane = upstream(world).lane(world).await;
+    let port = world
+        .origins
+        .upstream_address
+        .rsplit(':')
+        .next()
+        .unwrap_or("0");
+    let reply = crate::envoy::get(
+        &format!("http://127.0.0.1:{port}/photos?{}", lane.query()),
+        &[
+            ("host", &world.applications.plain.host),
+            ("x-isis-user-id", "someone"),
+            ("x-isis-subject-type", "user"),
+            ("x-isis-scopes", "admin"),
+        ],
+    )
+    .await;
     assert_eq!(reply.status, 401);
-    assert_eq!(upstream.count(), 0);
+    assert_eq!(lane.count(), 0);
 }
