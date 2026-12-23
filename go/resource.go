@@ -198,10 +198,11 @@ func (resource *Resource) Middleware(next http.Handler, requirements ...Requirem
 // Refuse writes the answer for an error returned by Verify, as Middleware does: 503 without a
 // challenge when signing keys, introspection or replay protection are unavailable; otherwise 401
 // with the challenges of RFC 6750, RFC 9449 and RFC 9728. No credential gets a Bearer and a DPoP
-// challenge, a bad DPoP proof gets DPoP invalid_dpop_proof, a bound token sent without its proof gets
-// DPoP invalid_token, and any other error gets invalid_token under the scheme the caller used. Every
-// challenge names the resource metadata URL, and DPoP challenges list the accepted algorithms. r is
-// the refused request.
+// challenge; a missing or bad DPoP proof gets DPoP invalid_dpop_proof; a bound token sent as Bearer,
+// or one whose binding disagrees with introspection, gets DPoP invalid_token; and any other error gets
+// invalid_token under the scheme the caller used. Every challenge names the resource metadata URL,
+// and DPoP challenges list the accepted algorithms. request is the refused request, whose scheme
+// picks the challenge.
 func (resource *Resource) Refuse(response http.ResponseWriter, request *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrKeysUnavailable), errors.Is(err, ErrIntrospectionUnavailable), errors.Is(err, ErrReplayUnavailable):
