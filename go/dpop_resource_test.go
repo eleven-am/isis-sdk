@@ -154,6 +154,12 @@ func TestEveryRefusalCarriesTheSameStatusAndChallengeLines(t *testing.T) {
 			token := boundToken(t, w, key)
 			return refusalSetup{newResource(t, w), dpopRequest(token, proofFor(t, key, token, resourceURI+"/other")), nil}
 		}, http.StatusUnauthorized, []string{`DPoP error="invalid_dpop_proof", ` + algs + wantMetadata}},
+		"bound token under DPoP without a proof": {func(t *testing.T) refusalSetup {
+			w := newWorld(t)
+			request := bearerRequest("")
+			request.Header.Set("Authorization", "DPoP "+boundToken(t, w, ecKey(t)))
+			return refusalSetup{newResource(t, w), request, nil}
+		}, http.StatusUnauthorized, []string{`DPoP error="invalid_dpop_proof", ` + algs + wantMetadata}},
 		"insufficient scope under Bearer": {func(t *testing.T) refusalSetup {
 			w := newWorld(t)
 			token := w.fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: oauthCaller()})
