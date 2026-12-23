@@ -103,29 +103,38 @@ impl Resource {
             return Err(unavailable(response.failure()));
         }
         let decoded = decode(&response.body)?;
-        if !decoded.0.active {
+        if !decoded.checked.active {
             return Err(Error::token(TokenFailure::Inactive, ""));
         }
         let profile = self.issuer.profile();
-        profile.check_introspection_issuer(decoded.0.iss.as_deref(), self.issuer.url())?;
-        if !decoded.0.names_audience(&self.audience) {
+        profile.check_introspection_issuer(decoded.checked.iss.as_deref(), self.issuer.url())?;
+        if !decoded.checked.names_audience(&self.audience) {
             return Err(Error::token(TokenFailure::WrongAudience, ""));
         }
-        let claims = CallerClaims::decode(profile, decoded.1)?;
-        if decoded.0.declares_dpop() != !claims.thumbprint().is_empty() {
+        let claims = CallerClaims::decode(profile, decoded.claims)?;
+        if decoded.checked.declares_dpop() != !claims.thumbprint().is_empty() {
             return Err(Error::token(TokenFailure::BindingDisagrees, ""));
         }
         Ok(claims)
     }
 }
 
+/// An introspection response read twice: the members the resource checks, and every claim.
+struct Decoded {
+    checked: Introspected,
+    claims: Map<String, Value>,
+}
+
 /// Reads an introspection body both as the checked members and as the full claim set.
-fn decode(body: &Bytes) -> Result<(Introspected, Map<String, Value>), Error> {
+fn decode(body: &Bytes) -> Result<Decoded, Error> {
     let unreadable = || unavailable("unreadable response");
     let value: Value = serde_json::from_slice(body).map_err(|_| unreadable())?;
     let introspected = Introspected::deserialize(&value).map_err(|_| unreadable())?;
     match value {
-        Value::Object(members) => Ok((introspected, members)),
+        Value::Object(claims) => Ok(Decoded {
+            checked: introspected,
+            claims,
+        }),
         _ => Err(unreadable()),
     }
 }
