@@ -155,11 +155,20 @@ export class App {
     return this.#signedIn(result, flow);
   }
 
-  async refresh(refreshToken: string): Promise<Tokens> {
-    if (refreshToken === '') {
-      throw new IsisError('isis: a refresh token is required');
+  /**
+   * Exchanges a refresh token for rotated tokens. `expectedSubject` is the subject of the
+   * sign-in being refreshed, normally `signedIn.caller.subject`. A returned ID token is
+   * verified like the sign-in one, without the nonce, `maxAgeSeconds` and `acrValues`
+   * checks, and its `sub` must equal `expectedSubject` (OpenID Connect Core section 12.2);
+   * otherwise this rejects with `SubjectMismatchError` and returns no tokens. An answer
+   * without an ID token is accepted. An empty refresh token or expected subject rejects
+   * with `IsisError`.
+   */
+  async refresh(refreshToken: string, expectedSubject: string): Promise<Tokens> {
+    if (refreshToken === '' || expectedSubject === '') {
+      throw new IsisError('isis: a refresh token and the expected subject are required');
     }
-    const refreshed = await this.#endpoint.refresh(refreshToken);
+    const refreshed = await this.#endpoint.refresh(refreshToken, expectedSubject);
     return refreshed.refreshToken === undefined ? { ...refreshed, refreshToken } : refreshed;
   }
 

@@ -307,15 +307,18 @@ describe('app', () => {
     const { location, cookie } = await startSignIn(world.app);
     const signedIn = await completeSignIn(world, world.fake.authorize(location, ada), cookie);
     const original = signedIn.tokens.refreshToken ?? '';
-    const refreshed = await world.app.refresh(original);
+    const refreshed = await world.app.refresh(original, signedIn.caller.subject);
     expect(refreshed.refreshToken).toBeTruthy();
     expect(refreshed.refreshToken).not.toBe(original);
     expect(refreshed.accessToken).not.toBe(signedIn.tokens.accessToken);
-    await expect(world.app.refresh(original)).rejects.toMatchObject({
+    await expect(world.app.refresh(original, signedIn.caller.subject)).rejects.toMatchObject({
       code: 'invalid_grant',
       status: 400,
     });
-    await expect(world.app.refresh('')).rejects.toBeInstanceOf(IsisError);
+    await expect(world.app.refresh('', signedIn.caller.subject)).rejects.toBeInstanceOf(IsisError);
+    await expect(world.app.refresh(refreshed.refreshToken ?? '', '')).rejects.toBeInstanceOf(
+      IsisError,
+    );
   });
 
   test('refresh keeps the old refresh token when none is rotated', async () => {
@@ -341,7 +344,7 @@ describe('app', () => {
       new Headers(),
     );
     const original = signedIn.tokens.refreshToken ?? '';
-    const refreshed = await app.refresh(original);
+    const refreshed = await app.refresh(original, signedIn.caller.subject);
     expect(refreshed.refreshToken).toBe(original);
     expect(refreshed.accessToken).not.toBe(signedIn.tokens.accessToken);
   });
@@ -480,7 +483,7 @@ describe('sign-in limits', () => {
       callbackFor(fake.authorize(location, ada), cookie),
       new Headers(),
     );
-    await app.refresh(signedIn.tokens.refreshToken ?? '');
+    await app.refresh(signedIn.tokens.refreshToken ?? '', signedIn.caller.subject);
     expect(fake.requests).toHaveLength(2);
     expect(fake.requests[0]?.form.get('code_verifier')).toBeTruthy();
     for (const request of fake.requests) {

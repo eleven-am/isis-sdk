@@ -129,7 +129,7 @@ export class UserInfoUnavailableError extends IsisError {
 
 export class SubjectMismatchError extends IsisError {
   constructor(options?: ErrorOptions) {
-    super('isis: the UserInfo response names another subject', options);
+    super('isis: the subject is not the expected subject', options);
   }
 }
 
