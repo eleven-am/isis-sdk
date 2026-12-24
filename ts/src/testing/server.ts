@@ -1,11 +1,14 @@
-import { base64url, errors, jwtVerify } from 'jose';
+import { base64url, jwtVerify } from 'jose';
 import { discover } from '../issuer.js';
 import type { DiscoverOptions, Issuer } from '../issuer.js';
 import type { FetchLike } from '../transport.js';
 import { parseDPoPProof } from './dpop.js';
 import type { DPoPProof } from './dpop.js';
 import { randomId, setUnlessEmpty, TokenMint } from './mint.js';
-import type { SigningAlgorithm } from './mint.js';
+import { assertionFailure, basicCredentials, jsonResponse, oauthError } from './oauth-responses.js';
+import type { FakeClient, FakeIssuerOptions, FakeLogin, TokenRequest } from './issuer-types.js';
+
+export type { FakeClient, FakeIssuerOptions, FakeLogin, TokenRequest };
 
 const ISSUER_URL = 'https://isis.test';
 const SERVICE_PREFIX = 'svc_';
@@ -13,44 +16,6 @@ const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600;
 const ID_TOKEN_LIFETIME_SECONDS = 3600;
 const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 const GRANT_TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
-
-export interface FakeClient {
-  readonly id: string;
-  readonly secret?: string;
-  readonly publicKey?: CryptoKey;
-  readonly public?: boolean;
-  readonly redirectUri?: string;
-}
-
-export interface FakeLogin {
-  readonly subject: string;
-  readonly sessionId: string;
-  readonly email?: string;
-  readonly emailVerified?: boolean;
-  readonly name?: string;
-  readonly givenName?: string;
-  readonly familyName?: string;
-  readonly groups?: readonly string[];
-  readonly nonce?: string;
-  readonly amr?: readonly string[];
-}
-
-export interface TokenRequest {
-  readonly form: URLSearchParams;
-  readonly headers: Headers;
-  readonly assertionId?: string;
-  readonly dpop?: DPoPProof;
-}
-
-export interface FakeIssuerOptions {
-  readonly now?: () => Date;
-  readonly signingAlgorithm?: SigningAlgorithm;
-  readonly issuerPath?: string;
-  readonly withoutSessionId?: boolean;
-  readonly nullSessionId?: boolean;
-  readonly omitEndSession?: boolean;
-  readonly withoutTokenEndpoint?: boolean;
-}
 
 type Introspect = (token: string) => Record<string, unknown>;
 
@@ -478,56 +443,4 @@ export class FakeIssuer extends TokenMint {
       ...(grant.scope === undefined || grant.scope === '' ? {} : { scope: grant.scope }),
     });
   }
-}
-
-function basicCredentials(
-  authorization: string | null,
-): { id: string; secret: string } | undefined {
-  const [scheme, encoded] = (authorization ?? '').split(' ');
-  if (scheme?.toLowerCase() !== 'basic' || encoded === undefined) {
-    return undefined;
-  }
-  const decoded = atob(encoded);
-  const separator = decoded.indexOf(':');
-  if (separator === -1) {
-    return undefined;
-  }
-  return {
-    id: formDecode(decoded.slice(0, separator)),
-    secret: formDecode(decoded.slice(separator + 1)),
-  };
-}
-
-function formDecode(value: string): string {
-  return decodeURIComponent(value.replaceAll('+', ' '));
-}
-
-function assertionFailure(failure: unknown): string {
-  if (failure instanceof errors.JWSSignatureVerificationFailed) {
-    return 'client assertion signature';
-  }
-  if (failure instanceof errors.JWTClaimValidationFailed || failure instanceof errors.JWTExpired) {
-    return 'client assertion claims';
-  }
-  return 'unreadable client assertion';
-}
-
-function jsonResponse(
-  status: number,
-  body: unknown,
-  headers: Record<string, string> = {},
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
-  });
-}
-
-function oauthError(
-  status: number,
-  code: string,
-  description: string,
-  headers: Record<string, string> = {},
-): Response {
-  return jsonResponse(status, { error: code, error_description: description }, headers);
 }
