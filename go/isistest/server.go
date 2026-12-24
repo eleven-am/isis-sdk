@@ -1,9 +1,10 @@
 // Package isistest provides a fake isis issuer for tests of code that uses the
 // isis SDK. NewServer starts an in-process HTTP server serving discovery,
-// authorization, token, introspection and JWKS endpoints, and the Server mints
-// ID tokens, access tokens and assertions for the callers a test describes.
-// SignDPoPProof and ParseDPoPProof build and inspect DPoP proofs for
-// sender-constrained flows.
+// token, introspection and JWKS endpoints; Authorize issues an authorization
+// code for a login without an HTTP round trip. The Server mints ID tokens,
+// access tokens, assertions and logout tokens for the callers a test
+// describes, and SignDPoPProof and ParseDPoPProof build and inspect DPoP
+// proofs for sender-constrained flows.
 package isistest
 
 import (

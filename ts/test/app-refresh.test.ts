@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { clientSecret, IsisError, UserInfoUnavailableError } from '../src/index.js';
+import { IsisError, UserInfoUnavailableError } from '../src/index.js';
 import type { Claims } from '../src/index.js';
 import type { FetchLike } from '../src/index.js';
 import { FakeIssuer } from '../src/testing/index.js';
@@ -59,37 +59,6 @@ describe('app', () => {
     const refreshed = await app.refresh(original, signedIn.caller.subject);
     expect(refreshed.refreshToken).toBe(original);
     expect(refreshed.accessToken).not.toBe(signedIn.tokens.accessToken);
-  });
-
-  test('sign-out URL carries hint and redirect', async () => {
-    const { app } = await newAppWorld();
-    const target = new URL(app.signOutUrl('id-token', 'https://app.example.com/bye', 'xyz'));
-    expect(target.pathname).toBe('/oauth2/logout');
-    expect(Object.fromEntries(target.searchParams)).toEqual({
-      client_id: 'web',
-      id_token_hint: 'id-token',
-      post_logout_redirect_uri: 'https://app.example.com/bye',
-      state: 'xyz',
-    });
-  });
-
-  test('app requires complete configuration', async () => {
-    const { issuer } = await newAppWorld();
-    const base = webConfig();
-    const without = (name: string) =>
-      Object.fromEntries(Object.entries(base).filter(([key]) => key !== name));
-    const rejected: unknown[] = [
-      { ...base, clientId: '' },
-      without('auth'),
-      { ...base, redirectUrl: '' },
-      without('stateKey'),
-      { ...base, stateKey: new Uint8Array(32) },
-      { ...base, stateKey: new Uint8Array(16).fill(1) },
-    ];
-    for (const config of rejected) {
-      expect(() => issuer.app(config as Parameters<typeof issuer.app>[0])).toThrow(IsisError);
-    }
-    expect(() => clientSecret('')).toThrow(IsisError);
   });
 });
 

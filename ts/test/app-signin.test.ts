@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import {
+  clientSecret,
   InvalidAcrValuesError,
   InvalidReturnToError,
+  IsisError,
   publicClient,
   standardProfile,
 } from '../src/index.js';
@@ -95,6 +97,25 @@ describe('app', () => {
     expect(new URL(location).searchParams.get('code_challenge')).toBe(
       Buffer.from(digest).toString('base64url'),
     );
+  });
+
+  test('app requires complete configuration', async () => {
+    const { issuer } = await newAppWorld();
+    const base = webConfig();
+    const without = (name: string) =>
+      Object.fromEntries(Object.entries(base).filter(([key]) => key !== name));
+    const rejected: unknown[] = [
+      { ...base, clientId: '' },
+      without('auth'),
+      { ...base, redirectUrl: '' },
+      without('stateKey'),
+      { ...base, stateKey: new Uint8Array(32) },
+      { ...base, stateKey: new Uint8Array(16).fill(1) },
+    ];
+    for (const config of rejected) {
+      expect(() => issuer.app(config as Parameters<typeof issuer.app>[0])).toThrow(IsisError);
+    }
+    expect(() => clientSecret('')).toThrow(IsisError);
   });
 });
 

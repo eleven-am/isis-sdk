@@ -12,6 +12,7 @@ import (
 	"time"
 
 	isis "github.com/eleven-am/isis-sdk/go"
+	"github.com/eleven-am/isis-sdk/go/isistest"
 )
 
 func TestSignInSendsAuthorizationRequestAndSealedCookie(t *testing.T) {
@@ -148,6 +149,33 @@ func TestAppRequiresCompleteConfiguration(t *testing.T) {
 	} {
 		if _, err := w.issuer.App(config); err == nil {
 			t.Errorf("%s: configuration accepted", name)
+		}
+	}
+}
+
+func TestPublicClientSignsInWithPKCEOnlyAndRefreshes(t *testing.T) {
+	w := newWorld(t)
+	w.fake.RegisterClient(isistest.Client{ID: "spa", Public: true, RedirectURI: redirectURL})
+	app, err := w.issuer.App(isis.AppConfig{ClientID: "spa", Auth: isis.PublicClient(), RedirectURL: redirectURL, Scopes: []string{"offline_access"}, StateKey: [32]byte{4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := appWorld{world: w, app: app}
+	location, cookie := public.startSignIn(t, isis.SignIn{})
+	signedIn, err := public.complete(t, w.fake.Authorize(location, ada), cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.Refresh(t.Context(), signedIn.Tokens.RefreshToken, signedIn.Caller.Subject); err != nil {
+		t.Fatal(err)
+	}
+	requests := w.fake.Requests()
+	if len(requests) != 2 || requests[0].Form.Get("code_verifier") == "" {
+		t.Fatalf("unexpected token requests %+v", requests)
+	}
+	for _, request := range requests {
+		if request.Header.Get("Authorization") != "" || request.Form.Has("client_assertion") || request.Form.Get("client_id") != "spa" {
+			t.Fatalf("a public client sent credentials: %v %v", request.Header, request.Form)
 		}
 	}
 }
