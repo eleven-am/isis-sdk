@@ -19,7 +19,7 @@ pub(crate) fn text(payload: &Map<String, Value>, name: &str) -> Result<String, E
 pub(crate) fn text_list(payload: &Map<String, Value>, name: &str) -> Result<Vec<String>, Error> {
     match payload.get(name) {
         None | Some(Value::Null) => Ok(Vec::new()),
-        Some(value) => string_list(value, || format!("{name} must be a list of strings")),
+        Some(value) => string_list(name, value, || format!("{name} must be a list of strings")),
     }
 }
 
@@ -84,19 +84,28 @@ pub(crate) fn fields(scopes: &str) -> Vec<String> {
 }
 
 pub(crate) fn named_scopes(claim: &str, value: &Value) -> Result<Vec<String>, Error> {
-    string_list(value, || format!("{claim} is neither a list nor a string"))
+    string_list(claim, value, || {
+        format!("{claim} is neither a list nor a string")
+    })
 }
 
-/// Reads `value` as a list of strings; any other shape or member is malformed with `failure`.
-fn string_list(value: &Value, failure: impl Fn() -> String) -> Result<Vec<String>, Error> {
+/// Reads the `claim` value as a list of strings. Another shape is malformed with `shape_failure`, and
+/// a member that is not a string is malformed as such.
+fn string_list(
+    claim: &str,
+    value: &Value,
+    shape_failure: impl Fn() -> String,
+) -> Result<Vec<String>, Error> {
     let Value::Array(members) = value else {
-        return Err(Error::malformed(failure()));
+        return Err(Error::malformed(shape_failure()));
     };
     members
         .iter()
         .map(|member| match member {
             Value::String(item) => Ok(item.clone()),
-            _ => Err(Error::malformed(failure())),
+            _ => Err(Error::malformed(format!(
+                "{claim} holds a member that is not a string"
+            ))),
         })
         .collect()
 }
