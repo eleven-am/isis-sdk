@@ -40,6 +40,8 @@ pub struct CallerShape {
     pub actor: String,
     pub token_id: String,
     pub expires: i64,
+    #[serde(default)]
+    pub credential_expires: i64,
     pub auth_time: i64,
     pub acr: String,
 }
@@ -80,6 +82,7 @@ pub fn shape_of(caller: &Caller) -> CallerShape {
         actor: caller.actor.clone(),
         token_id: caller.token_id.clone(),
         expires: seconds(caller.expires),
+        credential_expires: seconds(caller.credential_expires),
         auth_time: seconds(caller.auth_time),
         acr: caller.acr.clone(),
     }
@@ -188,6 +191,7 @@ pub fn expected_caller(claims: &Map<String, Value>, fallback: Credential) -> Cal
         actor,
         token_id: text(claims, "jti"),
         expires: number(claims, "exp"),
+        credential_expires: number(claims, "credential_exp"),
         auth_time: number(claims, "auth_time"),
         acr: text(claims, "acr"),
     }

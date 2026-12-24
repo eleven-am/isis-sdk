@@ -48,6 +48,7 @@ function expectedCaller(
   const scope = text(claims, 'scope') ?? '';
   const expiry = claims.exp;
   const authTime = claims.auth_time;
+  const credentialExpiry = claims.credential_exp;
   const actor = claims.act as Record<string, unknown> | undefined;
   const base = {
     claims: decodeJwt(token),
@@ -62,6 +63,8 @@ function expectedCaller(
       tokenId: text(claims, 'jti'),
       actor: actor === undefined ? undefined : text(actor, 'sub'),
       expiresAt: typeof expiry === 'number' ? new Date(expiry * 1000) : undefined,
+      credentialExpires:
+        typeof credentialExpiry === 'number' ? new Date(credentialExpiry * 1000) : undefined,
       authTime: typeof authTime === 'number' ? new Date(authTime * 1000) : undefined,
       acr: text(claims, 'acr'),
     }),
