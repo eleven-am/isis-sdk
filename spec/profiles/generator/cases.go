@@ -43,6 +43,7 @@ type callerJSON struct {
 	Expires  int64        `json:"expires"`
 	AuthTime int64        `json:"authTime"`
 	ACR      string       `json:"acr"`
+	AMR      []string     `json:"amr,omitempty"`
 }
 
 type positiveExpectation struct {

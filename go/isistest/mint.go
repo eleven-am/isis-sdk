@@ -84,6 +84,7 @@ type AccessToken struct {
 	Thumbprint string
 	AuthTime   time.Time
 	ACR        string
+	AMR        []string
 }
 
 func (server *Server) AccessToken(spec AccessToken) string {
@@ -100,6 +101,7 @@ func (server *Server) AccessToken(spec AccessToken) string {
 		claims["auth_time"] = spec.AuthTime.Unix()
 	}
 	setUnlessEmpty(claims, "acr", spec.ACR)
+	setAuthenticationMethods(claims, spec.AMR)
 	if spec.Thumbprint != "" {
 		claims["cnf"] = map[string]any{"jkt": spec.Thumbprint}
 	}
@@ -135,6 +137,12 @@ func personClaims(claims map[string]any, person *isis.Person) {
 	setUnlessEmpty(claims, "given_name", person.GivenName)
 	setUnlessEmpty(claims, "family_name", person.FamilyName)
 	setUnlessEmpty(claims, "picture", person.Picture)
+}
+
+func setAuthenticationMethods(claims map[string]any, methods []string) {
+	if len(methods) > 0 {
+		claims["amr"] = methods
+	}
 }
 
 func setUnlessEmpty(claims map[string]any, name string, value string) {

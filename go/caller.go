@@ -63,7 +63,10 @@ type Caller struct {
 	CredentialExpires time.Time
 	AuthTime          time.Time
 	ACR               string
-	claims            json.RawMessage
+	// AMR holds the amr claim: the RFC 8176 authentication method references of the sign-in. It is nil
+	// when the token carries none, as access tokens and gate assertions do.
+	AMR    []string
+	claims json.RawMessage
 }
 
 func (caller Caller) Claims(into any) error {
@@ -144,6 +147,7 @@ type callerClaims struct {
 	CredentialExp json.RawMessage    `json:"credential_exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
 	ACR           string             `json:"acr"`
+	AMR           []string           `json:"amr"`
 	payload       json.RawMessage
 }
 
@@ -229,6 +233,7 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		GroupsStated:      claims.GroupsStated,
 		TokenID:           claims.TokenID,
 		ACR:               claims.ACR,
+		AMR:               slices.Clone(claims.AMR),
 		claims:            claims.payload,
 		CredentialExpires: credentialExpires,
 	}

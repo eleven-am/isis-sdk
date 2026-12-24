@@ -270,6 +270,17 @@
     }
   },
   {
+    "name": "isis_id_token_with_non_array_amr",
+    "profile": "isis",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhbXIiOiJwd2QiLCJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic2lkIjoic2Vzc2lvbi0xIiwic3ViIjoidXNlci0xIiwic3ViamVjdF90eXBlIjoidXNlciJ9.VI7Z6l4QZ4HK81IHIk9MZ2jTNogspR-9btE42bZfLZSnckODqW2zd2y1BdFYdM8Swy0sCpfn3vPp607HZuV6HTwZ6WIZ0s4dpd2CY-hVZ_b9BTbg_PvJwbSSNH26HZ40uXb3Y4pBtC8AWGPvxp5q-5pv8w2gXdiuf5uI_6hN9XMswEh6M6BazK4mqaE48betN-HzH3ydgs4gFsEgMzJMu77tpnjmTdDa78xCcltPNuE7wIn8hXywqu5IgD7RWBp4TID5r9K--7mPG6DBIur7dIE-FykgDji78atlYty-YZOuEoD0JS1TdCpa1XwquBuokHxcahA1AJZdXFyTTRPXZQ",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
     "name": "isis_id_token_with_empty_sid",
     "profile": "isis",
     "surface": "id",

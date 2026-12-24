@@ -33,6 +33,7 @@ func (server *Server) idToken(granted authorization, accessToken string) string 
 	if slices.Contains(scopes, "groups") {
 		claims["groups"] = nonNil(login.Groups)
 	}
+	setAuthenticationMethods(claims, login.AMR)
 	claims["at_hash"] = accessTokenHash(server.algorithm, accessToken)
 	return server.Sign("JWT", claims)
 }

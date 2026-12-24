@@ -200,6 +200,9 @@ function callerClaims(caller: Caller): Record<string, unknown> {
     claims.credential_exp = Math.floor(caller.credentialExpires.getTime() / 1000);
   }
   setUnlessEmpty(claims, 'acr', caller.acr);
+  if (caller.amr !== undefined && caller.amr.length > 0) {
+    claims.amr = [...caller.amr];
+  }
   setUnlessEmpty(claims, 'service_name', caller.service?.name);
   setUnlessEmpty(claims, 'service_slug', caller.service?.slug);
   setUnlessEmpty(claims, 'owner_id', caller.service?.ownerId);

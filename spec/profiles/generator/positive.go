@@ -153,9 +153,12 @@ func positiveCases(ring keyring) []positiveCase {
 		),
 		positiveSignIn(
 			identityInput("isis_id_token_with_sid", profileIsis, mint(ring.rsa, "", tokenClaims(profileIsis, isis.Audience, map[string]any{
-				"nonce": idTokenNonce, "sid": "session-1", "subject_type": "user",
+				"nonce": idTokenNonce, "sid": "session-1", "subject_type": "user", "acr": "phr", "amr": []string{"pwd", "otp", "pop", "mfa"},
 			}))),
-			standardUser("user-1", "session", nil),
+			standardUser("user-1", "session", func(caller *callerJSON) {
+				caller.ACR = "phr"
+				caller.AMR = []string{"pwd", "otp", "pop", "mfa"}
+			}),
 			"session-1",
 		),
 		positive(

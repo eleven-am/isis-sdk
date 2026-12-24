@@ -15,6 +15,25 @@ pub(crate) fn text(payload: &Map<String, Value>, name: &str) -> Result<String, E
     }
 }
 
+/// A list-of-strings member; absent or `null` reads as empty and anything else is malformed.
+pub(crate) fn text_list(payload: &Map<String, Value>, name: &str) -> Result<Vec<String>, Error> {
+    match payload.get(name) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(members)) => members
+            .iter()
+            .map(|member| match member {
+                Value::String(item) => Ok(item.clone()),
+                _ => Err(Error::malformed(format!(
+                    "{name} must be a list of strings"
+                ))),
+            })
+            .collect(),
+        Some(_) => Err(Error::malformed(format!(
+            "{name} must be a list of strings"
+        ))),
+    }
+}
+
 pub(crate) fn numeric_date(payload: &Map<String, Value>, name: &str) -> Result<Option<f64>, Error> {
     match payload.get(name) {
         None => Ok(None),

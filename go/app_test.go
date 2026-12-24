@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -496,5 +497,31 @@ func TestRefreshRequiresTheExpectedSubject(t *testing.T) {
 	}
 	if _, err := w.app.Refresh(t.Context(), signedIn.Tokens.RefreshToken, ""); err == nil {
 		t.Fatal("a refresh without the expected subject was accepted")
+	}
+}
+
+func TestSignInReadsTheAuthenticationMethodReferencesOfTheIDToken(t *testing.T) {
+	w := newAppWorld(t)
+	location, cookie := w.startSignIn(t, isis.SignIn{})
+	login := ada
+	login.AMR = []string{isis.AMRPassword, isis.AMROneTimePassword, isis.AMRMultiFactor}
+	signedIn, err := w.complete(t, w.fake.Authorize(location, login), cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"pwd", "otp", "mfa"}; !slices.Equal(signedIn.Caller.AMR, want) {
+		t.Fatalf("Caller.AMR = %v, want %v", signedIn.Caller.AMR, want)
+	}
+}
+
+func TestSignInWithoutAMRLeavesItNil(t *testing.T) {
+	w := newAppWorld(t)
+	location, cookie := w.startSignIn(t, isis.SignIn{})
+	signedIn, err := w.complete(t, w.fake.Authorize(location, ada), cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signedIn.Caller.AMR != nil {
+		t.Fatalf("Caller.AMR = %v, want nil", signedIn.Caller.AMR)
 	}
 }

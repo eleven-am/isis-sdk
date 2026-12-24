@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use super::members::{
     email_verified, fields, instant, named_scopes, nested_text, numeric_date, present, text,
+    text_list,
 };
 use super::{Caller, Credential, Person, Service, SubjectKind, groups_at};
 use crate::error::Error;
@@ -40,6 +41,7 @@ pub(crate) struct CallerClaims {
     expires: Option<f64>,
     auth_time: Option<f64>,
     acr: String,
+    amr: Vec<String>,
     thumbprint: String,
     payload: Arc<Map<String, Value>>,
 }
@@ -77,6 +79,7 @@ impl CallerClaims {
             expires: numeric_date(&payload, "exp")?,
             auth_time: numeric_date(&payload, "auth_time")?,
             acr: text(&payload, "acr")?,
+            amr: text_list(&payload, "amr")?,
             thumbprint,
             payload: Arc::new(payload),
         })
@@ -167,6 +170,7 @@ impl CallerClaims {
             auth_time: instant(self.auth_time)?,
             credential_expires,
             acr: self.acr,
+            amr: self.amr,
             claims: self.payload,
         })
     }

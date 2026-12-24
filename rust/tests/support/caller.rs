@@ -44,6 +44,8 @@ pub struct CallerShape {
     pub credential_expires: i64,
     pub auth_time: i64,
     pub acr: String,
+    #[serde(default)]
+    pub amr: Vec<String>,
 }
 
 fn seconds(time: Option<SystemTime>) -> i64 {
@@ -85,6 +87,7 @@ pub fn shape_of(caller: &Caller) -> CallerShape {
         credential_expires: seconds(caller.credential_expires),
         auth_time: seconds(caller.auth_time),
         acr: caller.acr.clone(),
+        amr: caller.amr.clone(),
     }
 }
 
@@ -194,6 +197,7 @@ pub fn expected_caller(claims: &Map<String, Value>, fallback: Credential) -> Cal
         credential_expires: number(claims, "credential_exp"),
         auth_time: number(claims, "auth_time"),
         acr: text(claims, "acr"),
+        amr: string_list(claims.get("amr")),
     }
 }
 

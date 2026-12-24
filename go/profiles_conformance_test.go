@@ -62,6 +62,7 @@ type vectorCallerShape struct {
 	Expires    int64        `json:"expires"`
 	AuthTime   int64        `json:"authTime"`
 	ACR        string       `json:"acr"`
+	AMR        []string     `json:"amr"`
 }
 
 type vectorHuman struct {
@@ -239,6 +240,7 @@ func shapeOf(caller Caller) vectorCallerShape {
 		Actor:      caller.Actor,
 		TokenID:    caller.TokenID,
 		ACR:        caller.ACR,
+		AMR:        caller.AMR,
 	}
 	if !caller.Expires.IsZero() {
 		shape.Expires = caller.Expires.Unix()

@@ -41,6 +41,7 @@ type Login struct {
 	FamilyName    string
 	Groups        []string
 	Nonce         string
+	AMR           []string
 }
 
 type TokenRequest struct {

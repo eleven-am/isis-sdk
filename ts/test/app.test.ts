@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
+  AMR_MULTI_FACTOR,
+  AMR_PASSWORD,
   clientSecret,
   InvalidAcrValuesError,
   InvalidReturnToError,
@@ -263,6 +265,29 @@ describe('app', () => {
       new Headers(),
     );
     expect(signedIn.caller.subject).toBe('user-1');
+  });
+
+  test('complete exposes the authentication method references of the id token', async () => {
+    const { app, fake } = await newAppWorld();
+    const { location, cookie } = await startSignIn(app);
+    const signedIn = await app.complete(
+      callbackFor(
+        fake.authorize(location, { ...ada, amr: [AMR_PASSWORD, AMR_MULTI_FACTOR] }),
+        cookie,
+      ),
+      new Headers(),
+    );
+    expect(signedIn.caller.amr).toEqual(['pwd', 'mfa']);
+  });
+
+  test('complete leaves amr undefined when the id token carries none', async () => {
+    const { app, fake } = await newAppWorld();
+    const { location, cookie } = await startSignIn(app);
+    const signedIn = await app.complete(
+      callbackFor(fake.authorize(location, ada), cookie),
+      new Headers(),
+    );
+    expect(signedIn.caller.amr).toBeUndefined();
   });
 
   async function appBehind(alter: (body: Record<string, unknown>) => Record<string, unknown>) {

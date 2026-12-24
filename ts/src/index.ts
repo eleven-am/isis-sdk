@@ -1,6 +1,12 @@
 export { createIssuer, discover, Issuer } from './issuer.js';
 export type { DiscoverOptions, IssuerMetadata, IssuerOptions } from './issuer.js';
 export { hasGroup, hasScope } from './caller.js';
+export {
+  AMR_MULTI_FACTOR,
+  AMR_ONE_TIME_PASSWORD,
+  AMR_PASSWORD,
+  AMR_PROOF_OF_POSSESSION,
+} from './amr.js';
 export type { Caller, Claims, Credential, Person, Service, SubjectKind } from './caller.js';
 export { App, isLocalPath } from './app.js';
 export type { AppConfig, HeaderSink, SignedIn, SignInOptions } from './app.js';

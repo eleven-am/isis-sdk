@@ -32,6 +32,7 @@ export interface FakeLogin {
   readonly familyName?: string;
   readonly groups?: readonly string[];
   readonly nonce?: string;
+  readonly amr?: readonly string[];
 }
 
 export interface TokenRequest {
@@ -453,6 +454,9 @@ export class FakeIssuer extends TokenMint {
     }
     if (scopes.includes('groups')) {
       claims.groups = [...(login.groups ?? [])];
+    }
+    if (login.amr !== undefined && login.amr.length > 0) {
+      claims.amr = [...login.amr];
     }
     const digest = new Uint8Array(
       await crypto.subtle.digest(

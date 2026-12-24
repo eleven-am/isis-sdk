@@ -42,6 +42,9 @@ func negativeCases(ring keyring) []negativeCase {
 		negative(input("groups_wrong_type", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", homeAccess(map[string]any{"realm_access": map[string]any{"roles": 7}}))), errorMalformed),
 		negative(input("groups_path_through_scalar", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", homeAccess(map[string]any{"realm_access": "admin"}))), errorMalformed),
 		negative(input("scp_array_with_null_member", profileKeycloak, surfaceAccess, mint(ring.rsa, "JWT", homeAccess(map[string]any{"scp": []any{"read", nil}}))), errorMalformed),
+		negative(identityInput("isis_id_token_with_non_array_amr", profileIsis, mint(ring.rsa, "", tokenClaims(profileIsis, isis.Audience, map[string]any{
+			"nonce": idTokenNonce, "sid": "session-1", "subject_type": "user", "amr": "pwd",
+		}))), errorMalformed),
 		negative(identityInput("isis_id_token_with_empty_sid", profileIsis, mint(ring.rsa, "", tokenClaims(profileIsis, isis.Audience, map[string]any{
 			"nonce": idTokenNonce, "sid": "", "subject_type": "user",
 		}))), errorMalformed),
