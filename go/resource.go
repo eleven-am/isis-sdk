@@ -48,7 +48,8 @@ func RequireScope(scopes ...string) Requirement {
 }
 
 // RequireAnyScope requires the caller to hold at least one of scopes. List the least-privileged scope
-// first: a refusal names only the first scope in its challenge.
+// first: a refusal names only the first scope in its challenge. With no scopes nobody is admitted,
+// unlike RequireScope with none.
 func RequireAnyScope(scopes ...string) Requirement {
 	return Requirement{scopes: scopes, anyOf: true}
 }

@@ -15,6 +15,7 @@ export interface IpPrefix {
 }
 
 const WIDTH: Readonly<Record<Family, number>> = { 4: 32, 6: 128 };
+const DECIMAL = /^(0|[1-9]\d{0,2})$/;
 const IPV4_MAPPED_PREFIX = 0xffffn;
 
 /** Parses CIDR notation; throws an `IsisError` for anything that is not a valid prefix. */
@@ -25,7 +26,7 @@ export function parsePrefix(text: string): IpPrefix {
   if (
     address === undefined ||
     isIPv4Mapped(address) ||
-    !/^\d{1,3}$/.test(length) ||
+    !DECIMAL.test(length) ||
     Number(length) > WIDTH[address.family]
   ) {
     throw new IsisError(`isis: "${text}" is not a network prefix such as 10.0.0.0/8`);
@@ -70,7 +71,7 @@ function isIPv4Mapped(address: IpAddress): boolean {
 function withoutPort(peer: string): string {
   if (peer.startsWith('[')) {
     const end = peer.indexOf(']');
-    return end < 0 ? peer : peer.slice(1, end);
+    return end < 0 || !/^:\d+$/.test(peer.slice(end + 1)) ? peer : peer.slice(1, end);
   }
   const colon = peer.indexOf(':');
   return colon >= 0 && colon === peer.lastIndexOf(':') ? peer.slice(0, colon) : peer;
@@ -89,10 +90,7 @@ function parseIp(text: string): IpAddress | undefined {
 
 function parseIPv4(text: string): bigint | undefined {
   const octets = text.split('.');
-  if (
-    octets.length !== 4 ||
-    !octets.every((octet) => /^\d{1,3}$/.test(octet) && Number(octet) < 256)
-  ) {
+  if (octets.length !== 4 || !octets.every((octet) => DECIMAL.test(octet) && Number(octet) < 256)) {
     return undefined;
   }
   return octets.reduce((value, octet) => (value << 8n) | BigInt(octet), 0n);
@@ -103,8 +101,8 @@ function parseIPv6(text: string): bigint | undefined {
   if (halves.length > 2) {
     return undefined;
   }
-  const head = groupsOf(halves[0] ?? '');
-  const tail = groupsOf(halves[1] ?? '');
+  const head = groupsOf(halves[0] ?? '', halves.length === 1);
+  const tail = groupsOf(halves[1] ?? '', true);
   if (head === undefined || tail === undefined) {
     return undefined;
   }
@@ -118,12 +116,15 @@ function parseIPv6(text: string): bigint | undefined {
   );
 }
 
-function groupsOf(text: string): bigint[] | undefined {
+function groupsOf(text: string, mayEndInIPv4: boolean): bigint[] | undefined {
   if (text === '') {
     return [];
   }
   const parts = text.split(':');
   const last = parts[parts.length - 1] ?? '';
+  if (last.includes('.') && !mayEndInIPv4) {
+    return undefined;
+  }
   const groups: bigint[] = [];
   for (const part of last.includes('.') ? parts.slice(0, -1) : parts) {
     if (!/^[0-9a-f]{1,4}$/i.test(part)) {

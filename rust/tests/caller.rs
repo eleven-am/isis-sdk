@@ -91,6 +91,34 @@ async fn a_float_credential_exp_is_truncated_to_seconds() {
 }
 
 #[tokio::test]
+async fn a_credential_exp_below_one_second_is_unknown() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    for claim in [json!(0.5), json!(-0.5)] {
+        let headers = isis_assertion_with(&fake, Some(claim.clone())).await;
+        let caller = verify_isis(&fake, &headers).await.expect("a caller");
+        assert_eq!(caller.credential_expires, None, "{claim}");
+    }
+}
+
+#[tokio::test]
+async fn an_out_of_range_credential_exp_is_malformed() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    for claim in [
+        json!(253_402_300_800_u64),
+        json!(1e30),
+        json!(u64::MAX),
+        json!(-1e30),
+    ] {
+        let headers = isis_assertion_with(&fake, Some(claim.clone())).await;
+        let outcome = verify_isis(&fake, &headers).await;
+        assert!(
+            matches!(&outcome, Err(error) if error.is_invalid_token()),
+            "{claim}: {outcome:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_non_numeric_credential_exp_is_malformed_under_the_isis_profile() {
     let fake = FakeIssuer::new().expect("a fake issuer");
     for claim in [json!("soon"), json!("1893456000"), Value::Null] {

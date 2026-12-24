@@ -54,6 +54,26 @@ func TestCredentialExpiresTruncatesAFloatToSeconds(t *testing.T) {
 	}
 }
 
+func TestCredentialExpiresBelowOneSecondIsUnknown(t *testing.T) {
+	w := newWorld(t)
+	for _, claim := range []float64{0.5, -0.5} {
+		caller, err := gateOf(t, w.issuer, origin).Verify(gateRequest(assertionWithCredentialExp(w, claim)))
+		if err != nil || !caller.CredentialExpires.IsZero() {
+			t.Errorf("%v: err %v, CredentialExpires %v", claim, err, caller.CredentialExpires)
+		}
+	}
+}
+
+func TestIsisProfileRefusesAnOutOfRangeCredentialExpires(t *testing.T) {
+	w := newWorld(t)
+	for name, claim := range map[string]any{"beyond year 9999": 253402300800.0, "beyond int64": 1e30, "far negative": -1e30} {
+		_, err := gateOf(t, w.issuer, origin).Verify(gateRequest(assertionWithCredentialExp(w, claim)))
+		if !errors.Is(err, isis.ErrMalformed) {
+			t.Errorf("%s: err %v, want ErrMalformed", name, err)
+		}
+	}
+}
+
 func TestIsisProfileRefusesANonNumericCredentialExpires(t *testing.T) {
 	w := newWorld(t)
 	for name, claim := range map[string]any{"string": "soon", "numeric string": "1893456000", "null": nil} {

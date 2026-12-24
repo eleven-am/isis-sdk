@@ -44,6 +44,23 @@ describe('caller credentialExpires', () => {
     expect(caller.credentialExpires).toEqual(new Date(1893456000_000));
   });
 
+  test.each([0.5, -0.5])('treats %s as unknown', async (claim) => {
+    const { fake, gate } = await isisGate();
+    const caller = await gate.verify(await assertionWith(fake, { credential_exp: claim }));
+    expect(caller.credentialExpires).toBeUndefined();
+  });
+
+  test.each([
+    ['beyond year 9999', 253402300800],
+    ['beyond int64', 1e30],
+    ['far negative', -1e30],
+  ])('is malformed when %s', async (_name, claim) => {
+    const { fake, gate } = await isisGate();
+    await expect(
+      gate.verify(await assertionWith(fake, { credential_exp: claim })),
+    ).rejects.toMatchObject({ reason: 'malformed' });
+  });
+
   test.each([
     ['a string', 'soon'],
     ['a numeric string', '1893456000'],

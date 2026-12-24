@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -174,8 +175,14 @@ func (profile Profile) decodeClaims(payload []byte) (callerClaims, error) {
 	return claims, nil
 }
 
+const (
+	minCredentialExpiry = -62135596800
+	maxCredentialExpiry = 253402300799
+)
+
 // credentialExpiry reads the credential_exp claim, which only the isis profile defines: absent is
-// zero (unknown), a number is truncated to seconds, anything else (a string, null) is ErrMalformed. A
+// zero (unknown), a number is truncated to seconds (a result of zero is unknown too), anything else
+// (a string, null) or a number outside years 1 to 9999 is ErrMalformed. A
 // standard profile never reads it.
 func (claims callerClaims) credentialExpiry(profile Profile) (time.Time, error) {
 	if profile.isStandard() || claims.CredentialExp == nil {
@@ -186,10 +193,14 @@ func (claims callerClaims) credentialExpiry(profile Profile) (time.Time, error) 
 	if text == "" || (text[0] != '-' && (text[0] < '0' || text[0] > '9')) || json.Unmarshal(claims.CredentialExp, &seconds) != nil {
 		return time.Time{}, fmt.Errorf("%w: credential_exp must be a number", ErrMalformed)
 	}
-	if seconds == 0 {
+	whole := math.Trunc(seconds)
+	if math.IsNaN(whole) || whole < minCredentialExpiry || whole > maxCredentialExpiry {
+		return time.Time{}, fmt.Errorf("%w: credential_exp is out of range", ErrMalformed)
+	}
+	if whole == 0 {
 		return time.Time{}, nil
 	}
-	return time.Unix(int64(seconds), 0), nil
+	return time.Unix(int64(whole), 0), nil
 }
 
 func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, error) {
@@ -209,17 +220,16 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		return Caller{}, err
 	}
 	caller := Caller{
-		Subject:      claims.Subject,
-		Kind:         kind,
-		Credential:   credential,
-		ClientID:     claims.ClientID,
-		Scopes:       scopes,
-		Groups:       slices.Clone(claims.Groups),
-		GroupsStated: claims.GroupsStated,
-		TokenID:      claims.TokenID,
-		ACR:          claims.ACR,
-		claims:       claims.payload,
-
+		Subject:           claims.Subject,
+		Kind:              kind,
+		Credential:        credential,
+		ClientID:          claims.ClientID,
+		Scopes:            scopes,
+		Groups:            slices.Clone(claims.Groups),
+		GroupsStated:      claims.GroupsStated,
+		TokenID:           claims.TokenID,
+		ACR:               claims.ACR,
+		claims:            claims.payload,
 		CredentialExpires: credentialExpires,
 	}
 	if claims.Actor != nil {

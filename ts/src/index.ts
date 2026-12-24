@@ -43,6 +43,7 @@ export { PROFILE_ISIS, standardProfile } from './profile.js';
 export type { Profile, StandardProfileConfig } from './profile.js';
 export type { CallerHandler } from './admission.js';
 export type { GateHandler } from './gate.js';
+export type { Admitting } from './admission.js';
 export type { HeaderMap, HeaderSource, Refusal, ResourceRequest } from './http.js';
 export type { Introspection } from './introspection.js';
 export { Requirement, requireAnyScope, requireScope, Resource } from './resource.js';

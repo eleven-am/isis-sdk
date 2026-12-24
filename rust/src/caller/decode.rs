@@ -12,6 +12,9 @@ use super::{Caller, Credential, Person, Service, SubjectKind, groups_at};
 use crate::error::Error;
 use crate::profile::Profile;
 
+const CREDENTIAL_EXPIRY_RANGE: std::ops::RangeInclusive<f64> =
+    -62_135_596_800.0..=253_402_300_799.0;
+
 /// The caller-relevant claims of a verified payload, with the type rules of the contract applied.
 pub(crate) struct CallerClaims {
     subject: String,
@@ -169,7 +172,8 @@ impl CallerClaims {
     }
 
     /// The `credential_exp` claim, which only the isis profile defines: `None` when absent, zero or
-    /// under a standards profile, truncated to seconds, and malformed unless it is a number.
+    /// under a standards profile, truncated to seconds (a result of zero is unknown too), and
+    /// malformed unless it is a number within years 1 to 9999.
     fn credential_expiry(&self, profile: &Profile) -> Result<Option<SystemTime>, Error> {
         if profile.is_standard() {
             return Ok(None);
@@ -177,6 +181,9 @@ impl CallerClaims {
         let seconds = numeric_date(&self.payload, "credential_exp")?
             .map(f64::trunc)
             .filter(|seconds| *seconds != 0.0);
+        if seconds.is_some_and(|seconds| !CREDENTIAL_EXPIRY_RANGE.contains(&seconds)) {
+            return Err(Error::malformed("credential_exp is out of range"));
+        }
         instant(seconds)
     }
 
