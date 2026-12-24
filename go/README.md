@@ -141,6 +141,7 @@ Every role yields an `isis.Caller`:
         Actor      string        // delegation (act.sub)
         TokenID    string
         Expires    time.Time
+        CredentialExpires time.Time // gate only: the latest moment to trust the credential without asking isis; zero means unknown
         AuthTime   time.Time     // when the user signed in; zero when absent
         ACR        string        // authentication context the sign-in satisfied
     }
@@ -156,6 +157,8 @@ Every role yields an `isis.Caller`:
 
 `AuthTime` and `ACR` come from the token or introspection response that was verified. They are zero when the token carries no `auth_time` or `acr`.
 
+`caller.HasGroup(name)` reports group membership. `CredentialExpires` comes from the gate assertion's `credential_exp` claim and is zero when an older isis does not send it: zero means unknown, never "does not expire". Bound live sockets by it, not by a guessed lifetime. Access tokens do not carry it; `Expires` already is their deadline.
+
 Handlers read it with `isis.CallerFrom(r.Context())`.
 
 ## Role 2: an app behind the gate
@@ -167,6 +170,18 @@ Handlers read it with `isis.CallerFrom(r.Context())`.
     http.ListenAndServe(":8080", gate.Middleware(mux))
 
 `issuer.Gate` returns an error when the profile has no assertion settings or the audience is empty. `gate.Verify(r)` returns the `Caller` without middleware. The public origin must equal the application's registered public origin. Under `Standard` the header is the profile's `AssertionHeader` and the audience is compared as written.
+
+### Gate options
+
+Both checks are off unless you pass them, so existing callers are unchanged. Turn them on:
+
+    gate, err := issuer.Gate("https://app.example.com",
+        isis.WithTrustedProxies(netip.MustParsePrefix("10.0.0.0/8")),
+        isis.WithSessionOrigins("https://app.example.com"),
+    )
+
+- `WithTrustedProxies(prefixes...)` accepts a request only when its peer address (`RemoteAddr`) is inside a listed prefix; any other request fails with `ErrUntrustedSource` (403 from `Middleware`). Behind a load balancer the peer is the balancer, so list it too. An empty list is a configuration error.
+- `WithSessionOrigins(origins...)` refuses a request whose credential is a session when it carries an `Origin` header that is not one of `origins`, with `ErrCrossOrigin` (403). Origins are compared after `isis.CanonicalOrigin`, which also lower-cases and drops default ports for your own comparisons. Bearer-token and key callers are not checked, because the gate reads those only from `Authorization`.
 
 ### Migrating from plain x-isis-* headers
 
@@ -224,6 +239,8 @@ A resource may answer 401 or 403 with `insufficient_user_authentication`. `isis.
 
     mux.Handle("/things", resource.Middleware(handler, isis.RequireScope("read")))
 
+`RequireScope(a, b)` needs every scope; `RequireAnyScope(a, b)` needs at least one, and its `insufficient_scope` challenge names only the first scope listed, so list the least-privileged scope first.
+
 `ResourceConfig.Audience` is the audience tokens must carry; it defaults to the resource URI, which still drives the metadata URL and the DPoP `htu`.
 
 The resource URI is canonicalised like isis does: scheme and host lower-cased, the default port dropped, the path kept as written (a trailing slash is significant). `Gate` canonicalises its public origin the same way and ignores a trailing slash.
@@ -231,7 +248,7 @@ The resource URI is canonicalised like isis does: scheme and host lower-cased, t
 - No credential: 401 with two challenges, `Bearer resource_metadata="..."` (RFC 9728) and `DPoP algs="ES256 RS256 EdDSA", resource_metadata="..."`.
 - Invalid token: 401 `invalid_token` under the scheme the caller used. Missing scope: 403 `insufficient_scope`, whose `scope` lists every scope of the first requirement that fails (RFC 6750 section 3).
 - Signing keys, introspection or replay protection unavailable: 503, no challenge.
-- Verifying without the middleware: call `resource.Verify(r)` yourself and answer a failure with `resource.Refuse(w, r, err)`, which writes the same status and challenges as `Middleware`. For a verified caller, `requirement.IsMetBy(caller)` checks a `RequireScope` requirement and `resource.RefuseScope(w, r, requirement)` writes the 403 `insufficient_scope` answer.
+- Verifying without the middleware: call `resource.Verify(r)` yourself and answer a failure with `resource.Refuse(w, r, err)`, which writes the same status and challenges as `Middleware`. For a verified caller, `requirement.IsMetBy(caller)` checks a `RequireScope` or `RequireAnyScope` requirement and `resource.RefuseScope(w, r, requirement)` writes the 403 `insufficient_scope` answer.
 - With `Introspection: &isis.Introspection{ClientID, Auth}` every request is introspected (no cache) and the introspection response is authoritative for scopes, groups and the key binding. A token that is not a compact JWS (an opaque token) is checked by introspection alone.
 
 ### DPoP-bound tokens

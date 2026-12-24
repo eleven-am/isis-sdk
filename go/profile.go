@@ -261,7 +261,7 @@ func (profile Profile) gateAudience(audience string) string {
 	if profile.isStandard() {
 		return audience
 	}
-	return canonicalOrigin(audience)
+	return CanonicalOrigin(audience)
 }
 
 func (profile Profile) checkIntrospectionIssuer(declared *string, expected string) error {

@@ -32,6 +32,8 @@ var (
 	ErrReservedParameter        = errors.New("isis: the authorization parameter is empty or set by the SDK")
 	ErrNoUserInfo               = errors.New("isis: the issuer does not advertise a userinfo_endpoint")
 	ErrSubjectMismatch          = errors.New("isis: the subject is not the expected subject")
+	ErrUntrustedSource          = errors.New("isis: the request did not come from a trusted proxy")
+	ErrCrossOrigin              = errors.New("isis: a session request came from another origin")
 	ErrReplayUnavailable        = errors.New("isis: replay protection unavailable")
 	ErrTargetOutsideResource    = errors.New("isis: the request target is outside the resource")
 )

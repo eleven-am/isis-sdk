@@ -31,7 +31,10 @@ func defaultPort(scheme string) string {
 	return "443"
 }
 
-func canonicalOrigin(raw string) string {
+// CanonicalOrigin returns raw in the form isis compares origins and addresses: scheme and host
+// lower-cased, the default port dropped, the path kept as written and a trailing slash removed. A
+// value that is not an absolute URL comes back with only its trailing slashes removed.
+func CanonicalOrigin(raw string) string {
 	location, err := url.Parse(strings.TrimRight(raw, "/"))
 	if err != nil || location.Scheme == "" || location.Host == "" {
 		return strings.TrimRight(raw, "/")

@@ -1,0 +1,78 @@
+package isis
+
+import (
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"slices"
+)
+
+// GateOption turns on an optional check of a Gate.
+type GateOption func(*gateChecks) error
+
+type gateChecks struct {
+	proxies []netip.Prefix
+	origins []string
+}
+
+// WithTrustedProxies makes the gate accept a request only when its peer address (RemoteAddr) lies
+// inside one of prefixes; any other request fails with ErrUntrustedSource. It is an error to list no
+// prefix. Behind a load balancer the peer is the balancer, so list it as well as the gate.
+func WithTrustedProxies(prefixes ...netip.Prefix) GateOption {
+	return func(checks *gateChecks) error {
+		if len(prefixes) == 0 {
+			return errors.New("isis: WithTrustedProxies needs at least one prefix")
+		}
+		checks.proxies = slices.Clone(prefixes)
+		return nil
+	}
+}
+
+// WithSessionOrigins makes the gate refuse, with ErrCrossOrigin, a request whose verified credential
+// is a session and whose Origin header is present but is not one of origins, compared after
+// CanonicalOrigin. Callers using a bearer token or a key are not checked, because the gate reads
+// those only from the Authorization header. It is an error to list no origin.
+func WithSessionOrigins(origins ...string) GateOption {
+	return func(checks *gateChecks) error {
+		if len(origins) == 0 {
+			return errors.New("isis: WithSessionOrigins needs at least one origin")
+		}
+		checks.origins = make([]string, len(origins))
+		for position, origin := range origins {
+			checks.origins[position] = CanonicalOrigin(origin)
+		}
+		return nil
+	}
+}
+
+func (checks gateChecks) checkPeer(request *http.Request) error {
+	if checks.proxies == nil {
+		return nil
+	}
+	peer, ok := peerAddress(request.RemoteAddr)
+	if ok && slices.ContainsFunc(checks.proxies, func(prefix netip.Prefix) bool { return prefix.Contains(peer) }) {
+		return nil
+	}
+	return ErrUntrustedSource
+}
+
+func (checks gateChecks) checkOrigin(request *http.Request, caller Caller) error {
+	origin := request.Header.Get("Origin")
+	if checks.origins == nil || caller.Credential != CredentialSession || origin == "" {
+		return nil
+	}
+	if slices.Contains(checks.origins, CanonicalOrigin(origin)) {
+		return nil
+	}
+	return ErrCrossOrigin
+}
+
+func peerAddress(remote string) (netip.Addr, bool) {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	address, err := netip.ParseAddr(host)
+	return address.Unmap(), err == nil
+}
