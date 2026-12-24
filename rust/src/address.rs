@@ -65,8 +65,34 @@ impl Address {
     }
 }
 
-/// The canonical form of `raw` without trailing slashes; `raw` itself when it is not an absolute URL.
-pub(crate) fn canonical_origin(raw: &str) -> String {
+/// Returns `raw` as the origin isis compares: `scheme://host[:port]` with scheme and host
+/// lower-cased, the default port dropped and no path. A value that is not an absolute URL, such as
+/// the `null` origin, comes back with only its trailing slashes removed.
+pub fn canonical_origin(raw: &str) -> String {
+    let trimmed = raw.trim_end_matches('/');
+    Address::parse(trimmed).map_or_else(|| trimmed.to_owned(), |address| address.origin())
+}
+
+/// Like [`canonical_origin`], but keeps the path as written.
+pub(crate) fn canonical_address(raw: &str) -> String {
     let trimmed = raw.trim_end_matches('/');
     Address::parse(trimmed).map_or_else(|| trimmed.to_owned(), |address| address.canonical())
+}
+
+/// Whether `raw` is `null` or an absolute http(s) origin with no user information, path, query or
+/// fragment, apart from one trailing slash.
+pub(crate) fn is_origin(raw: &str) -> bool {
+    if raw == "null" {
+        return true;
+    }
+    let bare = raw.strip_suffix('/').unwrap_or(raw);
+    let Some(address) = Address::parse(bare) else {
+        return false;
+    };
+    let scheme = address.scheme.to_ascii_lowercase();
+    (scheme == "http" || scheme == "https")
+        && address.path.is_empty()
+        && !address.authority.is_empty()
+        && !bare.contains(['@', '?', '#'])
+        && !address.authority.starts_with(':')
 }

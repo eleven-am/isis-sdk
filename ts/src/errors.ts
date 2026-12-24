@@ -109,6 +109,18 @@ export class TargetOutsideResourceError extends IsisError {
   }
 }
 
+export class UntrustedSourceError extends IsisError {
+  constructor() {
+    super('isis: the request did not come from a trusted proxy');
+  }
+}
+
+export class CrossOriginError extends IsisError {
+  constructor() {
+    super('isis: a session request came from another origin');
+  }
+}
+
 export class EndSessionUnavailableError extends IsisError {
   constructor() {
     super('isis: the issuer does not advertise an end_session_endpoint');

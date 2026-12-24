@@ -56,9 +56,9 @@ type Caller struct {
 	TokenID      string
 	Expires      time.Time
 	// CredentialExpires is the latest moment a gate assertion allows the credential to be trusted
-	// without asking isis again, from the credential_exp claim. It is zero when the claim is absent,
-	// which means unknown, never "does not expire". Only gate callers carry it; for an access token
-	// Expires is already that moment.
+	// without asking isis again, from the credential_exp claim. isis sends credential_exp only in gate
+	// assertions; zero means unknown, never "does not expire". A standard profile never sets it, and
+	// for an access token Expires is already that moment.
 	CredentialExpires time.Time
 	AuthTime          time.Time
 	ACR               string
@@ -140,7 +140,7 @@ type callerClaims struct {
 	Confirmation  *confirmationClaim `json:"cnf"`
 	TokenID       string             `json:"jti"`
 	Expiry        jwt.NumericDate    `json:"exp"`
-	CredentialExp jwt.NumericDate    `json:"credential_exp"`
+	CredentialExp json.RawMessage    `json:"credential_exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
 	ACR           string             `json:"acr"`
 	payload       json.RawMessage
@@ -174,6 +174,24 @@ func (profile Profile) decodeClaims(payload []byte) (callerClaims, error) {
 	return claims, nil
 }
 
+// credentialExpiry reads the credential_exp claim, which only the isis profile defines: absent is
+// zero (unknown), a number is truncated to seconds, anything else (a string, null) is ErrMalformed. A
+// standard profile never reads it.
+func (claims callerClaims) credentialExpiry(profile Profile) (time.Time, error) {
+	if profile.isStandard() || claims.CredentialExp == nil {
+		return time.Time{}, nil
+	}
+	var seconds float64
+	text := strings.TrimSpace(string(claims.CredentialExp))
+	if text == "" || (text[0] != '-' && (text[0] < '0' || text[0] > '9')) || json.Unmarshal(claims.CredentialExp, &seconds) != nil {
+		return time.Time{}, fmt.Errorf("%w: credential_exp must be a number", ErrMalformed)
+	}
+	if seconds == 0 {
+		return time.Time{}, nil
+	}
+	return time.Unix(int64(seconds), 0), nil
+}
+
 func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, error) {
 	kind, credential, err := claims.identity(profile, surface)
 	if err != nil {
@@ -183,6 +201,10 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		return Caller{}, fmt.Errorf("%w: sub is required", ErrMalformed)
 	}
 	scopes, err := claims.scopes(profile)
+	if err != nil {
+		return Caller{}, err
+	}
+	credentialExpires, err := claims.credentialExpiry(profile)
 	if err != nil {
 		return Caller{}, err
 	}
@@ -197,15 +219,14 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		TokenID:      claims.TokenID,
 		ACR:          claims.ACR,
 		claims:       claims.payload,
+
+		CredentialExpires: credentialExpires,
 	}
 	if claims.Actor != nil {
 		caller.Actor = claims.Actor.Subject
 	}
 	if claims.Expiry != 0 {
 		caller.Expires = claims.Expiry.Time()
-	}
-	if claims.CredentialExp != 0 && !profile.isStandard() {
-		caller.CredentialExpires = claims.CredentialExp.Time()
 	}
 	if claims.AuthTime != 0 {
 		caller.AuthTime = claims.AuthTime.Time()

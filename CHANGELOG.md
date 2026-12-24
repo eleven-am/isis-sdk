@@ -2,15 +2,18 @@
 
 ## 0.6.0
 
-Go module (`go/v0.6.0`). The TypeScript and Rust packages follow later in this release.
+Go module (`go/v0.6.0`), TypeScript package (`ts/v0.6.0`) and Rust crate (`rust/v0.6.0`).
 
 ### Added
 
 - Go: `Caller.CredentialExpires`, read from the gate assertion's `credential_exp` claim. Zero means unknown (an older isis, or an access token, whose `Expires` already is the deadline).
 - Go: `RequireAnyScope(scopes...)` next to `RequireScope`. `Requirement.IsMetBy` and the `insufficient_scope` refusal follow the mode; an any-of refusal names only the first listed scope.
 - Go: gate options `WithTrustedProxies(prefixes...)` (refuses a peer outside the prefixes with `ErrUntrustedSource`) and `WithSessionOrigins(origins...)` (refuses a session caller with another `Origin` with `ErrCrossOrigin`). Both are opt-in and answer 403 from `Gate.Middleware`.
-- Go: `CanonicalOrigin(string) string`, the origin canonicalisation the SDK already used, now exported.
+- Go: `CanonicalOrigin(string) string`, now exported: `scheme://host[:port]` lower-cased, default port dropped, no path. Gate audiences keep their path-preserving canonicalisation internally. `WithSessionOrigins` accepts only absolute http(s) origins without path, query or fragment, or `null`; `WithTrustedProxies` refuses invalid and IPv4-mapped prefixes (list IPv4 prefixes as IPv4) and compares a peer without its IPv6 zone.
+- Go, TypeScript and Rust: a failed gate verification returns no caller. A malformed `credential_exp` fails an isis-profile assertion as malformed (a float is truncated to seconds) and is never read under a standard profile.
 - Go: `Caller.HasGroup(name)`.
+- TypeScript: `caller.credentialExpires` (a `Date`, `undefined` when the claim is absent or the profile is `standard`), `requireAnyScope(...scopes)`, the `issuer.gate(audience, { trustedProxies, sessionOrigins })` options (CIDR strings; `UntrustedSourceError` and `CrossOriginError`, both answered 403 by `gate.refusal`, `gate.protect` and `gateMiddleware`), the exported `canonicalOrigin(raw)` and `hasGroup(caller, name)`. The request peer is passed explicitly: `gate.verify(source, peer)`, `gate.protect(handler, peerOf)`; `gateMiddleware` reads `request.socket.remoteAddress`.
+- Rust: `Caller::credential_expires` (`Option<SystemTime>`), `Requirement::any_scope`, `Gate::with_trusted_proxies` (with the new `IpPrefix`) and `Gate::with_session_origins` (`Error::UntrustedSource` and `Error::CrossOrigin`, both answered 403 by `Gate::refusal`), `Gate::verify_from_peer(headers, peer)`, the exported `canonical_origin` and `Caller::has_group`. `GateLayer` reads the peer from a `SocketAddr` in the request extensions.
 
 ## 0.5.0
 

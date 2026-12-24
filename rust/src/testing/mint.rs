@@ -126,6 +126,11 @@ pub(super) fn caller_claims(claims: &mut Map<String, Value>, caller: &Caller) {
         set_unless_empty(claims, "family_name", &person.family_name);
         set_unless_empty(claims, "picture", &person.picture);
     }
+    if let Some(deadline) = caller.credential_expires
+        && let Ok(since_epoch) = deadline.duration_since(std::time::UNIX_EPOCH)
+    {
+        claims.insert("credential_exp".to_owned(), json!(since_epoch.as_secs()));
+    }
     if let Some(service) = &caller.service {
         set_unless_empty(claims, "service_name", &service.name);
         set_unless_empty(claims, "service_slug", &service.slug);

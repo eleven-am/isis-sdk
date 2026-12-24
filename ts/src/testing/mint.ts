@@ -196,6 +196,9 @@ function callerClaims(caller: Caller): Record<string, unknown> {
   if (caller.authTime !== undefined) {
     claims.auth_time = Math.floor(caller.authTime.getTime() / 1000);
   }
+  if (caller.credentialExpires !== undefined) {
+    claims.credential_exp = Math.floor(caller.credentialExpires.getTime() / 1000);
+  }
   setUnlessEmpty(claims, 'acr', caller.acr);
   setUnlessEmpty(claims, 'service_name', caller.service?.name);
   setUnlessEmpty(claims, 'service_slug', caller.service?.slug);

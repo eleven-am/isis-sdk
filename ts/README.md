@@ -193,6 +193,22 @@ const handler = gate.protect((request, caller) => Response.json({ subject: calle
 
 `issuer.gate` throws when the profile has no assertion settings. `gate.verify(headers)` returns the `Caller` or throws; `gate.refusal(failure)` gives the status and headers to send.
 
+`caller.credentialExpires` comes from the gate assertion's `credential_exp` claim and is `undefined` when an older isis does not send it (isis sends it only in gate assertions; a non-numeric value is `InvalidTokenError` `malformed`, a float is truncated to seconds) (and under a `standard` profile, which never reads the claim): `undefined` means unknown, never "does not expire". Bound live sockets by it, not by a guessed lifetime. Access tokens do not carry it; `expiresAt` already is their deadline. `hasGroup(caller, name)` reports group membership.
+
+Two opt-in checks come with the gate options:
+
+```ts
+const gate = issuer.gate('https://app.example.com', {
+  trustedProxies: ['10.0.0.0/8'],
+  sessionOrigins: ['https://app.example.com'],
+});
+```
+
+- `trustedProxies` (CIDR strings) accepts a request only when its peer address is inside a listed prefix; any other peer, or none, fails with `UntrustedSourceError` (403). An IPv4-mapped IPv6 peer is read as IPv4. Behind a load balancer the peer is the balancer, so list it too. The peer is not part of a `Request`, so pass it: `gate.verify(headers, peer)`, `gate.protect(handler, (request) => peer)`. `gateMiddleware` reads `request.socket.remoteAddress`.
+- `sessionOrigins` refuses a request whose credential is a session when it carries an `Origin` header that is not one of the listed origins, with `CrossOriginError` (403). Each origin must be an absolute `http` or `https` origin without path, query or fragment (one trailing slash is allowed), or `null`. Origins are compared after `canonicalOrigin`, which is exported and returns `scheme://host[:port]` lower-cased with the default port dropped. `null` is refused. Bearer-token and key callers are not checked, because the gate reads those only from `Authorization`.
+
+An empty list, a prefix that is not valid CIDR or is an IPv4-mapped IPv6 prefix (list IPv4 prefixes as IPv4), or an invalid origin makes `issuer.gate` throw `IsisError`. A peer that is IPv4-mapped or carries an IPv6 zone is compared without the mapping or zone.
+
 ### What the isis gate answers, and browser clients
 
 There is no browser client. A single-page app must not hold tokens. Behind the gate, the proxy answers requests that carry no valid session as follows:
@@ -329,6 +345,8 @@ createServer(toNodeHandler(app.backChannelLogout(handle))).listen(8081); // Web 
 ```
 
 `resourceMiddleware(resource, requireScope(...))` is the resource counterpart.
+
+`requireScope(a, b)` needs every scope; `requireAnyScope(a, b)` needs at least one (none listed is never met), and its `insufficient_scope` challenge names only the first scope listed, so list the least-privileged scope first.
 
 ## Frameworks
 

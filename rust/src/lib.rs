@@ -36,7 +36,9 @@ mod endpoint;
 mod error;
 mod form;
 mod gate;
+mod gate_checks;
 mod http_client;
+mod ip_prefix;
 mod issuer;
 mod jose;
 mod keys;
@@ -53,6 +55,7 @@ mod token_endpoint;
 #[cfg(feature = "tower")]
 pub mod tower;
 
+pub use address::canonical_origin;
 pub use app::{App, AppConfig, LogoutNotice, SignIn, SignedIn, UserInfo};
 pub use caller::{Caller, Credential, Person, Service, SubjectKind};
 pub use challenge::parse_challenge;
@@ -62,6 +65,7 @@ pub use gate::Gate;
 pub use http_client::HttpClient;
 #[cfg(feature = "reqwest")]
 pub use http_client::ReqwestClient;
+pub use ip_prefix::IpPrefix;
 pub use issuer::{Clock, Issuer, IssuerMetadata, IssuerOptions};
 pub use jose::SigningKey;
 pub use profile::{AssertionAudience, Profile, StandardProfile};

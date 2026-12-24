@@ -3,11 +3,15 @@
 //! The proxy forwards an identity assertion in a header. A [`Gate`] verifies it and returns the
 //! [`Caller`](crate::Caller).
 
+use std::net::IpAddr;
+
 use http::{HeaderMap, HeaderName, StatusCode};
 
 use crate::Caller;
 use crate::caller::CallerClaims;
 use crate::error::Error;
+use crate::gate_checks::GateChecks;
+use crate::ip_prefix::IpPrefix;
 use crate::issuer::Issuer;
 use crate::refusal::Refusal;
 use crate::token::TypedVerifier;
@@ -17,6 +21,7 @@ pub struct Gate {
     issuer: Issuer,
     verifier: TypedVerifier,
     header: HeaderName,
+    checks: GateChecks,
 }
 
 impl Issuer {
@@ -49,19 +54,75 @@ impl Issuer {
                 vec![profile.assertion_type().to_owned()],
             ),
             header,
+            checks: GateChecks::default(),
         })
     }
 }
 
 impl Gate {
-    /// Verifies the assertion in `headers` and returns the caller it describes.
+    /// Refuses a request whose peer address is outside `prefixes` with [`Error::UntrustedSource`].
+    /// Behind a load balancer the peer is the balancer, so list it as well as the gate. An
+    /// IPv4-mapped IPv6 prefix is not allowed: list IPv4 prefixes as IPv4. The peer
+    /// is given to [`Gate::verify_from_peer`]; [`Gate::verify`] has none and so refuses every
+    /// request once this is set.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::NoCredential`] when the assertion header is absent or empty,
-    /// [`Error::KeysUnavailable`] when the issuer keys cannot be read, and
-    /// [`Error::InvalidToken`] when the assertion is refused.
+    /// Returns [`Error::Configuration`] when `prefixes` is empty.
+    pub fn with_trusted_proxies(
+        mut self,
+        prefixes: impl IntoIterator<Item = IpPrefix>,
+    ) -> Result<Self, Error> {
+        self.checks = self.checks.with_proxies(prefixes.into_iter().collect())?;
+        Ok(self)
+    }
+
+    /// Refuses, with [`Error::CrossOrigin`], a request whose verified credential is a session and
+    /// whose `Origin` header is present but is not one of `origins`, compared after
+    /// [`canonical_origin`](crate::canonical_origin). Each origin must be an absolute `http` or
+    /// `https` origin without path, query or fragment (one trailing slash is allowed), or the
+    /// literal `null`. Callers using a bearer token or a key are not checked.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Configuration`] when `origins` is empty or holds an invalid origin.
+    pub fn with_session_origins<I, S>(mut self, origins: I) -> Result<Self, Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.checks = self
+            .checks
+            .with_origins(origins.into_iter().map(Into::into).collect())?;
+        Ok(self)
+    }
+
+    /// Verifies the assertion in `headers` and returns the caller it describes, for a request
+    /// whose peer address is unknown.
+    ///
+    /// # Errors
+    ///
+    /// As [`Gate::verify_from_peer`].
     pub async fn verify(&self, headers: &HeaderMap) -> Result<Caller, Error> {
+        self.verify_from_peer(headers, None).await
+    }
+
+    /// Verifies the assertion in `headers` and returns the caller it describes. `peer` is the
+    /// address the connection came from; it is checked first when the gate has trusted proxies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::UntrustedSource`] when the gate has trusted proxies and `peer` is not in
+    /// one, [`Error::NoCredential`] when the assertion header is absent or empty,
+    /// [`Error::KeysUnavailable`] when the issuer keys cannot be read, [`Error::InvalidToken`]
+    /// when the assertion is refused, and [`Error::CrossOrigin`] when the gate has session
+    /// origins and the `Origin` header of a session caller is not one of them.
+    pub async fn verify_from_peer(
+        &self,
+        headers: &HeaderMap,
+        peer: Option<IpAddr>,
+    ) -> Result<Caller, Error> {
+        self.checks.check_peer(peer)?;
         let assertion = headers
             .get(&self.header)
             .and_then(|value| value.to_str().ok())
@@ -71,14 +132,18 @@ impl Gate {
         }
         let profile = self.issuer.profile();
         let payload = self.verifier.verify(assertion).await?;
-        CallerClaims::decode(profile, payload)?.caller(profile, profile.gate_credential())
+        let caller =
+            CallerClaims::decode(profile, payload)?.caller(profile, profile.gate_credential())?;
+        self.checks.check_origin(headers, &caller)?;
+        Ok(caller)
     }
 
-    /// The response to send for a failed [`Gate::verify`]: 503 when the issuer keys are
-    /// unavailable, 401 otherwise.
+    /// The response to send for a failed verification: 503 when the issuer keys are unavailable,
+    /// 403 for [`Error::UntrustedSource`] and [`Error::CrossOrigin`], 401 otherwise.
     pub fn refusal(&self, error: &Error) -> Refusal {
         let status = match error {
             Error::KeysUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Error::UntrustedSource | Error::CrossOrigin => StatusCode::FORBIDDEN,
             _ => StatusCode::UNAUTHORIZED,
         };
         Refusal::new(status, Vec::new())

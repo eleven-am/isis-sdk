@@ -34,12 +34,22 @@ export interface Caller {
   readonly tokenId?: string;
   readonly expiresAt?: Date;
   readonly authTime?: Date;
+  /**
+   * The latest moment a gate assertion allows the credential to be trusted without asking isis
+   * again, from the `credential_exp` claim. isis sends it only in gate assertions; undefined means
+   * unknown (an older isis, an access token, or a standard profile).
+   */
+  readonly credentialExpires?: Date;
   readonly acr?: string;
   readonly claims: Claims;
 }
 
 export function hasScope(caller: Caller, scope: string): boolean {
   return caller.scopes.includes(scope);
+}
+
+export function hasGroup(caller: Caller, name: string): boolean {
+  return caller.groups.includes(name);
 }
 
 export type Claims = Readonly<Record<string, unknown>>;
@@ -131,6 +141,7 @@ export function callerFromClaims(
     ...optional('tokenId', textClaim(claims, 'jti')),
     ...optional('expiresAt', timeOf(claims, 'exp')),
     ...optional('authTime', timeOf(claims, 'auth_time')),
+    ...optional('credentialExpires', credentialExpiryOf(claims, profile)),
     ...optional('acr', textClaim(claims, 'acr')),
     claims: frozenCopy(verified),
   };
@@ -235,6 +246,17 @@ function actorOf(claims: Claims): string | undefined {
 function timeOf(claims: Claims, name: string): Date | undefined {
   const seconds = numberClaim(claims, name);
   return seconds === undefined || seconds === 0 ? undefined : new Date(seconds * 1000);
+}
+
+function credentialExpiryOf(claims: Claims, profile: Profile): Date | undefined {
+  const seconds = claims.credential_exp;
+  if (profile.name !== 'isis' || seconds === undefined) {
+    return undefined;
+  }
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) {
+    throw malformed('credential_exp must be a number');
+  }
+  return Math.trunc(seconds) === 0 ? undefined : new Date(Math.trunc(seconds) * 1000);
 }
 
 function subjectKind(claims: Claims): SubjectKind {

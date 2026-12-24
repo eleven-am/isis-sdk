@@ -2,6 +2,8 @@ import * as oauth from 'oauth4webapi';
 import { App } from './app.js';
 import type { AppConfig } from './app.js';
 import { Gate } from './gate.js';
+import { GateChecks } from './gatechecks.js';
+import type { GateOptions } from './gatechecks.js';
 import { IssuerMismatchError, IsisError } from './errors.js';
 import {
   DEFAULT_KEY_EXPIRY_MS,
@@ -103,12 +105,13 @@ export class Issuer implements VerifierContext {
     return this.keys.ready();
   }
 
-  gate(audience: string): Gate {
+  gate(audience: string, options: GateOptions = {}): Gate {
     const assertion = this.profile.requireAssertion();
     return new Gate(
       new TypedVerifier(this, this.profile.gateAudience(audience), assertion.type),
       this.profile,
       assertion.header,
+      new GateChecks(options),
     );
   }
 

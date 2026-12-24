@@ -1,6 +1,7 @@
 //! Reading the claims of a verified token into a [`Caller`].
 
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use serde_json::{Map, Value};
 
@@ -141,6 +142,7 @@ impl CallerClaims {
             return Err(Error::malformed("sub is required"));
         }
         let scopes = self.scopes(profile)?;
+        let credential_expires = self.credential_expiry(profile)?;
         let (service, person) = if kind == SubjectKind::Service {
             (Some(self.service(profile)), None)
         } else {
@@ -160,9 +162,22 @@ impl CallerClaims {
             token_id: self.token_id,
             expires: instant(self.expires)?,
             auth_time: instant(self.auth_time)?,
+            credential_expires,
             acr: self.acr,
             claims: self.payload,
         })
+    }
+
+    /// The `credential_exp` claim, which only the isis profile defines: `None` when absent, zero or
+    /// under a standards profile, truncated to seconds, and malformed unless it is a number.
+    fn credential_expiry(&self, profile: &Profile) -> Result<Option<SystemTime>, Error> {
+        if profile.is_standard() {
+            return Ok(None);
+        }
+        let seconds = numeric_date(&self.payload, "credential_exp")?
+            .map(f64::trunc)
+            .filter(|seconds| *seconds != 0.0);
+        instant(seconds)
     }
 
     fn identity(

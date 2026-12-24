@@ -262,3 +262,20 @@ describe('toNodeHandler', () => {
     await expect(fetch(base)).rejects.toThrow();
   });
 });
+
+describe('node gate middleware with gate options', () => {
+  test('answers 403 for an untrusted peer and admits a trusted one', async () => {
+    const { fake, issuer } = await newIssuer();
+    const assertion = await fake.assertionFor(ORIGIN, userCaller());
+    const refused = await listen(
+      guarded(gateMiddleware(issuer.gate(ORIGIN, { trustedProxies: ['10.0.0.0/8'] })), []),
+    );
+    expect((await fetch(refused, { headers: { 'x-isis-assertion': assertion } })).status).toBe(403);
+    const admitted = await listen(
+      guarded(gateMiddleware(issuer.gate(ORIGIN, { trustedProxies: ['127.0.0.0/8'] })), []),
+    );
+    expect((await fetch(admitted, { headers: { 'x-isis-assertion': assertion } })).status).toBe(
+      200,
+    );
+  });
+});

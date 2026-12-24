@@ -63,9 +63,15 @@ func (gate *Gate) Verify(request *http.Request) (Caller, error) {
 	if err != nil {
 		return Caller{}, err
 	}
-	return caller, gate.checks.checkOrigin(request, caller)
+	if err := gate.checks.checkOrigin(request, caller); err != nil {
+		return Caller{}, err
+	}
+	return caller, nil
 }
 
+// Middleware verifies each request with Verify and calls next with the caller in the request
+// context (ContextWithCaller). A failure is answered without calling next: 403 for ErrUntrustedSource
+// and ErrCrossOrigin, 503 for ErrKeysUnavailable, 401 otherwise.
 func (gate *Gate) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		caller, err := gate.Verify(request)

@@ -240,8 +240,9 @@ func (resource *Resource) Refuse(response http.ResponseWriter, request *http.Req
 }
 
 // RefuseScope writes the 403 insufficient_scope answer for a verified caller that does not meet
-// requirement, as Middleware does: the challenge, under the scheme the caller used, lists every
-// scope of an all-of requirement (only the first scope of an any-of one) and names the resource metadata URL (RFC 6750 section 3.1).
+// requirement, as Middleware does. The challenge, under the scheme the caller used, lists every
+// scope of an all-of requirement, or only the first scope of an any-of one, and names the resource
+// metadata URL (RFC 6750 section 3.1).
 func (resource *Resource) RefuseScope(response http.ResponseWriter, request *http.Request, requirement Requirement) {
 	resource.challenge(response, http.StatusForbidden, resource.challengeLine(presentedScheme(request),
 		challengeParameter{"error", codeInsufficientScope},

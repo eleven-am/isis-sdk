@@ -6,6 +6,7 @@ import {
   createIssuer,
   IntrospectionUnavailableError,
   InvalidTokenError,
+  requireAnyScope,
   requireScope,
 } from '../src/index.js';
 import type { Resource } from '../src/index.js';
@@ -317,5 +318,36 @@ describe('introspection redirects', () => {
       IntrospectionUnavailableError,
     );
     expect(sink.requests()).toBe(0);
+  });
+});
+
+describe('requireAnyScope', () => {
+  test('is met by one scope and an empty list is never met', () => {
+    const requirement = requireAnyScope('read', 'admin');
+    const caller = (scopes: string[]) => ({ ...userCaller(), scopes });
+    expect(requirement.isMetBy(caller(['admin']))).toBe(true);
+    expect(requirement.isMetBy(caller(['write']))).toBe(false);
+    expect(requirement.isMetBy(caller([]))).toBe(false);
+    expect(requireAnyScope().isMetBy(caller(['read']))).toBe(false);
+  });
+
+  test('refusal challenge names only the first scope', async () => {
+    const { fake, resource } = await newResource();
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    const probe = passthrough();
+    const refused = await resource.protect(
+      probe.handler,
+      requireAnyScope('billing', 'admin'),
+    )(bearerRequest(token));
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get('www-authenticate')).toBe(
+      `Bearer error="insufficient_scope", scope="billing", ${WANT_METADATA}`,
+    );
+    expect(probe.called()).toBe(false);
+    const admitted = await resource.protect(
+      probe.handler,
+      requireAnyScope('billing', 'read'),
+    )(bearerRequest(token));
+    expect(admitted.status).toBe(204);
   });
 });

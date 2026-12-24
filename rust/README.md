@@ -49,7 +49,7 @@ The fields of `StandardProfile` are `algorithms`, `access_token_types`, `asserti
 
 ## The caller
 
-Every role yields a `Caller`: `subject`, `kind` (`SubjectKind::User` or `Service`), `credential` (`Session`, `UserKey` or `Oauth`), `client_id`, `scopes`, `groups`, `groups_stated`, `person`, `service`, `actor` (the `act.sub` of a delegated token), `token_id`, `expires`, `auth_time` and `acr`. `groups` is empty when the token has none; `groups_stated` tells an absent claim from an empty one. `caller.has_scope("x")` and `caller.raw_claims()` read the rest.
+Every role yields a `Caller`: `subject`, `kind` (`SubjectKind::User` or `Service`), `credential` (`Session`, `UserKey` or `Oauth`), `client_id`, `scopes`, `groups`, `groups_stated`, `person`, `service`, `actor` (the `act.sub` of a delegated token), `token_id`, `expires`, `auth_time`, `credential_expires` and `acr`. `groups` is empty when the token has none; `groups_stated` tells an absent claim from an empty one. `caller.has_scope("x")`, `caller.has_group("x")` and `caller.raw_claims()` read the rest. `credential_expires` is the `credential_exp` claim of a gate assertion and is `None` when an older isis does not send it (isis sends it only in gate assertions; a non-numeric value is a malformed token, a float is truncated to seconds) (and under a standards profile): `None` means unknown, never "does not expire". Bound live sockets by it. Access tokens do not carry it; `expires` already is their deadline.
 
 With the `tower` feature the layers put the `Caller` in the request extensions; in axum extract it with `Extension<Caller>`.
 
@@ -61,6 +61,16 @@ With the `tower` feature the layers put the `Caller` in the request extensions; 
     let app = Router::new().route("/", get(handler)).layer(GateLayer::new(gate));
 
 `issuer.gate` fails when the profile has no assertion settings or the audience is empty. `gate.verify(&headers).await` returns the `Caller` without a layer, and `gate.refusal(&error)` builds the response to send. The audience must equal the application's registered public origin.
+
+Two opt-in checks:
+
+    let gate = issuer
+        .gate("https://app.example.com")?
+        .with_trusted_proxies(["10.0.0.0/8".parse()?])?
+        .with_session_origins(["https://app.example.com"])?;
+
+- `with_trusted_proxies(prefixes)` takes `IpPrefix` values (`"10.0.0.0/8".parse()`) and accepts a request only when its peer address is inside one; any other fails with `Error::UntrustedSource` (403 from `refusal`). An IPv4-mapped IPv6 peer is read as IPv4. Behind a load balancer the peer is the balancer, so list it too. Pass the peer with `gate.verify_from_peer(&headers, peer)`; `GateLayer` reads it from a `SocketAddr` in the request extensions, which your server or an earlier layer must insert, and `gate.verify(&headers)` has none, so it refuses everything once proxies are set. An empty list, or an IPv4-mapped IPv6 prefix (list IPv4 prefixes as IPv4), is `Error::Configuration`.
+- `with_session_origins(origins)` refuses a request whose credential is a session when it carries an `Origin` header that is not one of `origins`, with `Error::CrossOrigin` (403). Each origin must be an absolute `http` or `https` origin without path, query or fragment (one trailing slash is allowed), or `null`; anything else is `Error::Configuration`. Origins are compared after `canonical_origin`, which is exported and returns `scheme://host[:port]` lower-cased with the default port dropped. `null` is refused. Bearer-token and key callers are not checked, because the gate reads those only from `Authorization`. An empty list is `Error::Configuration`.
 
 ## Role 1: an application that signs users in
 
@@ -111,7 +121,7 @@ With the `tower` feature the layers put the `Caller` in the request extensions; 
 
 `ResourceConfig::audience` sets the audience tokens must carry; it defaults to the resource URI, which still drives the metadata URL and the DPoP `htu`. `introspection(Introspection { client_id, auth })` introspects every token, and a token that is not a compact JWS is checked by introspection alone. `public_url` supplies the URL the client called when a proxy changes the host or path.
 
-- No credential: 401 with `Bearer resource_metadata="..."` (RFC 9728) and a `DPoP` challenge. Invalid token: 401 `invalid_token`. Missing scope: 403 `insufficient_scope`, listing every scope of the first requirement that fails.
+- No credential: 401 with `Bearer resource_metadata="..."` (RFC 9728) and a `DPoP` challenge. Invalid token: 401 `invalid_token`. Missing scope: 403 `insufficient_scope`, listing every scope of the first requirement that fails. `Requirement::scopes([a, b])` needs every scope; `Requirement::any_scope([a, b])` needs at least one (none listed is never met), and its challenge names only the first scope listed, so list the least-privileged scope first.
 - Signing keys, introspection or replay protection unavailable: 503 without a challenge.
 - A DPoP-bound token must arrive as `Authorization: DPoP` with exactly one proof (RFC 9449); a bound token sent as Bearer is refused, and a proof is accepted once. The default replay store is in memory, shared by every `Issuer` in the process and bounded to 65536 proofs; run several processes with a shared `ReplayStore` passed to `IssuerOptions::replay_store`. When the store errors or is full the request is refused as unavailable.
 - `resource.verify(&parts).await` returns the `Caller` without a layer, and `resource.refusal(&error, &parts)` builds the response.
