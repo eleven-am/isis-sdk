@@ -62,7 +62,8 @@ export function requireScope(...scopes: string[]): Requirement {
 }
 
 /**
- * Requires the caller to hold at least one of the scopes; none listed is never met. List the
+ * Requires the caller to hold at least one of the scopes; with no scopes
+ * listed nobody is admitted, unlike `requireScope` with none. List the
  * least-privileged scope first: a refusal names only the first scope in its challenge.
  */
 export function requireAnyScope(...scopes: string[]): Requirement {

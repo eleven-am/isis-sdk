@@ -34,7 +34,8 @@ impl Requirement {
         }
     }
 
-    /// A requirement of at least one of `scopes`; with none listed it is never met. List the
+    /// A requirement of at least one of `scopes`; with none listed nobody is admitted,
+    /// unlike [`Requirement::scopes`] with none. List the
     /// least-privileged scope first: a refusal names only the first scope in its challenge.
     pub fn any_scope<I, S>(scopes: I) -> Self
     where

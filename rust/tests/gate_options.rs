@@ -228,3 +228,51 @@ async fn the_tower_gate_reads_the_peer_from_the_socket_address_extension() {
         StatusCode::FORBIDDEN
     );
 }
+
+#[tokio::test]
+async fn the_tower_gate_admits_an_axum_peer_through_a_connect_info_extractor() {
+    use axum::Router;
+    use axum::extract::ConnectInfo;
+    use axum::routing::get;
+    use isis_sdk::tower::GateLayer;
+    use tokio::net::TcpListener;
+
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let assertion = fake.assertion_for(AUDIENCE, &user()).expect("an assertion");
+    let mut statuses = Vec::new();
+    for extract in [false, true] {
+        let gate = gate_of(&fake)
+            .await
+            .with_trusted_proxies([prefix("127.0.0.1/32")])
+            .expect("proxies");
+        let layer = if extract {
+            GateLayer::new(gate).with_peer_extractor(|extensions| {
+                extensions
+                    .get::<ConnectInfo<SocketAddr>>()
+                    .map(|connection| connection.0.ip())
+            })
+        } else {
+            GateLayer::new(gate)
+        };
+        let app = Router::new()
+            .route("/", get(|| async { "ok" }))
+            .layer(layer);
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+        let address = listener.local_addr().expect("an address");
+        tokio::spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+        });
+        let response = reqwest::Client::new()
+            .get(format!("http://{address}/"))
+            .header("x-isis-assertion", &assertion)
+            .send()
+            .await
+            .expect("a response");
+        statuses.push(response.status().as_u16());
+    }
+    assert_eq!(statuses, [403, 200]);
+}

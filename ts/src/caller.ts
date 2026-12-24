@@ -248,6 +248,9 @@ function timeOf(claims: Claims, name: string): Date | undefined {
   return seconds === undefined || seconds === 0 ? undefined : new Date(seconds * 1000);
 }
 
+const MIN_CREDENTIAL_EXPIRY = -62135596800;
+const MAX_CREDENTIAL_EXPIRY = 253402300799;
+
 function credentialExpiryOf(claims: Claims, profile: Profile): Date | undefined {
   const seconds = claims.credential_exp;
   if (profile.name !== 'isis' || seconds === undefined) {
@@ -256,7 +259,11 @@ function credentialExpiryOf(claims: Claims, profile: Profile): Date | undefined 
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) {
     throw malformed('credential_exp must be a number');
   }
-  return Math.trunc(seconds) === 0 ? undefined : new Date(Math.trunc(seconds) * 1000);
+  const whole = Math.trunc(seconds);
+  if (whole < MIN_CREDENTIAL_EXPIRY || whole > MAX_CREDENTIAL_EXPIRY) {
+    throw malformed('credential_exp is out of range');
+  }
+  return whole === 0 ? undefined : new Date(whole * 1000);
 }
 
 function subjectKind(claims: Claims): SubjectKind {
