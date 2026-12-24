@@ -1,6 +1,6 @@
 export { createIssuer, discover, Issuer } from './issuer.js';
 export type { DiscoverOptions, IssuerMetadata, IssuerOptions } from './issuer.js';
-export { hasScope } from './caller.js';
+export { hasGroup, hasScope } from './caller.js';
 export type { Caller, Claims, Credential, Person, Service, SubjectKind } from './caller.js';
 export { App, isLocalPath } from './app.js';
 export type { AppConfig, HeaderSink, SignedIn, SignInOptions } from './app.js';
@@ -11,8 +11,10 @@ export type { ResourceFetch, ServiceConfig } from './service.js';
 export type { Tokens } from './tokenendpoint.js';
 export { clientSecret, privateKey, publicClient } from './clientauth.js';
 export type { ClientAuth } from './clientauth.js';
+export { canonicalOrigin } from './address.js';
 export { parseChallenge } from './challenge.js';
 export {
+  CrossOriginError,
   DPoPProofError,
   EndSessionUnavailableError,
   InvalidAcrValuesError,
@@ -30,10 +32,12 @@ export {
   StateMismatchError,
   SubjectMismatchError,
   TargetOutsideResourceError,
+  UntrustedSourceError,
   UserInfoUnavailableError,
 } from './errors.js';
 export type { InvalidTokenReason, ProofReason } from './errors.js';
 export { Gate } from './gate.js';
+export type { GateOptions } from './gatechecks.js';
 export type { ReplayStore } from './replay.js';
 export { PROFILE_ISIS, standardProfile } from './profile.js';
 export type { Profile, StandardProfileConfig } from './profile.js';
@@ -41,6 +45,6 @@ export type { CallerHandler } from './admission.js';
 export type { GateHandler } from './gate.js';
 export type { HeaderMap, HeaderSource, Refusal, ResourceRequest } from './http.js';
 export type { Introspection } from './introspection.js';
-export { Requirement, requireScope, Resource } from './resource.js';
+export { Requirement, requireAnyScope, requireScope, Resource } from './resource.js';
 export type { ResourceConfig, ResourceHandler } from './resource.js';
 export type { FetchLike } from './transport.js';

@@ -108,12 +108,16 @@ pub struct Caller {
     pub auth_time: Option<SystemTime>,
     /// The `acr` claim.
     pub acr: String,
+    /// The latest moment a gate assertion allows the credential to be trusted without asking isis
+    /// again, from the `credential_exp` claim. isis sends it only in gate assertions; `None` means
+    /// unknown (an older isis, an access token, or a standards profile).
+    pub credential_expires: Option<SystemTime>,
     pub(crate) claims: Arc<Map<String, Value>>,
 }
 
 impl Caller {
     /// A caller with the given identity and no other claims; set the public fields for the rest.
-    /// Used to describe a caller to the [`testing`](crate::testing) helpers.
+    /// Used to describe a caller to the `testing` helpers.
     pub fn new(subject: &str, kind: SubjectKind, credential: Credential) -> Self {
         Self {
             subject: subject.to_owned(),
@@ -130,6 +134,7 @@ impl Caller {
             expires: None,
             auth_time: None,
             acr: String::new(),
+            credential_expires: None,
             claims: Arc::new(Map::new()),
         }
     }
@@ -137,6 +142,11 @@ impl Caller {
     /// Whether `scope` was granted.
     pub fn has_scope(&self, scope: &str) -> bool {
         self.scopes.iter().any(|granted| granted == scope)
+    }
+
+    /// Whether the caller is a member of the group named `name`.
+    pub fn has_group(&self, name: &str) -> bool {
+        self.groups.iter().any(|group| group == name)
     }
 
     /// The verified claims exactly as the token carried them.

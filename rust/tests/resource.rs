@@ -5,8 +5,8 @@ use http::request::Parts;
 use http::{Request, StatusCode};
 use isis_sdk::testing::{FakeIssuer, dpop_proof};
 use isis_sdk::{
-    Caller, Credential, Error, IssuerOptions, ProofReason, Resource, ResourceConfig, SigningKey,
-    SubjectKind, TokenFailure,
+    Caller, Credential, Error, IssuerOptions, ProofReason, Requirement, Resource, ResourceConfig,
+    SigningKey, SubjectKind, TokenFailure,
 };
 
 const API: &str = "https://api.sdk.test/v1";
@@ -202,4 +202,38 @@ async fn a_configured_public_url_decides_the_target_of_the_proof() {
         .verify(&dpop(&token, &[proof]))
         .await
         .expect("accepted");
+}
+
+#[test]
+fn any_scope_is_met_by_one_scope_and_never_by_an_empty_list() {
+    let mut caller = Caller::new("user-1", SubjectKind::User, Credential::Oauth);
+    caller.scopes = vec!["admin".to_owned()];
+    let requirement = Requirement::any_scope(["read", "admin"]);
+    assert!(requirement.is_met_by(&caller));
+    caller.scopes = vec!["write".to_owned()];
+    assert!(!requirement.is_met_by(&caller));
+    assert!(!requirement.is_met_by(&Caller::new("u", SubjectKind::User, Credential::Oauth)));
+    assert!(!Requirement::any_scope(Vec::<String>::new()).is_met_by(&caller));
+}
+
+#[tokio::test]
+async fn the_any_scope_challenge_names_only_the_first_scope() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let resource = fake
+        .issuer(IssuerOptions::new())
+        .await
+        .expect("discovery")
+        .resource(ResourceConfig::new(API))
+        .expect("a resource");
+    let request: Parts = Request::get(API)
+        .body(())
+        .expect("a request")
+        .into_parts()
+        .0;
+    let refusal =
+        resource.refusal_for_scope(&Requirement::any_scope(["billing", "admin"]), &request);
+    assert_eq!(refusal.status, StatusCode::FORBIDDEN);
+    assert!(refusal.challenges[0].contains(r#"error="insufficient_scope", scope="billing""#));
+    let all_of = resource.refusal_for_scope(&Requirement::scopes(["billing", "admin"]), &request);
+    assert!(all_of.challenges[0].contains(r#"scope="billing admin""#));
 }

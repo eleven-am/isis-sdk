@@ -38,18 +38,35 @@ interface PresentedCredential {
 
 export class Requirement {
   readonly scopes: readonly string[];
+  readonly anyOf: boolean;
 
-  constructor(scopes: readonly string[]) {
+  constructor(scopes: readonly string[], anyOf = false) {
     this.scopes = scopes;
+    this.anyOf = anyOf;
   }
 
   isMetBy(caller: Caller): boolean {
-    return this.scopes.every((scope) => hasScope(caller, scope));
+    const held = (scope: string): boolean => hasScope(caller, scope);
+    return this.anyOf ? this.scopes.some(held) : this.scopes.every(held);
+  }
+
+  /** The scope an `insufficient_scope` challenge names: every scope, or only the first of an any-of requirement. */
+  challengeScope(): string {
+    return (this.anyOf ? this.scopes.slice(0, 1) : this.scopes).join(' ');
   }
 }
 
+/** Requires the caller to hold every one of the scopes. */
 export function requireScope(...scopes: string[]): Requirement {
   return new Requirement(scopes);
+}
+
+/**
+ * Requires the caller to hold at least one of the scopes; none listed is never met. List the
+ * least-privileged scope first: a refusal names only the first scope in its challenge.
+ */
+export function requireAnyScope(...scopes: string[]): Requirement {
+  return new Requirement(scopes, true);
 }
 
 export type ResourceHandler = CallerHandler;
@@ -147,7 +164,7 @@ export class Resource {
           [this.#presentedScheme(request)],
           [
             { name: 'error', value: 'insufficient_scope' },
-            { name: 'scope', value: requirement.scopes.join(' ') },
+            { name: 'scope', value: requirement.challengeScope() },
           ],
         );
       }

@@ -3,7 +3,7 @@
 use serde_json::{Map, Value};
 
 use super::{AssertionAudience, Profile, TYPE_ACCESS_TOKEN, TYPE_JWT, TYPE_LOGOUT_TOKEN};
-use crate::address::canonical_origin;
+use crate::address::canonical_address;
 use crate::caller::Credential;
 use crate::error::{Error, TokenFailure};
 use crate::jose::alg::{SUPPORTED, SigAlg};
@@ -86,7 +86,7 @@ impl Profile {
         if self.is_standard() {
             audience.to_owned()
         } else {
-            canonical_origin(audience)
+            canonical_address(audience)
         }
     }
 }

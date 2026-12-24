@@ -134,6 +134,12 @@ pub enum Error {
     /// A request target is outside the resource it is sent for.
     #[error("isis: the request target is outside the resource")]
     TargetOutsideResource,
+    /// The peer of a request is not inside the gate's trusted proxies.
+    #[error("isis: the request did not come from a trusted proxy")]
+    UntrustedSource,
+    /// A session request carries an `Origin` the gate does not allow.
+    #[error("isis: a session request came from another origin")]
+    CrossOrigin,
     /// An OAuth error response.
     #[error("{0}")]
     OAuth(OAuthError),

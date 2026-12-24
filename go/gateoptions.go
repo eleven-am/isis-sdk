@@ -2,6 +2,7 @@ package isis
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -18,11 +19,18 @@ type gateChecks struct {
 
 // WithTrustedProxies makes the gate accept a request only when its peer address (RemoteAddr) lies
 // inside one of prefixes; any other request fails with ErrUntrustedSource. It is an error to list no
-// prefix. Behind a load balancer the peer is the balancer, so list it as well as the gate.
+// prefix. Behind a load balancer the peer is the balancer, so list it as well as the gate. A
+// prefix must be valid and must not be an IPv4-mapped IPv6 prefix: list IPv4 prefixes as IPv4. A peer
+// that is an IPv4-mapped IPv6 address, or carries an IPv6 zone, is compared without the mapping or zone.
 func WithTrustedProxies(prefixes ...netip.Prefix) GateOption {
 	return func(checks *gateChecks) error {
 		if len(prefixes) == 0 {
 			return errors.New("isis: WithTrustedProxies needs at least one prefix")
+		}
+		for _, prefix := range prefixes {
+			if !prefix.IsValid() || prefix.Addr().Is4In6() {
+				return fmt.Errorf("isis: WithTrustedProxies prefix %v is invalid or IPv4-mapped; list IPv4 prefixes as IPv4", prefix)
+			}
 		}
 		checks.proxies = slices.Clone(prefixes)
 		return nil
@@ -31,8 +39,10 @@ func WithTrustedProxies(prefixes ...netip.Prefix) GateOption {
 
 // WithSessionOrigins makes the gate refuse, with ErrCrossOrigin, a request whose verified credential
 // is a session and whose Origin header is present but is not one of origins, compared after
-// CanonicalOrigin. Callers using a bearer token or a key are not checked, because the gate reads
-// those only from the Authorization header. It is an error to list no origin.
+// CanonicalOrigin. Each origin must be an absolute http or https origin without path, query or
+// fragment (one trailing slash is allowed), or the literal "null". Callers using a bearer token or a
+// key are not checked, because the gate reads those only from the Authorization header. It is an
+// error to list no origin or an invalid one.
 func WithSessionOrigins(origins ...string) GateOption {
 	return func(checks *gateChecks) error {
 		if len(origins) == 0 {
@@ -40,6 +50,9 @@ func WithSessionOrigins(origins ...string) GateOption {
 		}
 		checks.origins = make([]string, len(origins))
 		for position, origin := range origins {
+			if err := checkOriginEntry(origin); err != nil {
+				return err
+			}
 			checks.origins[position] = CanonicalOrigin(origin)
 		}
 		return nil
@@ -74,5 +87,5 @@ func peerAddress(remote string) (netip.Addr, bool) {
 		host = remote
 	}
 	address, err := netip.ParseAddr(host)
-	return address.Unmap(), err == nil
+	return address.WithZone("").Unmap(), err == nil
 }

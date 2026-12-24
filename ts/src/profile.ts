@@ -1,5 +1,5 @@
 import type { Credential } from './caller.js';
-import { canonicalOrigin } from './address.js';
+import { canonicalAddress } from './address.js';
 import { InvalidTokenError, IsisError } from './errors.js';
 import type { ClaimPath } from './groups.js';
 
@@ -204,7 +204,7 @@ export class Profile {
     if (audience === '') {
       throw new IsisError('isis: a gate needs the audience its assertions carry');
     }
-    return this.name === 'isis' ? canonicalOrigin(audience) : audience;
+    return this.name === 'isis' ? canonicalAddress(audience) : audience;
   }
 
   checkIntrospectionIssuer(declared: string | null | undefined, expected: string): void {

@@ -5,63 +5,9 @@ import (
 	"net/http"
 	"net/netip"
 	"testing"
-	"time"
 
 	isis "github.com/eleven-am/isis-sdk/go"
-	"github.com/eleven-am/isis-sdk/go/isistest"
 )
-
-func assertionWithCredentialExp(w world, claim any) string {
-	claims := w.fake.StandardClaims(origin, time.Minute)
-	claims["sub"], claims["credential"], claims["subject_type"] = "user-1", "session", "user"
-	if claim != nil {
-		claims["credential_exp"] = claim
-	}
-	return w.fake.Sign(isistest.TypeAssertion, claims)
-}
-
-func TestGateReadsCredentialExpiresFromTheAssertion(t *testing.T) {
-	w := newWorld(t)
-	deadline := time.Now().Add(10 * time.Minute).Truncate(time.Second)
-	caller, err := gateOf(t, w.issuer, origin).Verify(gateRequest(assertionWithCredentialExp(w, deadline.Unix())))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !caller.CredentialExpires.Equal(deadline) {
-		t.Fatalf("CredentialExpires %v, want %v", caller.CredentialExpires, deadline)
-	}
-}
-
-func TestGateLeavesCredentialExpiresZeroWithoutTheClaim(t *testing.T) {
-	w := newWorld(t)
-	caller, err := gateOf(t, w.issuer, origin).Verify(gateRequest(assertionWithCredentialExp(w, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !caller.CredentialExpires.IsZero() {
-		t.Fatalf("CredentialExpires %v, want zero", caller.CredentialExpires)
-	}
-}
-
-func TestCallerHasGroup(t *testing.T) {
-	caller := isis.Caller{Groups: []string{"staff", "ops"}}
-	if !caller.HasGroup("ops") || caller.HasGroup("admin") || (isis.Caller{}).HasGroup("") {
-		t.Fatalf("HasGroup wrong for %+v", caller)
-	}
-}
-
-func TestCanonicalOrigin(t *testing.T) {
-	cases := map[string]string{
-		"HTTPS://App.Example.com:443/": "https://app.example.com",
-		"http://app.example.com:8080":  "http://app.example.com:8080",
-		"null":                         "null",
-	}
-	for raw, want := range cases {
-		if got := isis.CanonicalOrigin(raw); got != want {
-			t.Errorf("CanonicalOrigin(%q) = %q, want %q", raw, got, want)
-		}
-	}
-}
 
 func gateWith(t *testing.T, w world, options ...isis.GateOption) *isis.Gate {
 	t.Helper()
@@ -75,7 +21,11 @@ func gateWith(t *testing.T, w world, options ...isis.GateOption) *isis.Gate {
 func TestGateTrustedProxiesAcceptOnlyListedPeers(t *testing.T) {
 	w := newWorld(t)
 	gate := gateWith(t, w, isis.WithTrustedProxies(netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("fd00::/8")))
-	cases := map[string]bool{"10.1.2.3:4000": true, "[fd00::1]:4000": true, "[::ffff:10.1.2.3]:4000": true, "192.168.1.1:4000": false, "garbage": false}
+	cases := map[string]bool{
+		"10.1.2.3:4000": true, "10.1.2.3": true, "[fd00::1]:4000": true, "fd00::1": true,
+		"[::ffff:10.1.2.3]:4000": true, "fd00::1%eth0": true, "[fd00::1%eth0]:4000": true,
+		"192.168.1.1:4000": false, "fe80::1%eth0": false, "garbage": false, "": false,
+	}
 	for peer, accepted := range cases {
 		request := gateRequest(w.fake.AssertionFor(origin, userCaller()))
 		request.RemoteAddr = peer
@@ -84,17 +34,54 @@ func TestGateTrustedProxiesAcceptOnlyListedPeers(t *testing.T) {
 			t.Errorf("peer %q: err %v, accepted expected %v", peer, err, accepted)
 		}
 	}
+}
+
+func TestGateTrustedProxiesIgnoreForwardedForHeaders(t *testing.T) {
+	w := newWorld(t)
+	gate := gateWith(t, w, isis.WithTrustedProxies(netip.MustParsePrefix("10.0.0.0/8")))
+	request := gateRequest(w.fake.AssertionFor(origin, userCaller()))
+	request.RemoteAddr = "192.168.1.1:4000"
+	request.Header.Set("X-Forwarded-For", "10.0.0.5")
+	request.Header.Set("Forwarded", "for=10.0.0.5")
+	if _, err := gate.Verify(request); !errors.Is(err, isis.ErrUntrustedSource) {
+		t.Fatalf("err %v, want ErrUntrustedSource", err)
+	}
+}
+
+func TestGateChecksThePeerBeforeTheAssertion(t *testing.T) {
+	w := newWorld(t)
+	gate := gateWith(t, w, isis.WithTrustedProxies(netip.MustParsePrefix("10.0.0.0/8")))
+	request := gateRequest("")
+	request.RemoteAddr = "192.168.1.1:4000"
+	if _, err := gate.Verify(request); !errors.Is(err, isis.ErrUntrustedSource) {
+		t.Fatalf("untrusted peer without an assertion: err %v, want ErrUntrustedSource", err)
+	}
+	request.RemoteAddr = "10.0.0.1:4000"
+	if _, err := gate.Verify(request); !errors.Is(err, isis.ErrNoCredential) {
+		t.Fatalf("trusted peer without an assertion: err %v, want ErrNoCredential", err)
+	}
+}
+
+func TestGateMiddlewareAnswers403ForUntrustedPeersAndCrossOrigin(t *testing.T) {
+	w := newWorld(t)
+	untrusted := gateWith(t, w, isis.WithTrustedProxies(netip.MustParsePrefix("10.0.0.0/8")))
 	request := gateRequest(w.fake.AssertionFor(origin, userCaller()))
 	request.RemoteAddr = "192.168.1.1:4000"
 	called := false
-	if recorder := serve(gate.Middleware(passthrough(&called)), request); recorder.Code != http.StatusForbidden || called {
-		t.Fatalf("status %d, handler called: %v", recorder.Code, called)
+	if recorder := serve(untrusted.Middleware(passthrough(&called)), request); recorder.Code != http.StatusForbidden || called {
+		t.Fatalf("untrusted peer: status %d, handler called: %v", recorder.Code, called)
+	}
+	crossOrigin := gateWith(t, w, isis.WithSessionOrigins(origin))
+	request = gateRequest(w.fake.AssertionFor(origin, userCaller()))
+	request.Header.Set("Origin", "https://evil.example")
+	if recorder := serve(crossOrigin.Middleware(passthrough(&called)), request); recorder.Code != http.StatusForbidden || called {
+		t.Fatalf("cross origin: status %d, handler called: %v", recorder.Code, called)
 	}
 }
 
 func TestGateSessionOriginsRefuseOnlyCrossOriginSessions(t *testing.T) {
 	w := newWorld(t)
-	gate := gateWith(t, w, isis.WithSessionOrigins("https://app.example.com/"))
+	gate := gateWith(t, w, isis.WithSessionOrigins("https://app.example.com/", "null"))
 	service := isis.Caller{Subject: "svc-1", Kind: isis.SubjectService, Credential: isis.CredentialOAuth, Service: &isis.Service{Slug: "reports"}}
 	cases := []struct {
 		name    string
@@ -104,8 +91,9 @@ func TestGateSessionOriginsRefuseOnlyCrossOriginSessions(t *testing.T) {
 	}{
 		{"no origin header", userCaller(), "", false},
 		{"allowed origin", userCaller(), "HTTPS://app.example.com:443", false},
+		{"listed null origin", userCaller(), "null", false},
 		{"other origin", userCaller(), "https://evil.example", true},
-		{"null origin", userCaller(), "null", true},
+		{"other port", userCaller(), "https://app.example.com:8443", true},
 		{"other origin from a bearer caller", service, "https://evil.example", false},
 	}
 	for _, c := range cases {
@@ -113,41 +101,38 @@ func TestGateSessionOriginsRefuseOnlyCrossOriginSessions(t *testing.T) {
 		if c.origin != "" {
 			request.Header.Set("Origin", c.origin)
 		}
-		_, err := gate.Verify(request)
+		caller, err := gate.Verify(request)
 		if c.refused != errors.Is(err, isis.ErrCrossOrigin) || (!c.refused && err != nil) {
 			t.Errorf("%s: err %v, refused expected %v", c.name, err, c.refused)
 		}
+		if c.refused && caller.Subject != "" {
+			t.Errorf("%s: a refused request returned the caller %+v", c.name, caller)
+		}
+	}
+	unlisted := gateWith(t, w, isis.WithSessionOrigins("https://app.example.com"))
+	request := gateRequest(w.fake.AssertionFor(origin, userCaller()))
+	request.Header.Set("Origin", "null")
+	if _, err := unlisted.Verify(request); !errors.Is(err, isis.ErrCrossOrigin) {
+		t.Errorf("an unlisted null origin: err %v, want ErrCrossOrigin", err)
 	}
 }
 
-func TestGateOptionsRejectEmptyLists(t *testing.T) {
+func TestGateOptionsRejectInvalidConfiguration(t *testing.T) {
 	w := newWorld(t)
-	if _, err := w.issuer.Gate(origin, isis.WithTrustedProxies()); err == nil {
-		t.Fatal("empty proxy list accepted")
+	options := map[string]isis.GateOption{
+		"no proxies":           isis.WithTrustedProxies(),
+		"zero prefix":          isis.WithTrustedProxies(netip.Prefix{}),
+		"mapped IPv6 prefix":   isis.WithTrustedProxies(netip.MustParsePrefix("::ffff:10.0.0.0/104")),
+		"no origins":           isis.WithSessionOrigins(),
+		"origin with a path":   isis.WithSessionOrigins("https://a.example/x"),
+		"origin with a query":  isis.WithSessionOrigins("https://a.example?x=1"),
+		"origin with fragment": isis.WithSessionOrigins("https://a.example#x"),
+		"not an http origin":   isis.WithSessionOrigins("ftp://a.example"),
+		"no scheme":            isis.WithSessionOrigins("a.example"),
 	}
-	if _, err := w.issuer.Gate(origin, isis.WithSessionOrigins()); err == nil {
-		t.Fatal("empty origin list accepted")
-	}
-}
-
-func TestRequireAnyScopeMetByOneScopeAndChallengeNamesTheFirst(t *testing.T) {
-	w := newWorld(t)
-	requirement := isis.RequireAnyScope("read", "admin")
-	if !requirement.IsMetBy(isis.Caller{Scopes: []string{"admin"}}) || requirement.IsMetBy(isis.Caller{Scopes: []string{"write"}}) || requirement.IsMetBy(isis.Caller{}) {
-		t.Fatal("any-of requirement evaluated wrongly")
-	}
-	if isis.RequireAnyScope().IsMetBy(isis.Caller{Scopes: []string{"read"}}) {
-		t.Fatal("an any-of requirement with no scope was met")
-	}
-	token := w.fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: oauthCaller()})
-	called := false
-	recorder := serve(newResource(t, w).Middleware(passthrough(&called), isis.RequireAnyScope("billing", "admin")), bearerRequest(token))
-	want := `Bearer error="insufficient_scope", scope="billing", ` + wantMetadata
-	if recorder.Code != http.StatusForbidden || recorder.Header().Get("WWW-Authenticate") != want || called {
-		t.Fatalf("status %d challenge %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"))
-	}
-	recorder = serve(newResource(t, w).Middleware(passthrough(&called), isis.RequireAnyScope("billing", "read")), bearerRequest(token))
-	if recorder.Code != http.StatusNoContent || !called {
-		t.Fatalf("any-of admission: status %d", recorder.Code)
+	for name, option := range options {
+		if _, err := w.issuer.Gate(origin, option); err == nil {
+			t.Errorf("%s accepted", name)
+		}
 	}
 }

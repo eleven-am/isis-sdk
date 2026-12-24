@@ -28,7 +28,13 @@ export function callerOf(request: IncomingMessage): Caller | undefined {
 }
 
 export function gateMiddleware(gate: Gate): NodeMiddleware {
-  return middleware(gate, (request) => request.headers);
+  return middleware(
+    gate.admitting(
+      (request: IncomingMessage) => request.headers,
+      (request) => request.socket.remoteAddress,
+    ),
+    (request) => request,
+  );
 }
 
 export function resourceMiddleware(

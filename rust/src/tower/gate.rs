@@ -1,5 +1,6 @@
 //! The gate as a tower layer.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
@@ -13,6 +14,9 @@ use crate::gate::Gate;
 ///
 /// A refused request is answered with [`Gate::refusal`] and never reaches the inner service. The
 /// response body type of the inner service must be buildable from a `String`.
+///
+/// The peer address a gate with trusted proxies checks is read from a [`SocketAddr`] in the request
+/// extensions, which the server in front of the layer inserts; without one the request is refused.
 #[derive(Clone)]
 pub struct GateLayer {
     gate: Arc<Gate>,
@@ -65,7 +69,8 @@ where
         let mut inner = std::mem::replace(&mut self.inner, ready);
         let gate = self.gate.clone();
         Box::pin(async move {
-            match gate.verify(request.headers()).await {
+            let peer = request.extensions().get::<SocketAddr>().map(SocketAddr::ip);
+            match gate.verify_from_peer(request.headers(), peer).await {
                 Ok(caller) => {
                     request.extensions_mut().insert(caller);
                     inner.call(request).await

@@ -269,3 +269,25 @@ func TestIntrospectionDoesNotFollowRedirects(t *testing.T) {
 		t.Fatalf("%d requests reached the redirect target", seen)
 	}
 }
+
+func TestRequireAnyScopeMetByOneScopeAndChallengeNamesTheFirst(t *testing.T) {
+	w := newWorld(t)
+	requirement := isis.RequireAnyScope("read", "admin")
+	if !requirement.IsMetBy(isis.Caller{Scopes: []string{"admin"}}) || requirement.IsMetBy(isis.Caller{Scopes: []string{"write"}}) || requirement.IsMetBy(isis.Caller{}) {
+		t.Fatal("any-of requirement evaluated wrongly")
+	}
+	if isis.RequireAnyScope().IsMetBy(isis.Caller{Scopes: []string{"read"}}) {
+		t.Fatal("an any-of requirement with no scope was met")
+	}
+	token := w.fake.AccessToken(isistest.AccessToken{Resource: resourceURI, Caller: oauthCaller()})
+	called := false
+	recorder := serve(newResource(t, w).Middleware(passthrough(&called), isis.RequireAnyScope("billing", "admin")), bearerRequest(token))
+	want := `Bearer error="insufficient_scope", scope="billing", ` + wantMetadata
+	if recorder.Code != http.StatusForbidden || recorder.Header().Get("WWW-Authenticate") != want || called {
+		t.Fatalf("status %d challenge %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"))
+	}
+	recorder = serve(newResource(t, w).Middleware(passthrough(&called), isis.RequireAnyScope("billing", "read")), bearerRequest(token))
+	if recorder.Code != http.StatusNoContent || !called {
+		t.Fatalf("any-of admission: status %d", recorder.Code)
+	}
+}

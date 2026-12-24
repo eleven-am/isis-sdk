@@ -1,0 +1,141 @@
+//! What a gate assertion says about the caller: `credential_expires` and `has_group`.
+
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use http::{HeaderMap, HeaderValue};
+use isis_sdk::testing::{FakeIssuer, TYPE_ASSERTION};
+use isis_sdk::{Caller, Credential, Error, IssuerOptions, Profile, StandardProfile, SubjectKind};
+use serde_json::{Value, json};
+
+const AUDIENCE: &str = "https://app.sdk.test";
+
+fn user() -> Caller {
+    Caller::new("user-1", SubjectKind::User, Credential::Session)
+}
+
+fn header(assertion: &str, name: &'static str) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        name,
+        HeaderValue::from_str(assertion).expect("a header value"),
+    );
+    headers
+}
+
+fn assertion_headers(fake: &FakeIssuer, caller: &Caller) -> HeaderMap {
+    let assertion = fake.assertion_for(AUDIENCE, caller).expect("an assertion");
+    header(&assertion, "x-isis-assertion")
+}
+
+async fn isis_assertion_with(fake: &FakeIssuer, claim: Option<Value>) -> HeaderMap {
+    let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
+    claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("credential".to_owned(), json!("session"));
+    claims.insert("subject_type".to_owned(), json!("user"));
+    if let Some(claim) = claim {
+        claims.insert("credential_exp".to_owned(), claim);
+    }
+    header(
+        &fake.sign(TYPE_ASSERTION, claims).expect("an assertion"),
+        "x-isis-assertion",
+    )
+}
+
+async fn verify_isis(fake: &FakeIssuer, headers: &HeaderMap) -> Result<Caller, Error> {
+    fake.issuer(IssuerOptions::new())
+        .await
+        .expect("discovery")
+        .gate(AUDIENCE)
+        .expect("a gate")
+        .verify(headers)
+        .await
+}
+
+#[tokio::test]
+async fn the_gate_reads_credential_expires_from_the_assertion() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let deadline = UNIX_EPOCH
+        + Duration::from_secs(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                + 600,
+        );
+    let mut caller = user();
+    caller.credential_expires = Some(deadline);
+    let admitted = verify_isis(&fake, &assertion_headers(&fake, &caller))
+        .await
+        .expect("a caller");
+    assert_eq!(admitted.credential_expires, Some(deadline));
+}
+
+#[tokio::test]
+async fn credential_expires_is_none_without_the_claim() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let admitted = verify_isis(&fake, &assertion_headers(&fake, &user()))
+        .await
+        .expect("a caller");
+    assert_eq!(admitted.credential_expires, None);
+}
+
+#[tokio::test]
+async fn a_float_credential_exp_is_truncated_to_seconds() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let headers = isis_assertion_with(&fake, Some(json!(1_893_456_000.75))).await;
+    let caller = verify_isis(&fake, &headers).await.expect("a caller");
+    assert_eq!(
+        caller.credential_expires,
+        Some(UNIX_EPOCH + Duration::from_secs(1_893_456_000))
+    );
+}
+
+#[tokio::test]
+async fn a_non_numeric_credential_exp_is_malformed_under_the_isis_profile() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    for claim in [json!("soon"), json!("1893456000"), Value::Null] {
+        let headers = isis_assertion_with(&fake, Some(claim.clone())).await;
+        let outcome = verify_isis(&fake, &headers).await;
+        assert!(
+            matches!(&outcome, Err(error) if error.is_invalid_token()),
+            "{claim}: {outcome:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_standards_profile_ignores_credential_exp() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let profile = Profile::standard(StandardProfile {
+        access_token_types: Some(vec!["JWT".to_owned()]),
+        assertion_type: "JWT".to_owned(),
+        assertion_header: "x-assertion".to_owned(),
+        ..StandardProfile::default()
+    })
+    .expect("a profile");
+    let gate = fake
+        .issuer(IssuerOptions::new().profile(profile))
+        .await
+        .expect("discovery")
+        .gate(AUDIENCE)
+        .expect("a gate");
+    for claim in [json!(1_893_456_000), json!("soon"), Value::Null] {
+        let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
+        claims.insert("sub".to_owned(), json!("user-1"));
+        claims.insert("credential_exp".to_owned(), claim.clone());
+        let headers = header(
+            &fake.sign("JWT", claims).expect("an assertion"),
+            "x-assertion",
+        );
+        let caller = gate.verify(&headers).await.expect("a caller");
+        assert_eq!(caller.credential_expires, None, "{claim}");
+    }
+}
+
+#[test]
+fn has_group_reports_membership() {
+    let mut caller = user();
+    caller.groups = vec!["staff".to_owned(), "ops".to_owned()];
+    assert!(caller.has_group("ops") && !caller.has_group("admin"));
+    assert!(!user().has_group(""));
+}

@@ -13,10 +13,12 @@ use crate::dpop::algorithm_names;
 use crate::error::{Error, TokenFailure};
 use crate::refusal::Refusal;
 
-/// The scopes a route needs; every one must be granted.
+/// The scopes a route needs: every one of them ([`Requirement::scopes`]) or at least one
+/// ([`Requirement::any_scope`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Requirement {
     scopes: Vec<String>,
+    any_of: bool,
 }
 
 impl Requirement {
@@ -28,6 +30,20 @@ impl Requirement {
     {
         Self {
             scopes: scopes.into_iter().map(Into::into).collect(),
+            any_of: false,
+        }
+    }
+
+    /// A requirement of at least one of `scopes`; with none listed it is never met. List the
+    /// least-privileged scope first: a refusal names only the first scope in its challenge.
+    pub fn any_scope<I, S>(scopes: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Self {
+            any_of: true,
+            ..Self::scopes(scopes)
         }
     }
 
@@ -36,9 +52,26 @@ impl Requirement {
         &self.scopes
     }
 
-    /// Whether `caller` was granted every required scope.
+    /// Whether `caller` was granted every required scope, or at least one for an any-of
+    /// requirement.
     pub fn is_met_by(&self, caller: &Caller) -> bool {
-        self.scopes.iter().all(|scope| caller.has_scope(scope))
+        let granted = |scope: &String| caller.has_scope(scope);
+        if self.any_of {
+            self.scopes.iter().any(granted)
+        } else {
+            self.scopes.iter().all(granted)
+        }
+    }
+
+    /// The scope an `insufficient_scope` challenge names: every scope, or only the first of an
+    /// any-of requirement.
+    fn challenge_scope(&self) -> String {
+        let named = if self.any_of {
+            &self.scopes[..self.scopes.len().min(1)]
+        } else {
+            &self.scopes[..]
+        };
+        named.join(" ")
     }
 }
 
@@ -78,7 +111,7 @@ impl Resource {
 
     /// The 403 response for a verified caller that lacks the scopes of `requirement`.
     pub fn refusal_for_scope(&self, requirement: &Requirement, request: &Parts) -> Refusal {
-        let scope = requirement.scopes.join(" ");
+        let scope = requirement.challenge_scope();
         Refusal::new(
             StatusCode::FORBIDDEN,
             vec![self.challenge_line(
