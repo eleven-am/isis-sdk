@@ -133,6 +133,9 @@ func expectedCaller(claims map[string]any, fallback isis.Credential) isis.Caller
 	if expiry, present := claims["exp"].(float64); present {
 		caller.Expires = time.Unix(int64(expiry), 0)
 	}
+	if deadline, present := claims["credential_exp"].(float64); present {
+		caller.CredentialExpires = time.Unix(int64(deadline), 0)
+	}
 	if actor, present := claims["act"].(map[string]any); present {
 		caller.Actor = text(actor, "sub")
 	}
