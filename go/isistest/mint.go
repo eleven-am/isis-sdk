@@ -192,3 +192,10 @@ func (key *signingKey) sign(t interface{ Fatal(...any) }, tokenType string, clai
 	}
 	return token
 }
+
+func nonNil(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
+}
