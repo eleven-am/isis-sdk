@@ -239,7 +239,7 @@ A resource may answer 401 or 403 with `insufficient_user_authentication`. `isis.
 
     mux.Handle("/things", resource.Middleware(handler, isis.RequireScope("read")))
 
-`RequireScope(a, b)` needs every scope; `RequireAnyScope(a, b)` needs at least one, and its `insufficient_scope` challenge names only the first scope listed, so list the least-privileged scope first.
+`RequireScope(a, b)` needs every scope; `RequireAnyScope(a, b)` needs at least one (none listed is never met), and its `insufficient_scope` challenge names only the first scope listed, so list the least-privileged scope first.
 
 `ResourceConfig.Audience` is the audience tokens must carry; it defaults to the resource URI, which still drives the metadata URL and the DPoP `htu`.
 
