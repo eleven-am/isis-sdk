@@ -303,7 +303,7 @@ Refusals follow RFC 9449 and RFC 6750: a request without credentials gets both a
 
 ### Caller authentication facts
 
-`caller.authTime` and `caller.acr` report when and how the user last authenticated, from the token or introspection response that was verified. They are `undefined` when it carries no `auth_time` or `acr`. `caller.amr` is the `amr` claim of an ID token, `undefined` when absent (access tokens and gate assertions carry none) and an `InvalidTokenError` with reason `malformed` when it is not a list of strings. isis emits only RFC 8176 values: `AMR_PASSWORD` (`pwd`), `AMR_ONE_TIME_PASSWORD` (`otp`), `AMR_PROOF_OF_POSSESSION` (`pop`) and `AMR_MULTI_FACTOR` (`mfa`). Decide on `acr`, treat `amr` as informative and ignore values you do not know.
+`caller.authTime` and `caller.acr` report when and how the user last authenticated, from the token or introspection response that was verified. They are `undefined` when it carries no `auth_time` or `acr`. `caller.amr` is the `amr` claim of the verified token (isis puts it only in ID tokens), `undefined` when absent (access tokens and gate assertions carry none) and an `InvalidTokenError` with reason `malformed` when it is not a list of strings. isis emits only RFC 8176 values: `AMR_PASSWORD` (`pwd`), `AMR_ONE_TIME_PASSWORD` (`otp`), `AMR_PROOF_OF_POSSESSION` (`pop`) and `AMR_MULTI_FACTOR` (`mfa`). Decide on `acr`, treat `amr` as informative and ignore values you do not know.
 
 ### Startup without network access
 

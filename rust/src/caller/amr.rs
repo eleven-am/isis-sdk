@@ -1,4 +1,4 @@
-//! The RFC 8176 authentication method reference values isis puts in the `amr` claim of an ID token.
+//! The RFC 8176 authentication method reference values isis puts in the `amr` claim of the verified token (isis puts it only in ID tokens).
 //!
 //! Use [`Caller::acr`](super::Caller::acr) for decisions; [`Caller::amr`](super::Caller::amr) is
 //! informative and may carry values an app does not know, which it should ignore.

@@ -240,7 +240,9 @@ func shapeOf(caller Caller) vectorCallerShape {
 		Actor:      caller.Actor,
 		TokenID:    caller.TokenID,
 		ACR:        caller.ACR,
-		AMR:        caller.AMR,
+	}
+	if len(caller.AMR) > 0 {
+		shape.AMR = caller.AMR
 	}
 	if !caller.Expires.IsZero() {
 		shape.Expires = caller.Expires.Unix()

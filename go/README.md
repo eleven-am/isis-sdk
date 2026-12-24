@@ -156,7 +156,7 @@ Every role yields an `isis.Caller`:
 
 `Claims` returns an error on a `Caller` you built yourself.
 
-`AuthTime` and `ACR` come from the token or introspection response that was verified. They are zero when the token carries no `auth_time` or `acr`. `AMR` is the `amr` claim of an ID token, nil when absent (access tokens and gate assertions carry none) and `ErrMalformed` when it is not a list of strings. isis emits only RFC 8176 values: `isis.AMRPassword` (`pwd`), `isis.AMROneTimePassword` (`otp`), `isis.AMRProofOfPossession` (`pop`) and `isis.AMRMultiFactor` (`mfa`). Decide on `ACR`, treat `AMR` as informative and ignore values you do not know.
+`AuthTime` and `ACR` come from the token or introspection response that was verified. They are zero when the token carries no `auth_time` or `acr`. `AMR` is the `amr` claim of the verified token (isis puts it only in ID tokens), nil when absent (access tokens and gate assertions carry none) and `ErrMalformed` when it is not a list of strings. isis emits only RFC 8176 values: `isis.AMRPassword` (`pwd`), `isis.AMROneTimePassword` (`otp`), `isis.AMRProofOfPossession` (`pop`) and `isis.AMRMultiFactor` (`mfa`). Decide on `ACR`, treat `AMR` as informative and ignore values you do not know.
 
 `caller.HasGroup(name)` reports group membership. `CredentialExpires` comes from the gate assertion's `credential_exp` claim and is zero when an older isis does not send it (isis sends it only in gate assertions; a standard profile never sets it): zero means unknown, never "does not expire". Bound live sockets by it, not by a guessed lifetime. Access tokens do not carry it; `Expires` already is their deadline.
 

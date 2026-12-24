@@ -82,8 +82,12 @@ function listClaim(claims: Claims, name: string): readonly string[] | undefined 
   if (value === undefined || value === null) {
     return undefined;
   }
+  return stringList(value, `${name} must be a list of strings`);
+}
+
+function stringList(value: unknown, failure: string): string[] {
   if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-    throw malformed(`${name} must be a list of strings`);
+    throw malformed(failure);
   }
   return [...value];
 }
@@ -223,10 +227,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 function namedScopes(name: string, value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-    throw malformed(`${name} must be a string or a list of strings`);
-  }
-  return [...value];
+  return stringList(value, `${name} must be a string or a list of strings`);
 }
 
 function standardScopes(claims: Claims): string[] {

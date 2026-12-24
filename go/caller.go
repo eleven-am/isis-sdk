@@ -147,7 +147,7 @@ type callerClaims struct {
 	CredentialExp json.RawMessage    `json:"credential_exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
 	ACR           string             `json:"acr"`
-	AMR           []string           `json:"amr"`
+	AMR           json.RawMessage    `json:"amr"`
 	payload       json.RawMessage
 }
 
@@ -219,6 +219,10 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 	if err != nil {
 		return Caller{}, err
 	}
+	methods, err := claims.authenticationMethods()
+	if err != nil {
+		return Caller{}, err
+	}
 	credentialExpires, err := claims.credentialExpiry(profile)
 	if err != nil {
 		return Caller{}, err
@@ -233,7 +237,7 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 		GroupsStated:      claims.GroupsStated,
 		TokenID:           claims.TokenID,
 		ACR:               claims.ACR,
-		AMR:               slices.Clone(claims.AMR),
+		AMR:               methods,
 		claims:            claims.payload,
 		CredentialExpires: credentialExpires,
 	}
@@ -299,7 +303,7 @@ func (claims callerClaims) standardScopes() ([]string, error) {
 	if !isAbsent(claims.Scope) {
 		var text string
 		if json.Unmarshal(claims.Scope, &text) != nil {
-			return namedScopes("scope", claims.Scope)
+			return namedStrings("scope", claims.Scope)
 		}
 		if text != "" {
 			return strings.Fields(text), nil
@@ -312,13 +316,20 @@ func (claims callerClaims) standardScopes() ([]string, error) {
 	if json.Unmarshal(claims.ScopeList, &text) == nil {
 		return strings.Fields(text), nil
 	}
-	return namedScopes("scp", claims.ScopeList)
+	return namedStrings("scp", claims.ScopeList)
 }
 
-func namedScopes(claim string, value json.RawMessage) ([]string, error) {
+func (claims callerClaims) authenticationMethods() ([]string, error) {
+	if len(claims.AMR) == 0 || string(claims.AMR) == "null" {
+		return nil, nil
+	}
+	return namedStrings("amr", claims.AMR)
+}
+
+func namedStrings(claim string, value json.RawMessage) ([]string, error) {
 	var members []*string
 	if err := json.Unmarshal(value, &members); err != nil {
-		return nil, fmt.Errorf("%w: %s is neither a list nor a string", ErrMalformed, claim)
+		return nil, fmt.Errorf("%w: %s is not a list of strings", ErrMalformed, claim)
 	}
 	scopes := make([]string, len(members))
 	for position, member := range members {

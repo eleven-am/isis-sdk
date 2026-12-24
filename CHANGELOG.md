@@ -6,7 +6,7 @@ Go module (`go/v0.6.1`), TypeScript package (`ts/v0.6.1`) and Rust crate (`rust/
 
 ### Added
 
-- Go, TypeScript and Rust: the `amr` claim of an ID token on the caller (`Caller.AMR`, `caller.amr`, `Caller::amr`), next to `acr`. It is nil, `undefined` or empty when the token carries none, as access tokens and gate assertions do, and a value that is not a list of strings is malformed.
+- Go, TypeScript and Rust: the `amr` claim of the verified token (isis puts it only in ID tokens) on the caller (`Caller.AMR`, `caller.amr`, `Caller::amr`), next to `acr`. It is nil, `undefined` or empty when the token carries none, as access tokens and gate assertions do, and a value that is not a list of strings is malformed.
 - The four RFC 8176 values isis emits as constants: `pwd`, `otp`, `pop` and `mfa` (`isis.AMRPassword`, `AMR_PASSWORD`, `isis_sdk::AMR_PASSWORD` and the like). They follow isis v0.0.27, which stops emitting its internal method names; decide on `acr` and treat `amr` as informative.
 - `isistest`, the TypeScript `FakeIssuer` login and the Rust `testing` mint can issue `amr`.
 - Profile vectors: the isis ID-token case carries `acr` and `amr`, and a non-array `amr` is malformed.
