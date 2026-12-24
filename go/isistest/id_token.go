@@ -49,10 +49,3 @@ func accessTokenHash(algorithm jose.SignatureAlgorithm, accessToken string) stri
 	}
 	return base64.RawURLEncoding.EncodeToString(digest[:len(digest)/2])
 }
-
-func nonNil(values []string) []string {
-	if values == nil {
-		return []string{}
-	}
-	return values
-}
