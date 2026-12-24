@@ -35,17 +35,38 @@ type presentedCredential struct {
 	token  string
 }
 
+// Requirement is a scope condition a caller must meet: every listed scope (RequireScope) or at least
+// one of them (RequireAnyScope).
 type Requirement struct {
 	scopes []string
+	anyOf  bool
 }
 
+// RequireScope requires the caller to hold every one of scopes.
 func RequireScope(scopes ...string) Requirement {
 	return Requirement{scopes: scopes}
 }
 
-// IsMetBy reports whether caller holds every scope of the requirement.
+// RequireAnyScope requires the caller to hold at least one of scopes. List the least-privileged scope
+// first: a refusal names only the first scope in its challenge.
+func RequireAnyScope(scopes ...string) Requirement {
+	return Requirement{scopes: scopes, anyOf: true}
+}
+
+// IsMetBy reports whether caller holds every scope of an all-of requirement, or at least one scope
+// of an any-of requirement.
 func (requirement Requirement) IsMetBy(caller Caller) bool {
+	if requirement.anyOf {
+		return slices.ContainsFunc(requirement.scopes, caller.HasScope)
+	}
 	return !slices.ContainsFunc(requirement.scopes, func(scope string) bool { return !caller.HasScope(scope) })
+}
+
+func (requirement Requirement) challengeScope() string {
+	if requirement.anyOf {
+		return strings.Join(requirement.scopes[:min(1, len(requirement.scopes))], " ")
+	}
+	return strings.Join(requirement.scopes, " ")
 }
 
 func (issuer *Issuer) Resource(config ResourceConfig) (*Resource, error) {
@@ -220,11 +241,11 @@ func (resource *Resource) Refuse(response http.ResponseWriter, request *http.Req
 
 // RefuseScope writes the 403 insufficient_scope answer for a verified caller that does not meet
 // requirement, as Middleware does: the challenge, under the scheme the caller used, lists every
-// scope of requirement and names the resource metadata URL (RFC 6750 section 3.1).
+// scope of an all-of requirement (only the first scope of an any-of one) and names the resource metadata URL (RFC 6750 section 3.1).
 func (resource *Resource) RefuseScope(response http.ResponseWriter, request *http.Request, requirement Requirement) {
 	resource.challenge(response, http.StatusForbidden, resource.challengeLine(presentedScheme(request),
 		challengeParameter{"error", codeInsufficientScope},
-		challengeParameter{"scope", strings.Join(requirement.scopes, " ")},
+		challengeParameter{"scope", requirement.challengeScope()},
 	))
 }
 

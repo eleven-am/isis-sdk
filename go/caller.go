@@ -55,9 +55,14 @@ type Caller struct {
 	Actor        string
 	TokenID      string
 	Expires      time.Time
-	AuthTime     time.Time
-	ACR          string
-	claims       json.RawMessage
+	// CredentialExpires is the latest moment a gate assertion allows the credential to be trusted
+	// without asking isis again, from the credential_exp claim. It is zero when the claim is absent,
+	// which means unknown, never "does not expire". Only gate callers carry it; for an access token
+	// Expires is already that moment.
+	CredentialExpires time.Time
+	AuthTime          time.Time
+	ACR               string
+	claims            json.RawMessage
 }
 
 func (caller Caller) Claims(into any) error {
@@ -65,6 +70,11 @@ func (caller Caller) Claims(into any) error {
 		return errors.New("isis: the caller has no verified claims")
 	}
 	return json.Unmarshal(caller.claims, into)
+}
+
+// HasGroup reports whether caller is a member of the group named name.
+func (caller Caller) HasGroup(name string) bool {
+	return slices.Contains(caller.Groups, name)
 }
 
 func (caller Caller) HasScope(scope string) bool {
@@ -130,6 +140,7 @@ type callerClaims struct {
 	Confirmation  *confirmationClaim `json:"cnf"`
 	TokenID       string             `json:"jti"`
 	Expiry        jwt.NumericDate    `json:"exp"`
+	CredentialExp jwt.NumericDate    `json:"credential_exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
 	ACR           string             `json:"acr"`
 	payload       json.RawMessage
@@ -192,6 +203,9 @@ func (claims callerClaims) caller(profile Profile, surface Credential) (Caller, 
 	}
 	if claims.Expiry != 0 {
 		caller.Expires = claims.Expiry.Time()
+	}
+	if claims.CredentialExp != 0 && !profile.isStandard() {
+		caller.CredentialExpires = claims.CredentialExp.Time()
 	}
 	if claims.AuthTime != 0 {
 		caller.AuthTime = claims.AuthTime.Time()

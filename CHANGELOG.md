@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+Go module (`go/v0.6.0`). The TypeScript and Rust packages follow later in this release.
+
+### Added
+
+- Go: `Caller.CredentialExpires`, read from the gate assertion's `credential_exp` claim. Zero means unknown (an older isis, or an access token, whose `Expires` already is the deadline).
+- Go: `RequireAnyScope(scopes...)` next to `RequireScope`. `Requirement.IsMetBy` and the `insufficient_scope` refusal follow the mode; an any-of refusal names only the first listed scope.
+- Go: gate options `WithTrustedProxies(prefixes...)` (refuses a peer outside the prefixes with `ErrUntrustedSource`) and `WithSessionOrigins(origins...)` (refuses a session caller with another `Origin` with `ErrCrossOrigin`). Both are opt-in and answer 403 from `Gate.Middleware`.
+- Go: `CanonicalOrigin(string) string`, the origin canonicalisation the SDK already used, now exported.
+- Go: `Caller.HasGroup(name)`.
+
 ## 0.5.0
 
 Applies to the Go module (`go/v0.5.0`), the TypeScript package (`ts/v0.5.0`) and the Rust crate (`rust/v0.5.0`).
