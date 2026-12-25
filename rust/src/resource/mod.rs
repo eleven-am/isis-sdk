@@ -6,6 +6,7 @@
 //! builds, which carries the challenges of RFC 6750, RFC 9449 and RFC 9728.
 
 mod credential;
+mod inactive;
 mod introspection;
 mod refusal;
 
@@ -15,6 +16,7 @@ use http::request::Parts;
 
 pub use refusal::Requirement;
 
+use self::inactive::InactiveTokens;
 use crate::address::Address;
 use crate::caller::{Caller, CallerClaims, Credential};
 use crate::client_auth::ClientAuth;
@@ -88,6 +90,7 @@ pub struct Resource {
     metadata_url: String,
     verifier: TypedVerifier,
     introspection: Option<Endpoint>,
+    inactive: InactiveTokens,
     public_origin: String,
     public_url: Option<PublicUrl>,
 }
@@ -121,6 +124,7 @@ impl Issuer {
             ),
             audience,
             introspection,
+            inactive: InactiveTokens::default(),
             public_origin: format!("{}://{}", address.scheme, address.authority),
             public_url: config.public_url,
         })

@@ -94,6 +94,9 @@ impl Resource {
         endpoint: &Endpoint,
         token: &str,
     ) -> Result<CallerClaims, Error> {
+        if self.inactive.contains(token, self.issuer.now()) {
+            return Err(Error::token(TokenFailure::Inactive, ""));
+        }
         let form = Form::from([
             ("token".to_owned(), token.to_owned()),
             ("token_type_hint".to_owned(), "access_token".to_owned()),
@@ -104,6 +107,7 @@ impl Resource {
         }
         let decoded = decode(&response.body)?;
         if !decoded.checked.active {
+            self.inactive.add(token, self.issuer.now());
             return Err(Error::token(TokenFailure::Inactive, ""));
         }
         let profile = self.issuer.profile();

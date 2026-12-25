@@ -447,3 +447,26 @@ func TestStandardAppVerifiesTheAccessTokenHashForTheAlgorithmInTheTokenHeader(t 
 		})
 	}
 }
+
+func TestNonStringProfileClaimsAreAbsentNotMalformed(t *testing.T) {
+	w := newWorldWith(t, nil, isis.WithProfile(pomeriumProfile(t)))
+	gate := gateOf(t, w.issuer, "app.example.com")
+	verify := func(claims map[string]any) isis.Caller {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, origin+"/", nil)
+		request.Header.Set(pomeriumHeader, w.fake.StandardAssertion("", "app.example.com", claims))
+		caller, err := gate.Verify(request)
+		if err != nil {
+			t.Fatalf("token with claims %v refused: %v", claims, err)
+		}
+		return caller
+	}
+	odd := verify(map[string]any{"sub": "user-1", "email": 42, "name": map[string]any{"first": "Ada"}, "given_name": 7, "family_name": []string{"x"}, "picture": true})
+	if odd.Person != nil && (odd.Person.Email != "" || odd.Person.Name != "" || odd.Person.GivenName != "" || odd.Person.FamilyName != "" || odd.Person.Picture != "") {
+		t.Fatalf("non-string claims must be absent: %+v", odd.Person)
+	}
+	plain := verify(map[string]any{"sub": "user-1", "email": "ada@example.com", "name": "Ada"})
+	if plain.Person == nil || plain.Person.Email != "ada@example.com" || plain.Person.Name != "Ada" {
+		t.Fatalf("string claims lost: %+v", plain.Person)
+	}
+}

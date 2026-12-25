@@ -201,3 +201,44 @@ async fn a_non_array_amr_is_malformed() {
     let error = verify_isis(&fake, &headers).await.expect_err("refused");
     assert!(error.is_invalid_token(), "{error}");
 }
+
+#[tokio::test]
+async fn a_profile_claim_that_is_not_a_string_is_absent_not_malformed() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
+    claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("credential".to_owned(), json!("session"));
+    claims.insert("subject_type".to_owned(), json!("user"));
+    claims.insert("email".to_owned(), json!(42));
+    claims.insert("name".to_owned(), json!({"first": "Ada"}));
+    claims.insert("given_name".to_owned(), json!(7));
+    claims.insert("family_name".to_owned(), json!(["x"]));
+    claims.insert("picture".to_owned(), json!(true));
+    let assertion = fake.sign(TYPE_ASSERTION, claims).expect("an assertion");
+    let odd = verify_isis(&fake, &header(&assertion, "x-isis-assertion"))
+        .await
+        .expect("a token with odd profile claims");
+    let person = odd.person.unwrap_or_default();
+    assert_eq!(
+        (
+            person.email,
+            person.name,
+            person.given_name,
+            person.family_name,
+            person.picture
+        ),
+        Default::default(),
+        "non-string profile claims must be absent"
+    );
+
+    let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
+    claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("credential".to_owned(), json!("session"));
+    claims.insert("subject_type".to_owned(), json!("user"));
+    claims.insert("email".to_owned(), json!("ada@example.com"));
+    let assertion = fake.sign(TYPE_ASSERTION, claims).expect("an assertion");
+    let plain = verify_isis(&fake, &header(&assertion, "x-isis-assertion"))
+        .await
+        .expect("a token with a string email");
+    assert_eq!(plain.person.expect("a person").email, "ada@example.com");
+}

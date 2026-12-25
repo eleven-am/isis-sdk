@@ -10,6 +10,7 @@ import {
   requireScope,
 } from '../src/index.js';
 import type { Resource } from '../src/index.js';
+import type { FetchLike } from '../src/transport.js';
 import {
   ANONYMOUS_CHALLENGE,
   bearerRequest,
@@ -349,5 +350,72 @@ describe('requireAnyScope', () => {
       requireAnyScope('billing', 'read'),
     )(bearerRequest(token));
     expect(admitted.status).toBe(204);
+  });
+});
+
+describe('inactive token memory', () => {
+  const active = (issuer: FakeIssuer) => ({
+    active: true,
+    iss: issuer.url,
+    aud: [RESOURCE_URI],
+    sub: 'user-1',
+    client_id: 'mobile',
+    scope: 'read',
+    subject_type: 'user',
+  });
+
+  function introspections(fake: FakeIssuer, token: string): number {
+    return fake.requests.filter((request) => request.form.get('token') === token).length;
+  }
+
+  test('an inactive token is introspected once within thirty seconds and again after', async () => {
+    let now = new Date();
+    const fake = await FakeIssuer.create({ now: () => now });
+    fake.registerClient({ id: 'api', secret: 'api-secret' });
+    fake.setIntrospection(() => ({ active: false }));
+    const resource = (await fake.connect()).resource({
+      uri: RESOURCE_URI,
+      introspection: { clientId: 'api', auth: clientSecret('api-secret') },
+    });
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    await expect(resource.verify(bearerRequest(token))).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(resource.verify(bearerRequest(token))).rejects.toBeInstanceOf(InvalidTokenError);
+    expect(introspections(fake, token)).toBe(1);
+    now = new Date(now.getTime() + 31_000);
+    await expect(resource.verify(bearerRequest(token))).rejects.toBeInstanceOf(InvalidTokenError);
+    expect(introspections(fake, token)).toBe(2);
+  });
+
+  test('an active token is introspected every time', async () => {
+    const { fake, resource } = await introspectingResource(active);
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await resource.verify(bearerRequest(token));
+    }
+    expect(introspections(fake, token)).toBe(3);
+  });
+
+  test('an introspection failure is not remembered', async () => {
+    const fake = await FakeIssuer.create();
+    fake.registerClient({ id: 'api', secret: 'api-secret' });
+    let failures = 0;
+    const failing: FetchLike = (input, init) => {
+      if (String(input).endsWith('/introspect')) {
+        failures += 1;
+        return Promise.resolve(new Response('down', { status: 503 }));
+      }
+      return fake.fetch(input, init);
+    };
+    const resource = (await fake.connect({ fetch: failing })).resource({
+      uri: RESOURCE_URI,
+      introspection: { clientId: 'api', auth: clientSecret('api-secret') },
+    });
+    const token = await fake.accessToken({ resource: RESOURCE_URI, caller: oauthCaller() });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(resource.verify(bearerRequest(token))).rejects.toBeInstanceOf(
+        IntrospectionUnavailableError,
+      );
+    }
+    expect(failures).toBe(2);
   });
 });

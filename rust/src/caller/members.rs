@@ -15,6 +15,16 @@ pub(crate) fn text(payload: &Map<String, Value>, name: &str) -> Result<String, E
     }
 }
 
+/// A profile member (email, name, picture): read leniently, so a value that is not a string is
+/// absent. Third-party issuers send these in shapes isis never does, and a profile field is not
+/// worth refusing the whole token for.
+pub(crate) fn profile_text(payload: &Map<String, Value>, name: &str) -> String {
+    match payload.get(name) {
+        Some(Value::String(value)) => value.clone(),
+        _ => String::new(),
+    }
+}
+
 /// A list-of-strings member; absent or `null` reads as empty and anything else is malformed.
 pub(crate) fn text_list(payload: &Map<String, Value>, name: &str) -> Result<Vec<String>, Error> {
     match payload.get(name) {
