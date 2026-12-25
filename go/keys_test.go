@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -226,6 +227,21 @@ func TestDiscoverRefusesAMaxAgeShorterThanTheRefetchInterval(t *testing.T) {
 	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests(), isis.WithKeyMaxAge(10*time.Second), isis.WithKeyRefetchInterval(time.Minute))
 	if err == nil {
 		t.Fatal("a key max age below the refetch interval was accepted")
+	}
+}
+
+func TestIssuerRefusesANegativeLeeway(t *testing.T) {
+	fake := isistest.NewServer(t)
+	_, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests(), isis.WithLeeway(-time.Second))
+	if err == nil || !strings.Contains(err.Error(), "clock leeway") {
+		t.Fatalf("Discover with a leeway of -1s: err = %v, want a refusal naming the clock leeway", err)
+	}
+}
+
+func TestIssuerAcceptsAZeroLeeway(t *testing.T) {
+	fake := isistest.NewServer(t)
+	if _, err := isis.Discover(t.Context(), fake.URL(), isis.WithHTTPClient(fake.HTTPClient()), isis.WithAllowInsecureRequests(), isis.WithLeeway(0)); err != nil {
+		t.Fatalf("Discover with a leeway of 0: err = %v, want nil", err)
 	}
 }
 

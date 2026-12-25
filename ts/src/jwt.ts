@@ -66,9 +66,10 @@ export class TypedVerifier {
   }
 
   #checkTimeWindow(times: { exp: number; iat: number; nbf: unknown }): void {
-    const now = this.#context.now().getTime() / 1000;
+    const nowMs = this.#context.now().getTime();
+    const now = nowMs / 1000;
     const leeway = this.#context.leewaySeconds;
-    if (this.#context.now().getTime() >= this.refusedFrom(times.exp).getTime()) {
+    if (nowMs >= this.refusedFrom(times.exp).getTime()) {
       throw new InvalidTokenError('expired');
     }
     if (typeof times.nbf === 'number' && now + leeway < times.nbf) {

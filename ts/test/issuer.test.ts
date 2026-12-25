@@ -121,6 +121,11 @@ describe('issuer', () => {
     },
   );
 
+  test('discover accepts a clock leeway of zero', async () => {
+    const fake = await FakeIssuer.create();
+    await expect(fake.connect({ leewaySeconds: 0 })).resolves.toBeDefined();
+  });
+
   test('discover refuses a key expiry shorter than the key max age', async () => {
     const fake = await FakeIssuer.create();
     await expect(fake.connect({ keyMaxAgeMs: 60_000, keyExpiryMs: 30_000 })).rejects.toThrow(

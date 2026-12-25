@@ -11,6 +11,7 @@
 - TypeScript: `gate.verify` also takes a request (`Request` or an object with `headers`, `method` and `url`); a bare header source is refused for an isis assertion that carries `htm` or `htu`. `gateMiddleware` and `gate.protect` pass the request.
 - Rust: new `Gate::verify_request(&Parts, peer)`, which `GateLayer` uses. New `TokenFailure::WrongMethod`, `TokenFailure::WrongTarget` and `TokenFailure::Replayed`.
 - Go: `Gate.Verify` and `Gate.Middleware` answer 503 for `ErrReplayUnavailable`.
+- Go and TypeScript: the issuer refuses a clock leeway below zero; TypeScript also refuses one that is not a finite number of seconds.
 - Conformance vectors `assertion_positive.json`, `callers.json` and `negative.json` carry `htm` and `htu`.
 
 ### Breaking
