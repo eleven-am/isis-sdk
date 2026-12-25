@@ -52,6 +52,9 @@ func (issuer *Issuer) introspectionEndpoint(config Introspection) (*endpoint, er
 }
 
 func (resource *Resource) introspect(ctx context.Context, token string) (callerClaims, error) {
+	if resource.inactive.contains(token, resource.issuer.now()) {
+		return callerClaims{}, fmt.Errorf("%w: token is not active", ErrInvalidToken)
+	}
 	response, err := resource.introspection.post(ctx, url.Values{"token": {token}, "token_type_hint": {"access_token"}})
 	if err != nil {
 		return callerClaims{}, fmt.Errorf("%w: %v", ErrIntrospectionUnavailable, err)
@@ -64,6 +67,7 @@ func (resource *Resource) introspect(ctx context.Context, token string) (callerC
 		return callerClaims{}, fmt.Errorf("%w: unreadable response", ErrIntrospectionUnavailable)
 	}
 	if !decoded.Active {
+		resource.inactive.add(token, resource.issuer.now())
 		return callerClaims{}, fmt.Errorf("%w: token is not active", ErrInvalidToken)
 	}
 	if err := resource.issuer.profile.checkIntrospectionIssuer(decoded.Issuer, resource.issuer.url); err != nil {

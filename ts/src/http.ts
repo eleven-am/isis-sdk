@@ -66,3 +66,9 @@ export function refusalResponse(refusal: Refusal): Response {
   }
   return new Response(refusal.body, { status: refusal.status, headers });
 }
+
+/** The path of a request URL, absolute or origin-form, without its query or fragment. */
+export function requestPath(url: string): string {
+  const target = url.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*/, '');
+  return target.replace(/[?#].*$/s, '');
+}

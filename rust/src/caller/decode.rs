@@ -6,8 +6,8 @@ use std::time::SystemTime;
 use serde_json::{Map, Value};
 
 use super::members::{
-    email_verified, fields, instant, named_scopes, nested_text, numeric_date, present, text,
-    text_list,
+    email_verified, fields, instant, named_scopes, nested_text, numeric_date, present,
+    profile_text, text, text_list,
 };
 use super::{Caller, Credential, Person, Service, SubjectKind, groups_at};
 use crate::error::Error;
@@ -64,13 +64,13 @@ impl CallerClaims {
             scope_list: payload.get("scp").cloned(),
             groups,
             groups_stated,
-            email: text(&payload, "email")?,
+            email: profile_text(&payload, "email"),
             email_verified: email_verified(&payload)?,
-            name: text(&payload, "name")?,
+            name: profile_text(&payload, "name"),
             username: payload.get("preferred_username").cloned(),
-            given_name: text(&payload, "given_name")?,
-            family_name: text(&payload, "family_name")?,
-            picture: text(&payload, "picture")?,
+            given_name: profile_text(&payload, "given_name"),
+            family_name: profile_text(&payload, "family_name"),
+            picture: profile_text(&payload, "picture"),
             service_name: text(&payload, "service_name")?,
             service_slug: text(&payload, "service_slug")?,
             owner_id: text(&payload, "owner_id")?,

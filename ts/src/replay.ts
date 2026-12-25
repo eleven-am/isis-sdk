@@ -1,3 +1,5 @@
+import { ReplayUnavailableError } from './errors.js';
+
 const MAX_ENTRIES = 65_536;
 
 export interface ReplayStore {
@@ -66,3 +68,21 @@ export function clockedReplayStore(cache: ReplayCache, now: () => Date): ReplayS
 }
 
 export const processReplays = new ReplayCache();
+
+/**
+ * Records key in store until expiresAt and returns false when it was already recorded. A store that
+ * cannot record fails with `ReplayUnavailableError`, so the caller refuses the request.
+ */
+export async function rememberOnce(
+  store: ReplayStore,
+  key: string,
+  expiresAt: Date,
+): Promise<boolean> {
+  try {
+    return await store.remember(key, expiresAt);
+  } catch (failure) {
+    throw new ReplayUnavailableError(failure instanceof Error ? failure.message : String(failure), {
+      cause: failure,
+    });
+  }
+}

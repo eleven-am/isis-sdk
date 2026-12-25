@@ -64,3 +64,50 @@ describe('gate under the standard profile', () => {
     );
   });
 });
+
+describe('profile claims that are not strings', () => {
+  test('are absent, not malformed, and string claims are kept', async () => {
+    const { fake, issuer } = await connected(pomerium(), { signingAlgorithm: 'ES256' });
+    const gate = issuer.gate('app.example.com');
+    const verify = async (claims: Record<string, unknown>) =>
+      gate.verify(
+        new Headers({
+          [POMERIUM_HEADER]: await fake.standardAssertion({
+            audience: 'app.example.com',
+            type: '',
+            claims,
+          }),
+        }),
+      );
+    const odd = await verify({
+      sub: 'user-1',
+      email: 42,
+      name: { first: 'Ada' },
+      given_name: 7,
+      family_name: ['x'],
+      picture: true,
+    });
+    expect(odd.person?.email).toBeUndefined();
+    expect(odd.person?.name).toBeUndefined();
+    expect(odd.person?.givenName).toBeUndefined();
+    expect(odd.person?.familyName).toBeUndefined();
+    expect(odd.person?.picture).toBeUndefined();
+    const plain = await verify({ sub: 'user-1', email: 'ada@example.com' });
+    expect(plain.person?.email).toBe('ada@example.com');
+  });
+});
+
+describe('gate assertion reuse under the standard profile', () => {
+  test('accepts the same assertion on every request', async () => {
+    const { fake, issuer } = await connected(pomerium(), { signingAlgorithm: 'ES256' });
+    const gate = issuer.gate('app.example.com');
+    const assertion = await fake.standardAssertion({
+      audience: 'app.example.com',
+      type: '',
+      claims: { sub: 'user-9' },
+    });
+    const headers = new Headers({ [POMERIUM_HEADER]: assertion });
+    await expect(gate.verify(headers)).resolves.toMatchObject({ subject: 'user-9' });
+    await expect(gate.verify(headers)).resolves.toMatchObject({ subject: 'user-9' });
+  });
+});

@@ -34,11 +34,16 @@ async fn gate_of(fake: &FakeIssuer, options: IssuerOptions) -> Gate {
 async fn concurrent_first_verifications_share_one_key_fetch() {
     let fake = FakeIssuer::new().expect("a fake issuer");
     let gate = gate_of(&fake, IssuerOptions::new()).await;
-    let assertion = fake
-        .assertion_for(AUDIENCE, &person())
-        .expect("an assertion");
-    let presented = headers(&assertion);
-    let outcomes = join_all((0..8).map(|_| gate.verify(&presented))).await;
+    let presented: Vec<_> = (0..8)
+        .map(|_| {
+            headers(
+                &fake
+                    .assertion_for(AUDIENCE, &person())
+                    .expect("an assertion"),
+            )
+        })
+        .collect();
+    let outcomes = join_all(presented.iter().map(|headers| gate.verify(headers))).await;
     assert!(outcomes.iter().all(Result::is_ok));
     assert_eq!(fake.request_count("/jwks"), 1);
 }
@@ -101,7 +106,10 @@ async fn keys_keep_verifying_during_an_outage_and_then_fail_closed() {
         .expect("keys are fetched");
     fake.set_available(false);
     tokio::time::sleep(Duration::from_millis(60)).await;
-    gate.verify(&headers(&assertion))
+    let second = fake
+        .assertion_for(AUDIENCE, &person())
+        .expect("an assertion");
+    gate.verify(&headers(&second))
         .await
         .expect("the cached keys still verify");
     tokio::time::sleep(Duration::from_millis(400)).await;

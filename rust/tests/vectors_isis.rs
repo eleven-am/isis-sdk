@@ -4,7 +4,6 @@ mod support;
 
 use std::collections::HashMap;
 
-use http::{HeaderMap, HeaderValue};
 use isis_sdk::{Caller, Credential, Error, Issuer, IssuerOptions, ResourceConfig, TokenFailure};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -64,13 +63,18 @@ async fn gate_at(entry: &Vector) -> Result<Caller, Error> {
         .await
         .gate(&entry.verify.aud)
         .expect("a gate");
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        "x-isis-assertion",
-        HeaderValue::from_str(&entry.token).expect("a header value"),
-    );
-    gate.verify(&headers).await
+    let request = http::Request::builder()
+        .uri(VECTOR_REQUEST_PATH)
+        .header("x-isis-assertion", &entry.token)
+        .body(())
+        .expect("a request")
+        .into_parts()
+        .0;
+    gate.verify_request(&request, None).await
 }
+
+/// The path the assertion vectors' `htu` claim is bound to.
+const VECTOR_REQUEST_PATH: &str = "/library";
 
 #[tokio::test]
 async fn assertions_decode_to_the_declared_callers() {

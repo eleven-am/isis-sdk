@@ -5,7 +5,7 @@ These tests run the SDK against a real isis (postgres, isis, Envoy) and seed eve
 ## Stack
 
     export COMPOSE_PROJECT_NAME=isis-sdk-it
-    export ISIS_IMAGE=zot.maix.ovh/isis:<version>
+    export ISIS_IMAGE=registry.example.com/isis:<version>
     export ISIS_MASTER_KEY=$(openssl rand -base64 32)
     export ISIS_BOOTSTRAP_PASSWORD=<administrator password>
     docker compose -f compose.yaml up -d postgres migrate

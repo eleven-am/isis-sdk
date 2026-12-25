@@ -118,6 +118,20 @@ func (flag *verifiedFlag) UnmarshalJSON(value []byte) error {
 	return nil
 }
 
+// profileText is a profile claim read leniently: a value that is not a JSON string is absent. Third-party
+// issuers send email, name and similar claims in shapes isis never does, and a profile field is not worth
+// refusing the whole token for.
+type profileText string
+
+func (text *profileText) UnmarshalJSON(value []byte) error {
+	var decoded string
+	if json.Unmarshal(value, &decoded) != nil {
+		decoded = ""
+	}
+	*text = profileText(decoded)
+	return nil
+}
+
 type callerClaims struct {
 	Subject       string             `json:"sub"`
 	Credential    string             `json:"credential"`
@@ -130,19 +144,21 @@ type callerClaims struct {
 	Nonce         json.RawMessage    `json:"nonce"`
 	AccessHash    json.RawMessage    `json:"at_hash"`
 	CodeHash      json.RawMessage    `json:"c_hash"`
-	Email         string             `json:"email"`
+	Email         profileText        `json:"email"`
 	EmailVerified verifiedFlag       `json:"email_verified"`
-	Name          string             `json:"name"`
+	Name          profileText        `json:"name"`
 	Username      json.RawMessage    `json:"preferred_username"`
-	GivenName     string             `json:"given_name"`
-	FamilyName    string             `json:"family_name"`
-	Picture       string             `json:"picture"`
+	GivenName     profileText        `json:"given_name"`
+	FamilyName    profileText        `json:"family_name"`
+	Picture       profileText        `json:"picture"`
 	ServiceName   string             `json:"service_name"`
 	ServiceSlug   string             `json:"service_slug"`
 	OwnerID       string             `json:"owner_id"`
 	Actor         *actorClaim        `json:"act"`
 	Confirmation  *confirmationClaim `json:"cnf"`
 	TokenID       string             `json:"jti"`
+	Method        *string            `json:"htm"`
+	Target        *string            `json:"htu"`
 	Expiry        jwt.NumericDate    `json:"exp"`
 	CredentialExp json.RawMessage    `json:"credential_exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
@@ -374,11 +390,11 @@ func (claims callerClaims) credential(fallback Credential) (Credential, error) {
 }
 
 func (claims callerClaims) profilePerson(profile Profile) (*Person, error) {
-	name, err := profile.displayName(claims.Name, claims.Username)
+	name, err := profile.displayName(string(claims.Name), claims.Username)
 	if err != nil {
 		return nil, err
 	}
-	person := Person{Email: claims.Email, EmailVerified: bool(claims.EmailVerified), Name: name, GivenName: claims.GivenName, FamilyName: claims.FamilyName, Picture: claims.Picture}
+	person := Person{Email: string(claims.Email), EmailVerified: bool(claims.EmailVerified), Name: name, GivenName: string(claims.GivenName), FamilyName: string(claims.FamilyName), Picture: string(claims.Picture)}
 	if person == (Person{}) {
 		return nil, nil
 	}

@@ -27,6 +27,7 @@ type Resource struct {
 	metadataURL   string
 	verifier      typedVerifier
 	introspection *endpoint
+	inactive      *inactiveTokens
 	publicTarget  func(*http.Request) string
 }
 
@@ -88,6 +89,7 @@ func (issuer *Issuer) Resource(config ResourceConfig) (*Resource, error) {
 		if resource.introspection, err = issuer.introspectionEndpoint(*config.Introspection); err != nil {
 			return nil, err
 		}
+		resource.inactive = newInactiveTokens()
 	}
 	return resource, nil
 }

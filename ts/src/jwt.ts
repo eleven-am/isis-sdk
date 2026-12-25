@@ -56,10 +56,21 @@ export class TypedVerifier {
     this.#checkTimeWindow({ exp, iat, nbf });
   }
 
+  /**
+   * The first instant at which this verifier no longer accepts a token that expires at `exp`
+   * (seconds since the epoch): one millisecond past `exp` plus the clock leeway, the last instant
+   * it accepts, as in the Go and Rust SDKs. A token verifies at every earlier instant, so a record
+   * held until this instant covers all of them.
+   */
+  refusedFrom(exp: number): Date {
+    return new Date((exp + this.#context.leewaySeconds) * 1000 + 1);
+  }
+
   #checkTimeWindow(times: { exp: number; iat: number; nbf: unknown }): void {
-    const now = this.#context.now().getTime() / 1000;
+    const nowMs = this.#context.now().getTime();
+    const now = nowMs / 1000;
     const leeway = this.#context.leewaySeconds;
-    if (now >= times.exp + leeway) {
+    if (nowMs >= this.refusedFrom(times.exp).getTime()) {
       throw new InvalidTokenError('expired');
     }
     if (typeof times.nbf === 'number' && now + leeway < times.nbf) {

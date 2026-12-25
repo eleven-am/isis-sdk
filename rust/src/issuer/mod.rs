@@ -20,6 +20,7 @@ use crate::http_client::HttpClient;
 use crate::jose::alg::SigAlg;
 use crate::keys::KeySet;
 use crate::profile::Profile;
+use crate::replay::ReplayStore;
 use metadata::{insecure_address, uses_https};
 use options::ResolvedOptions;
 
@@ -30,6 +31,7 @@ struct Inner {
     allow_insecure_requests: bool,
     http: Arc<dyn HttpClient>,
     proofs: ProofVerifier,
+    replays: Arc<dyn ReplayStore>,
     algorithms: Vec<SigAlg>,
     leeway: Duration,
     clock: Clock,
@@ -109,7 +111,8 @@ impl Issuer {
                 open_id_connect,
                 allow_insecure_requests: options.allow_insecure_requests,
                 http: options.http_client,
-                proofs: ProofVerifier::new(options.replay_store, options.clock.clone()),
+                proofs: ProofVerifier::new(options.replay_store.clone(), options.clock.clone()),
+                replays: options.replay_store,
                 algorithms,
                 leeway: options.leeway,
                 clock: options.clock,
@@ -148,6 +151,10 @@ impl Issuer {
 
     pub(crate) fn http(&self) -> &dyn HttpClient {
         self.inner.http.as_ref()
+    }
+
+    pub(crate) fn replays(&self) -> &dyn ReplayStore {
+        self.inner.replays.as_ref()
     }
 
     pub(crate) fn proofs(&self) -> &ProofVerifier {

@@ -5,11 +5,14 @@
 
 use std::net::IpAddr;
 
+use http::request::Parts;
 use http::{HeaderMap, HeaderName, StatusCode};
 
 use crate::Caller;
+use crate::address::Address;
 use crate::caller::CallerClaims;
 use crate::error::Error;
+use crate::gate_assertion::{check_binding, remember};
 use crate::gate_checks::GateChecks;
 use crate::ip_prefix::IpPrefix;
 use crate::issuer::Issuer;
@@ -22,6 +25,7 @@ pub struct Gate {
     verifier: TypedVerifier,
     header: HeaderName,
     checks: GateChecks,
+    public_origin: String,
 }
 
 impl Issuer {
@@ -55,6 +59,9 @@ impl Issuer {
             ),
             header,
             checks: GateChecks::default(),
+            public_origin: Address::parse(audience)
+                .map(|address| address.origin())
+                .unwrap_or_default(),
         })
     }
 }
@@ -97,8 +104,8 @@ impl Gate {
         Ok(self)
     }
 
-    /// Verifies the assertion in `headers` and returns the caller it describes, for a request
-    /// whose peer address is unknown.
+    /// Verifies the assertion in `headers` and returns the caller it describes, for a caller that
+    /// has no request to compare it with and no peer address.
     ///
     /// # Errors
     ///
@@ -110,16 +117,56 @@ impl Gate {
     /// Verifies the assertion in `headers` and returns the caller it describes. `peer` is the
     /// address the connection came from; it is checked first when the gate has trusted proxies.
     ///
+    /// An isis assertion bound to a request (see [`Gate::verify_request`]) cannot be checked from
+    /// headers alone and is refused with
+    /// [`TokenFailure::Malformed`](crate::TokenFailure::Malformed).
+    ///
+    /// # Errors
+    ///
+    /// As [`Gate::verify_request`].
+    pub async fn verify_from_peer(
+        &self,
+        headers: &HeaderMap,
+        peer: Option<IpAddr>,
+    ) -> Result<Caller, Error> {
+        self.verify_presented(headers, None, peer).await
+    }
+
+    /// Verifies the assertion in `request` and returns the caller it describes. `peer` is the
+    /// address the connection came from; it is checked first when the gate has trusted proxies.
+    ///
+    /// An isis assertion that carries `htm` and `htu` must match the method of `request` and its
+    /// URL at the application's public origin (the audience), query and fragment ignored. One that
+    /// carries only one is malformed, and one that carries neither, from an older isis server, is
+    /// not bound to a request. Every isis assertion with a `jti` is accepted once: it is remembered
+    /// until its `exp` plus the clock leeway has passed, as long as the verifier would accept it, so
+    /// a second presentation is refused as
+    /// [`TokenFailure::Replayed`](crate::TokenFailure::Replayed).
+    ///
     /// # Errors
     ///
     /// Returns [`Error::UntrustedSource`] when the gate has trusted proxies and `peer` is not in
     /// one, [`Error::NoCredential`] when the assertion header is absent or empty,
     /// [`Error::KeysUnavailable`] when the issuer keys cannot be read, [`Error::InvalidToken`]
-    /// when the assertion is refused, and [`Error::CrossOrigin`] when the gate has session
-    /// origins and the `Origin` header of a session caller is not one of them.
-    pub async fn verify_from_peer(
+    /// when the assertion is refused (including
+    /// [`TokenFailure::WrongMethod`](crate::TokenFailure::WrongMethod),
+    /// [`TokenFailure::WrongTarget`](crate::TokenFailure::WrongTarget) and
+    /// [`TokenFailure::Replayed`](crate::TokenFailure::Replayed)), [`Error::ReplayUnavailable`]
+    /// when the replay store cannot record it, and [`Error::CrossOrigin`] when the gate has
+    /// session origins and the `Origin` header of a session caller is not one of them.
+    pub async fn verify_request(
+        &self,
+        request: &Parts,
+        peer: Option<IpAddr>,
+    ) -> Result<Caller, Error> {
+        self.verify_presented(&request.headers, Some(request), peer)
+            .await
+    }
+
+    async fn verify_presented(
         &self,
         headers: &HeaderMap,
+        request: Option<&Parts>,
         peer: Option<IpAddr>,
     ) -> Result<Caller, Error> {
         self.checks.check_peer(peer)?;
@@ -132,17 +179,29 @@ impl Gate {
         }
         let profile = self.issuer.profile();
         let payload = self.verifier.verify(assertion).await?;
+        if !profile.is_standard() {
+            check_binding(&payload, request, &self.public_origin)?;
+            remember(
+                self.issuer.replays(),
+                self.issuer.url(),
+                &payload,
+                &self.verifier,
+            )
+            .await?;
+        }
         let caller =
             CallerClaims::decode(profile, payload)?.caller(profile, profile.gate_credential())?;
         self.checks.check_origin(headers, &caller)?;
         Ok(caller)
     }
 
-    /// The response to send for a failed verification: 503 when the issuer keys are unavailable,
-    /// 403 for [`Error::UntrustedSource`] and [`Error::CrossOrigin`], 401 otherwise.
+    /// The response to send for a failed verification: 503 when the issuer keys or the replay store
+    /// are unavailable, 403 for [`Error::UntrustedSource`] and [`Error::CrossOrigin`], 401 otherwise.
     pub fn refusal(&self, error: &Error) -> Refusal {
         let status = match error {
-            Error::KeysUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Error::KeysUnavailable(_) | Error::ReplayUnavailable(_) => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Error::UntrustedSource | Error::CrossOrigin => StatusCode::FORBIDDEN,
             _ => StatusCode::UNAUTHORIZED,
         };

@@ -15,7 +15,7 @@ import {
   NoCredentialError,
   ReplayUnavailableError,
 } from './errors.js';
-import { readHeader, statusRefusal } from './http.js';
+import { readHeader, requestPath, statusRefusal } from './http.js';
 import type { Refusal, ResourceRequest } from './http.js';
 import { Introspector } from './introspection.js';
 import type { Introspection } from './introspection.js';
@@ -266,9 +266,4 @@ function presentedCredential(authorization: string | undefined): PresentedCreden
     throw new NoCredentialError();
   }
   return { scheme, token };
-}
-
-function requestPath(url: string): string {
-  const target = url.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*/, '');
-  return target.replace(/[?#].*$/s, '');
 }

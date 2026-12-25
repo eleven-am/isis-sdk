@@ -99,9 +99,16 @@ function defined<T extends Record<string, unknown>>(fields: T): Partial<T> {
   ) as Partial<T>;
 }
 
+/** The path the assertion vectors' `htu` claim is bound to. */
+const VECTOR_REQUEST_PATH = '/library';
+
 async function gateAt(entry: Vector) {
   const issuer = await issuerAt(entry.verify.at);
-  return issuer.gate(entry.verify.aud).verify({ 'x-isis-assertion': entry.token });
+  return issuer.gate(entry.verify.aud).verify({
+    headers: { 'x-isis-assertion': entry.token },
+    method: 'GET',
+    url: `${entry.verify.aud}${VECTOR_REQUEST_PATH}`,
+  });
 }
 
 describe('conformance', () => {

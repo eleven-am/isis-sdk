@@ -77,6 +77,16 @@ function textClaim(claims: Claims, name: string): string | undefined {
   return value === '' ? undefined : value;
 }
 
+/**
+ * A profile claim (email, name, picture): read leniently, so a value that is not a string is
+ * absent. Third-party issuers send these in shapes isis never does, and a profile field is not
+ * worth refusing the whole token for.
+ */
+function profileClaim(claims: Claims, name: string): string | undefined {
+  const value = claims[name];
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
 function listClaim(claims: Claims, name: string): readonly string[] | undefined {
   const value = claims[name];
   if (value === undefined || value === null) {
@@ -320,7 +330,7 @@ function serviceOf(claims: Claims): Service {
 }
 
 function displayName(claims: Claims, profile: Profile): string | undefined {
-  const name = textClaim(claims, 'name');
+  const name = profileClaim(claims, 'name');
   if (name !== undefined || profile.name !== 'standard') {
     return name;
   }
@@ -330,11 +340,11 @@ function displayName(claims: Claims, profile: Profile): string | undefined {
 export function personOf(claims: Claims, profile: Profile): Person | undefined {
   const emailVerified = flagClaim(claims, 'email_verified');
   const fields = {
-    ...optional('email', textClaim(claims, 'email')),
+    ...optional('email', profileClaim(claims, 'email')),
     ...optional('name', displayName(claims, profile)),
-    ...optional('givenName', textClaim(claims, 'given_name')),
-    ...optional('familyName', textClaim(claims, 'family_name')),
-    ...optional('picture', textClaim(claims, 'picture')),
+    ...optional('givenName', profileClaim(claims, 'given_name')),
+    ...optional('familyName', profileClaim(claims, 'family_name')),
+    ...optional('picture', profileClaim(claims, 'picture')),
   };
   if (!emailVerified && Object.keys(fields).length === 0) {
     return undefined;

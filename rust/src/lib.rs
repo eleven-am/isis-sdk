@@ -36,6 +36,7 @@ mod endpoint;
 mod error;
 mod form;
 mod gate;
+mod gate_assertion;
 mod gate_checks;
 mod http_client;
 mod ip_prefix;

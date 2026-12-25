@@ -1,0 +1,72 @@
+[
+  {
+    "origin": "https://photos.example.test",
+    "method": "GET",
+    "request_target": "/library",
+    "htm": "GET",
+    "htu": "https://photos.example.test/library"
+  },
+  {
+    "origin": "https://photos.example.test",
+    "method": "GET",
+    "request_target": "/library?token=secret&view=grid",
+    "htm": "GET",
+    "htu": "https://photos.example.test/library"
+  },
+  {
+    "origin": "https://photos.example.test:443",
+    "method": "GET",
+    "request_target": "/library",
+    "htm": "GET",
+    "htu": "https://photos.example.test/library"
+  },
+  {
+    "origin": "https://photos.example.test:8443",
+    "method": "GET",
+    "request_target": "/library",
+    "htm": "GET",
+    "htu": "https://photos.example.test:8443/library"
+  },
+  {
+    "origin": "https://photos.example.test",
+    "method": "GET",
+    "request_target": "/a/./b",
+    "htm": "GET",
+    "htu": "https://photos.example.test/a/b"
+  },
+  {
+    "origin": "https://photos.example.test",
+    "method": "GET",
+    "request_target": "/a%7eb",
+    "htm": "GET",
+    "htu": "https://photos.example.test/a~b"
+  },
+  {
+    "origin": "https://photos.example.test",
+    "method": "GET",
+    "request_target": "/a%2Fb",
+    "htm": "GET",
+    "htu": "https://photos.example.test/a%2Fb"
+  },
+  {
+    "origin": "https://photos.example.test",
+    "method": "GET",
+    "request_target": "/library/",
+    "htm": "GET",
+    "htu": "https://photos.example.test/library/"
+  },
+  {
+    "origin": "https://photos.example.test",
+    "method": "get",
+    "request_target": "/library",
+    "htm": "get",
+    "htu": "https://photos.example.test/library"
+  },
+  {
+    "origin": "https://photos.example.test",
+    "method": "HEAD",
+    "request_target": "/library",
+    "htm": "HEAD",
+    "htu": "https://photos.example.test/library"
+  }
+]
