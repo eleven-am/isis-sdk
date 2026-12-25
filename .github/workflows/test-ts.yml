@@ -21,8 +21,9 @@ defaults:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     outputs:
+      tests: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
       ts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ts == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -51,12 +52,12 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
-      - if: ${{ !github.event.pull_request.draft }}
+      - if: needs.changes.outputs.tests == 'true'
         run: npm test
 
   bun:
     needs: changes
-    if: needs.changes.outputs.ts == 'true' && !github.event.pull_request.draft
+    if: needs.changes.outputs.ts == 'true' && needs.changes.outputs.tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
