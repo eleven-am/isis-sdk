@@ -1,6 +1,6 @@
 [package]
 name = "isis-sdk"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Rust client library for isis, the identity provider and access gate: gate, resource, application and service roles."
