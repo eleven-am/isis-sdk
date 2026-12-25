@@ -1,14 +1,13 @@
 //! What a [`Gate`](crate::Gate) holds an assertion to besides its signature: the request it is
 //! bound to, and being presented once.
 
-use std::time::{Duration, UNIX_EPOCH};
-
 use http::request::Parts;
 use serde_json::{Map, Value};
 
 use crate::error::{Error, TokenFailure};
 use crate::replay::ReplayStore;
 use crate::target::normalized_target;
+use crate::token::TypedVerifier;
 
 /// Checks the `htm` and `htu` claims of `payload` against `request`, the request as the application
 /// sees it at `public_origin`.
@@ -56,15 +55,15 @@ pub(crate) fn check_binding(
     Ok(())
 }
 
-/// Records the assertion of `payload` (keyed by `issuer` and `jti`) in `replays` until its `exp`
-/// plus `leeway`, the time the verifier still accepts it, and refuses it when it was recorded
-/// before. An assertion without a `jti` is not recorded. A
-/// store that cannot record refuses the request as unavailable.
+/// Records the assertion of `payload` (keyed by `issuer` and `jti`) in `replays` until `verifier`
+/// would refuse it for its `exp` (see `TypedVerifier::refused_from`), and refuses it when it was
+/// recorded before. An assertion without a `jti` is not recorded. A store that cannot record
+/// refuses the request as unavailable.
 pub(crate) async fn remember(
     replays: &dyn ReplayStore,
     issuer: &str,
     payload: &Map<String, Value>,
-    leeway: Duration,
+    verifier: &TypedVerifier,
 ) -> Result<(), Error> {
     let Some(id) = payload
         .get("jti")
@@ -73,15 +72,12 @@ pub(crate) async fn remember(
     else {
         return Ok(());
     };
-    let expires_at = payload
-        .get("exp")
-        .and_then(Value::as_f64)
-        .map_or(UNIX_EPOCH, |seconds| {
-            UNIX_EPOCH + Duration::from_millis((seconds.max(0.0) * 1000.0) as u64)
-        })
-        + leeway;
+    let expiry = payload.get("exp").and_then(Value::as_f64).unwrap_or(0.0);
     let fresh = replays
-        .remember(&format!("assertion\n{issuer}\n{id}"), expires_at)
+        .remember(
+            &format!("assertion\n{issuer}\n{id}"),
+            verifier.refused_from(expiry),
+        )
         .await
         .map_err(Error::ReplayUnavailable)?;
     if fresh {

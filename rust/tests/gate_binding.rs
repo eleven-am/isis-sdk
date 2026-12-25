@@ -10,8 +10,8 @@ use http::request::Parts;
 use http::{Method, Request};
 use isis_sdk::testing::{FakeIssuer, TYPE_ASSERTION};
 use isis_sdk::{
-    Caller, Credential, Error, Gate, IssuerOptions, Profile, ReplayError, ReplayStore,
-    StandardProfile, SubjectKind, TokenFailure,
+    Caller, CappedReplayStore, Credential, Error, Gate, IssuerOptions, Profile, ReplayError,
+    ReplayStore, StandardProfile, SubjectKind, TokenFailure,
 };
 use serde_json::json;
 
@@ -290,13 +290,78 @@ async fn gate_remembers_an_assertion_until_exp_plus_the_leeway() {
         gate.verify_request(&request_to(Method::GET, "/", &assertion), None)
             .await
             .expect("accepted");
-        let want = SystemTime::UNIX_EPOCH
+        let last_accepted = SystemTime::UNIX_EPOCH
             + Duration::from_secs_f64(expiry_of(&assertion))
             + leeway.unwrap_or(Duration::from_secs(30));
-        assert_eq!(
-            *store.0.lock().expect("the record"),
-            vec![want],
-            "leeway {leeway:?}"
+        let recorded = store.0.lock().expect("the record").clone();
+        assert_eq!(recorded.len(), 1, "leeway {leeway:?}");
+        assert!(
+            recorded[0] > last_accepted && recorded[0] <= last_accepted + Duration::from_secs(1),
+            "leeway {leeway:?}: recorded until {:?}, last accepted {last_accepted:?}",
+            recorded[0]
         );
     }
+}
+
+#[tokio::test]
+async fn gate_refuses_a_replay_up_to_the_last_instant_the_verifier_accepts() {
+    let leeway = Duration::from_secs(45);
+    let now = Arc::new(std::sync::Mutex::new(SystemTime::now()));
+    let clock: isis_sdk::Clock = {
+        let now = now.clone();
+        Arc::new(move || *now.lock().expect("the clock"))
+    };
+    let store = Arc::new(CappedReplayStore::new(16, clock.clone()));
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(
+        &fake,
+        IssuerOptions::new()
+            .clock(clock)
+            .leeway(leeway)
+            .replay_store(store),
+    )
+    .await;
+    let assertion = fake.assertion_for(AUDIENCE, &user()).expect("an assertion");
+    let request = request_to(Method::GET, "/", &assertion);
+    gate.verify_request(&request, None).await.expect("first");
+    let last_accepted =
+        SystemTime::UNIX_EPOCH + Duration::from_secs_f64(expiry_of(&assertion)) + leeway;
+    for (label, instant) in [
+        ("a second before", last_accepted - Duration::from_secs(1)),
+        ("exactly at", last_accepted),
+    ] {
+        *now.lock().expect("the clock") = instant;
+        let error = gate.verify_request(&request, None).await.expect_err(label);
+        assert_eq!(
+            error.token_failure(),
+            Some(TokenFailure::Replayed),
+            "{label} the last accepted instant"
+        );
+    }
+}
+
+#[test]
+fn an_overflowing_leeway_remembers_the_assertion_for_the_far_future() {
+    let store = Arc::new(RecordingStore(std::sync::Mutex::new(Vec::new())));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a runtime");
+    runtime.block_on(async {
+        let fake = FakeIssuer::new().expect("a fake issuer");
+        let options = IssuerOptions::new()
+            .replay_store(store.clone())
+            .leeway(Duration::MAX);
+        let gate = gate_with(&fake, options).await;
+        let assertion = fake.assertion_for(AUDIENCE, &user()).expect("an assertion");
+        gate.verify_request(&request_to(Method::GET, "/", &assertion), None)
+            .await
+            .expect("accepted");
+    });
+    let recorded = store.0.lock().expect("the record").clone();
+    assert_eq!(recorded.len(), 1);
+    assert!(
+        recorded[0] > SystemTime::now() + Duration::from_secs(100 * 365 * 24 * 3600),
+        "recorded until {:?}",
+        recorded[0]
+    );
 }

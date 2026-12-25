@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
@@ -56,6 +57,14 @@ func parseFailure(err error) error {
 		return fmt.Errorf("%w: %v", ErrDisallowedAlgorithm, err)
 	}
 	return fmt.Errorf("%w: %v", ErrMalformed, err)
+}
+
+// refusedFrom is the first instant at which the verifier no longer accepts a token that expires at
+// expiry: one nanosecond past exp plus the clock leeway, the last instant it accepts. go-jose's
+// ValidateWithLeeway in validate refuses only when the time less the leeway is after exp, so a
+// token is still accepted at exp plus the leeway exactly.
+func (verifier typedVerifier) refusedFrom(expiry time.Time) time.Time {
+	return expiry.Add(verifier.issuer.leeway).Add(time.Nanosecond)
 }
 
 func (verifier typedVerifier) validate(claims jwt.Claims) error {

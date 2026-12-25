@@ -139,13 +139,13 @@ func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error
 	return nil
 }
 
-// rememberAssertion records the assertion's jti until the verifier would no longer accept it: its
-// exp plus the issuer's clock leeway. A shorter record would let a replay in at the end of the leeway.
+// rememberAssertion records the assertion's jti until the verifier would refuse the assertion for
+// its exp, so that no instant at which it still verifies lets a replay in.
 func (gate *Gate) rememberAssertion(ctx context.Context, claims callerClaims) error {
 	if claims.TokenID == "" {
 		return nil
 	}
-	fresh, err := gate.replays.Remember(ctx, "assertion\n"+gate.issuerURL+"\n"+claims.TokenID, claims.Expiry.Time().Add(gate.verifier.issuer.leeway))
+	fresh, err := gate.replays.Remember(ctx, "assertion\n"+gate.issuerURL+"\n"+claims.TokenID, gate.verifier.refusedFrom(claims.Expiry.Time()))
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrReplayUnavailable, err)
 	}

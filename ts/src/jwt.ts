@@ -56,10 +56,19 @@ export class TypedVerifier {
     this.#checkTimeWindow({ exp, iat, nbf });
   }
 
+  /**
+   * The first instant at which this verifier no longer accepts a token that expires at `exp`
+   * (seconds since the epoch): `exp` plus the clock leeway. A token verifies at every earlier
+   * instant, so a record held until this instant covers all of them.
+   */
+  refusedFrom(exp: number): Date {
+    return new Date((exp + this.#context.leewaySeconds) * 1000);
+  }
+
   #checkTimeWindow(times: { exp: number; iat: number; nbf: unknown }): void {
     const now = this.#context.now().getTime() / 1000;
     const leeway = this.#context.leewaySeconds;
-    if (now >= times.exp + leeway) {
+    if (now * 1000 >= this.refusedFrom(times.exp).getTime()) {
       throw new InvalidTokenError('expired');
     }
     if (typeof times.nbf === 'number' && now + leeway < times.nbf) {

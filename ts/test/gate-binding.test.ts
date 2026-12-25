@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { FakeIssuer } from '../src/testing/index.js';
 import { InvalidTokenError, ReplayUnavailableError } from '../src/index.js';
+import { ReplayCache, clockedReplayStore } from '../src/replay.js';
+import { ManualClock } from './appworld.js';
 import { gateRequest, ORIGIN, userCaller } from './helpers.js';
 
 const LIBRARY = `${ORIGIN}/library`;
@@ -153,5 +155,26 @@ describe('gate replay retention', () => {
     const assertion = await fake.assertionFor(ORIGIN, userCaller());
     await gate.verify(gateRequest(assertion));
     expect(remembered.map((at) => at.getTime() / 1000)).toEqual([expiryOf(assertion) + leeway]);
+  });
+
+  test('refuses a replay up to the last instant the verifier accepts', async () => {
+    const leeway = 45;
+    const clock = new ManualClock();
+    const replayStore = clockedReplayStore(new ReplayCache(), clock.now);
+    const { fake, gate } = await newGate({ now: clock.now, leewaySeconds: leeway, replayStore });
+    const assertion = await fake.assertionFor(ORIGIN, userCaller());
+    await gate.verify(gateRequest(assertion));
+    const refusedFrom = (expiryOf(assertion) + leeway) * 1000;
+    for (const [label, instant] of [
+      ['a second before', refusedFrom - 1000],
+      ['a millisecond before', refusedFrom - 1],
+    ] as const) {
+      clock.advance(instant - clock.now().getTime());
+      await expect(gate.verify(gateRequest(assertion)), label).rejects.toMatchObject({
+        reason: 'replayed',
+      });
+    }
+    clock.advance(1);
+    await expect(gate.verify(gateRequest(assertion))).rejects.toMatchObject({ reason: 'expired' });
   });
 });

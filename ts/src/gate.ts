@@ -27,8 +27,6 @@ export interface GateBinding {
   readonly origin: string | undefined;
   readonly issuer: string;
   readonly replays: ReplayStore;
-  /** The issuer's clock leeway: an assertion stays acceptable, so remembered, this long after `exp`. */
-  readonly leewaySeconds: number;
 }
 
 export class Gate {
@@ -114,7 +112,7 @@ export class Gate {
     if (typeof claims.jti !== 'string' || claims.jti === '') {
       return;
     }
-    const expiresAt = new Date((Number(claims.exp) + this.#binding.leewaySeconds) * 1000);
+    const expiresAt = this.#verifier.refusedFrom(Number(claims.exp));
     const key = `assertion\n${this.#binding.issuer}\n${claims.jti}`;
     if (!(await rememberOnce(this.#binding.replays, key, expiresAt))) {
       throw new InvalidTokenError('replayed', 'the assertion has been used before');

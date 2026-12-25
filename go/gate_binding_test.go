@@ -136,10 +136,31 @@ func TestGateRemembersAnAssertionThroughTheClockLeeway(t *testing.T) {
 			if _, err := gateOf(t, w.issuer, origin).Verify(gateRequest(assertion)); err != nil {
 				t.Fatal(err)
 			}
-			want := assertionExpiry(t, assertion).Add(leeway)
-			if len(store.expires) != 1 || !store.expires[0].Equal(want) {
-				t.Fatalf("remembered until %v, want exp plus leeway %v", store.expires, want)
+			lastAccepted := assertionExpiry(t, assertion).Add(leeway)
+			if len(store.expires) != 1 || !store.expires[0].After(lastAccepted) || store.expires[0].After(lastAccepted.Add(time.Second)) {
+				t.Fatalf("remembered until %v, want just after the last accepted instant %v", store.expires, lastAccepted)
 			}
 		})
+	}
+}
+
+func TestGateRefusesAReplayUpToTheLastInstantTheVerifierAccepts(t *testing.T) {
+	const leeway = 45 * time.Second
+	clock := newManualClock()
+	w := newWorld(t, isis.WithClock(clock.Now), isis.WithLeeway(leeway), isis.WithReplayStore(isis.NewCappedReplayStore(16, clock.Now)))
+	assertion := w.fake.AssertionFor(origin, userCaller())
+	gate := gateOf(t, w.issuer, origin)
+	if _, err := gate.Verify(gateRequest(assertion)); err != nil {
+		t.Fatal(err)
+	}
+	lastAccepted := assertionExpiry(t, assertion).Add(leeway)
+	for name, instant := range map[string]time.Time{
+		"a second before": lastAccepted.Add(-time.Second),
+		"exactly at":      lastAccepted,
+	} {
+		clock.Advance(instant.Sub(clock.Now()))
+		if _, err := gate.Verify(gateRequest(assertion)); !errors.Is(err, isis.ErrInvalidToken) {
+			t.Errorf("%s the last accepted instant: err = %v, want ErrInvalidToken", name, err)
+		}
 	}
 }

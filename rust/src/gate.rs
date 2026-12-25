@@ -138,7 +138,10 @@ impl Gate {
     /// An isis assertion that carries `htm` and `htu` must match the method of `request` and its
     /// URL at the application's public origin (the audience), query and fragment ignored. One that
     /// carries only one is malformed, and one that carries neither, from an older isis server, is
-    /// not bound to a request. Every isis assertion with a `jti` is accepted once.
+    /// not bound to a request. Every isis assertion with a `jti` is accepted once: it is remembered
+    /// until its `exp` plus the clock leeway has passed, as long as the verifier would accept it, so
+    /// a second presentation is refused as
+    /// [`TokenFailure::Replayed`](crate::TokenFailure::Replayed).
     ///
     /// # Errors
     ///
@@ -182,7 +185,7 @@ impl Gate {
                 self.issuer.replays(),
                 self.issuer.url(),
                 &payload,
-                self.issuer.leeway(),
+                &self.verifier,
             )
             .await?;
         }

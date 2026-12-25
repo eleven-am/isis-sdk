@@ -117,7 +117,6 @@ export class Issuer implements VerifierContext {
         origin: parseAddress(audience)?.origin,
         issuer: this.url,
         replays: this.replayStore,
-        leewaySeconds: this.leewaySeconds,
       },
     );
   }
