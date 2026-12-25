@@ -1,7 +1,7 @@
 import { base64url, calculateJwkThumbprint, compactVerify, EmbeddedJWK, importJWK } from 'jose';
 import type { JWK } from 'jose';
-import { DPoPProofError, ReplayUnavailableError } from './errors.js';
-import { clockedReplayStore, processReplays } from './replay.js';
+import { DPoPProofError } from './errors.js';
+import { clockedReplayStore, processReplays, rememberOnce } from './replay.js';
 import { decodeCanonicalBase64Url, parseStrictObject } from './proofjson.js';
 import { normalizedTarget } from './target.js';
 import type { ReplayStore } from './replay.js';
@@ -54,19 +54,8 @@ export class DPoPVerifier {
       throw new DPoPProofError('wrong_jkt', 'the proof key does not match the token binding');
     }
     const expiresAt = new Date((claims.iat + REPLAY_LIFETIME_SECONDS) * 1000);
-    if (!(await this.#remember(`${thumbprint}.${claims.jti}`, expiresAt))) {
+    if (!(await rememberOnce(this.#replays, `${thumbprint}.${claims.jti}`, expiresAt))) {
       throw new DPoPProofError('replayed', 'the proof has been used before');
-    }
-  }
-
-  async #remember(key: string, expiresAt: Date): Promise<boolean> {
-    try {
-      return await this.#replays.remember(key, expiresAt);
-    } catch (failure) {
-      throw new ReplayUnavailableError(
-        failure instanceof Error ? failure.message : String(failure),
-        { cause: failure },
-      );
     }
   }
 

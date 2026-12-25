@@ -66,6 +66,26 @@ impl FakeIssuer {
         self.sign(TYPE_ASSERTION, claims)
     }
 
+    /// An assertion like [`FakeIssuer::assertion_for`] that also carries the `htm` and `htu`
+    /// claims of the request it is minted for, as current isis servers sign them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Configuration`] when signing fails.
+    pub fn assertion_bound_to(
+        &self,
+        audience: &str,
+        caller: &Caller,
+        method: &str,
+        url: &str,
+    ) -> Result<String, Error> {
+        let mut claims = self.standard_claims(audience, Duration::from_secs(60));
+        caller_claims(&mut claims, caller);
+        claims.insert("htm".to_owned(), json!(method));
+        claims.insert("htu".to_owned(), json!(url));
+        self.sign(TYPE_ASSERTION, claims)
+    }
+
     /// An access token for `caller` addressed to `audience`, bound to the DPoP key with
     /// `thumbprint` when one is given.
     ///

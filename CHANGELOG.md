@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Go, TypeScript and Rust: the gate checks the `htm` and `htu` claims isis now signs into every assertion against the request (method, and URL at the public origin with query and fragment ignored, normalised like a DPoP `htu`), and accepts each assertion once, keyed by issuer and `jti` in the issuer's replay store (fail closed when the store cannot record). Assertions without `htm` and `htu`, from older isis servers, are still accepted without the binding check; replay protection applies to every assertion with a `jti`.
+- TypeScript: `gate.verify` also takes a request (`Request` or an object with `headers`, `method` and `url`); a bare header source is refused for an assertion that carries `htm` or `htu`. `gateMiddleware` and `gate.protect` pass the request.
+- Rust: new `Gate::verify_request(&Parts, peer)`, which `GateLayer` uses; `verify` and `verify_from_peer` have no request and refuse an assertion that carries `htm` or `htu`. New `TokenFailure::WrongBinding` and `TokenFailure::Replayed`.
+- Go: `Gate.Verify` and `Gate.Middleware` answer 503 for `ErrReplayUnavailable`.
+- Conformance vectors `assertion_positive.json`, `callers.json` and `negative.json` carry `htm` and `htu`.
+
 ## 0.6.1
 
 Go module (`go/v0.6.1`), TypeScript package (`ts/v0.6.1`) and Rust crate (`rust/v0.6.1`).

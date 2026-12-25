@@ -77,6 +77,15 @@ func (server *Server) AssertionFor(audience string, caller isis.Caller) string {
 	return server.Sign(TypeAssertion, claims)
 }
 
+// AssertionBoundTo returns an assertion like AssertionFor that also carries the htm and htu claims
+// of the request it was minted for, as current isis servers sign them.
+func (server *Server) AssertionBoundTo(audience string, caller isis.Caller, method, target string) string {
+	claims := server.StandardClaims(audience, time.Minute)
+	callerClaims(claims, caller)
+	claims["htm"], claims["htu"] = method, target
+	return server.Sign(TypeAssertion, claims)
+}
+
 type AccessToken struct {
 	Resource   string
 	Caller     isis.Caller

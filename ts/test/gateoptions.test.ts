@@ -38,7 +38,10 @@ describe('gate trusted proxies', () => {
       '': false,
     };
     for (const [peer, accepted] of Object.entries(peers)) {
-      const outcome = gate.verify(gateRequest(assertion), peer);
+      const outcome = gate.verify(
+        gateRequest(accepted ? await fake.assertionFor(ORIGIN, userCaller()) : assertion),
+        peer,
+      );
       if (accepted) {
         await expect(outcome, peer).resolves.toMatchObject({ subject: 'user-1' });
       } else {

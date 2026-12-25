@@ -52,12 +52,13 @@ describe('gate', () => {
 
   test('verifies a plain header map as well as a request', async () => {
     const { fake, gate } = await newGate();
-    const assertion = await fake.assertionFor(ORIGIN, userCaller());
-    await expect(gate.verify({ 'X-Isis-Assertion': assertion })).resolves.toMatchObject({
-      subject: 'user-1',
-    });
     await expect(
-      gate.verify(new Headers({ 'x-isis-assertion': assertion })),
+      gate.verify({ 'X-Isis-Assertion': await fake.assertionFor(ORIGIN, userCaller()) }),
+    ).resolves.toMatchObject({ subject: 'user-1' });
+    await expect(
+      gate.verify(
+        new Headers({ 'x-isis-assertion': await fake.assertionFor(ORIGIN, userCaller()) }),
+      ),
     ).resolves.toBeDefined();
   });
 

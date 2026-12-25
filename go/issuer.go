@@ -102,6 +102,7 @@ type Issuer struct {
 	allowInsecure bool
 	keys          *keySet
 	proofs        *dpopVerifier
+	replays       ReplayStore
 }
 
 func Discover(ctx context.Context, issuerURL string, settings ...Option) (*Issuer, error) {
@@ -249,6 +250,7 @@ func newIssuer(document IssuerMetadata, openIDConnect bool, configured options) 
 		profile:       configured.profile,
 		allowInsecure: configured.allowInsecure,
 		proofs:        newDPoPVerifier(configured.clock, replays),
+		replays:       replays,
 		keys:          newKeySet(document.JWKSURI, configured.client, configured.keyMaxAge, configured.keyRefetchInterval, configured.keyExpiry),
 	}, nil
 }

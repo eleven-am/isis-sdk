@@ -17,7 +17,9 @@
       "given_name": "Ada",
       "family_name": "Lovelace",
       "picture": "https://auth.example.test/pictures/picture-1",
-      "credential_exp": 1767326645
+      "credential_exp": 1767326645,
+      "htm": "GET",
+      "htu": "https://immich.example.test:8443/library"
     },
     "headers": {
       "x-isis-client-id": "",
@@ -54,7 +56,9 @@
       "given_name": "Ada",
       "family_name": "Lovelace",
       "picture": "https://auth.example.test/pictures/picture-1",
-      "credential_exp": 1767326645
+      "credential_exp": 1767326645,
+      "htm": "GET",
+      "htu": "https://immich.example.test:8443/library"
     },
     "headers": {
       "x-isis-client-id": "",
@@ -92,7 +96,9 @@
       "given_name": "Ada",
       "family_name": "Lovelace",
       "picture": "https://auth.example.test/pictures/picture-1",
-      "credential_exp": 1767326645
+      "credential_exp": 1767326645,
+      "htm": "GET",
+      "htu": "https://immich.example.test:8443/library"
     },
     "headers": {
       "x-isis-client-id": "client-123",
@@ -127,7 +133,9 @@
       "service_name": "Photo sync",
       "service_slug": "photo-sync",
       "owner_id": "6f1c2d3e-0000-4000-8000-000000000001",
-      "credential_exp": 1767326645
+      "credential_exp": 1767326645,
+      "htm": "GET",
+      "htu": "https://immich.example.test:8443/library"
     },
     "headers": {
       "x-isis-client-id": "svc_6f1c2d3e-0000-4000-8000-0000000000a1",

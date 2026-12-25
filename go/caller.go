@@ -157,6 +157,8 @@ type callerClaims struct {
 	Actor         *actorClaim        `json:"act"`
 	Confirmation  *confirmationClaim `json:"cnf"`
 	TokenID       string             `json:"jti"`
+	Method        *string            `json:"htm"`
+	Target        *string            `json:"htu"`
 	Expiry        jwt.NumericDate    `json:"exp"`
 	CredentialExp json.RawMessage    `json:"credential_exp"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`

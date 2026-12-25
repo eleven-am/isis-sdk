@@ -91,15 +91,17 @@ where
         self.inner.poll_ready(context)
     }
 
-    fn call(&mut self, mut request: Request<RequestBody>) -> Self::Future {
+    fn call(&mut self, request: Request<RequestBody>) -> Self::Future {
         let ready = self.inner.clone();
         let mut inner = std::mem::replace(&mut self.inner, ready);
         let gate = self.gate.clone();
         let peer_of = self.peer_of;
         Box::pin(async move {
             let peer = peer_of(request.extensions());
-            match gate.verify_from_peer(request.headers(), peer).await {
+            let (parts, body) = request.into_parts();
+            match gate.verify_request(&parts, peer).await {
                 Ok(caller) => {
+                    let mut request = Request::from_parts(parts, body);
                     request.extensions_mut().insert(caller);
                     inner.call(request).await
                 }

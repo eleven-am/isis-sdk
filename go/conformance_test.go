@@ -181,9 +181,12 @@ func requireSameCaller(t *testing.T, got isis.Caller, want isis.Caller, token st
 	}
 }
 
+// vectorRequestPath is the path the assertion vectors' htu claim is bound to.
+const vectorRequestPath = "/library"
+
 func gateAt(t *testing.T, entry vector) (isis.Caller, error) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "https://app.example.test/", nil)
+	request := httptest.NewRequest(http.MethodGet, entry.Verify.Audience+vectorRequestPath, nil)
 	request.Header.Set("X-Isis-Assertion", entry.Token)
 	return gateOf(t, vectorIssuerAt(t, entry.Verify.At), entry.Verify.Audience).Verify(request)
 }
@@ -305,5 +308,38 @@ func TestCallerGroupsAreAnEmptyListWhenAbsentOrStatedEmpty(t *testing.T) {
 		if caller.Groups == nil || len(caller.Groups) != 0 {
 			t.Errorf("%s: groups = %#v, want an empty list", name, caller.Groups)
 		}
+	}
+}
+
+type bindingVector struct {
+	Origin         string `json:"origin"`
+	Method         string `json:"method"`
+	RequestTarget  string `json:"request_target"`
+	AssertedMethod string `json:"htm"`
+	Target         string `json:"htu"`
+}
+
+func TestConformanceBindingVectorsAcceptTheRequestTheyDescribe(t *testing.T) {
+	for _, entry := range readVectors[bindingVector](t, "assertion_binding.json") {
+		t.Run(entry.Method+" "+entry.Origin+entry.RequestTarget, func(t *testing.T) {
+			w := newWorld(t)
+			audience := isis.CanonicalOrigin(entry.Origin)
+			assertion := w.fake.AssertionBoundTo(audience, userCaller(), entry.AssertedMethod, entry.Target)
+			request := httptest.NewRequest(entry.Method, entry.RequestTarget, nil)
+			request.Header.Set("X-Isis-Assertion", assertion)
+			if _, err := gateOf(t, w.issuer, entry.Origin).Verify(request); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestConformanceBindingMethodIsCaseSensitive(t *testing.T) {
+	w := newWorld(t)
+	assertion := w.fake.AssertionBoundTo(origin, userCaller(), "GET", origin+"/library")
+	request := httptest.NewRequest("get", "/library", nil)
+	request.Header.Set("X-Isis-Assertion", assertion)
+	if _, err := gateOf(t, w.issuer, origin).Verify(request); err == nil {
+		t.Fatal("a lower-case method matched an upper-case htm")
 	}
 }

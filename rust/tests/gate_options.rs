@@ -53,6 +53,7 @@ async fn trusted_proxies_accept_only_listed_peers() {
         ("::1", false),
     ];
     for (peer, accepted) in peers {
+        let request = headers(&fake, &user(), None);
         let outcome = gate
             .verify_from_peer(&request, Some(peer.parse::<IpAddr>().expect("an address")))
             .await;

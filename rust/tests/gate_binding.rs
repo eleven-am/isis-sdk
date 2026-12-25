@@ -1,0 +1,189 @@
+//! The gate checks an assertion against the request it is presented with, and accepts it once.
+
+mod support;
+
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use futures_util::future::BoxFuture;
+use http::request::Parts;
+use http::{Method, Request};
+use isis_sdk::testing::FakeIssuer;
+use isis_sdk::{
+    Caller, Credential, Error, Gate, IssuerOptions, ReplayError, ReplayStore, SubjectKind,
+    TokenFailure,
+};
+
+const AUDIENCE: &str = "https://app.sdk.test";
+const LIBRARY: &str = "https://app.sdk.test/library";
+
+async fn gate_with(fake: &FakeIssuer, options: IssuerOptions) -> Gate {
+    fake.issuer(options)
+        .await
+        .expect("discovery")
+        .gate(AUDIENCE)
+        .expect("a gate")
+}
+
+fn user() -> Caller {
+    Caller::new("user-1", SubjectKind::User, Credential::Session)
+}
+
+fn request_to(method: Method, uri: &str, assertion: &str) -> Parts {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("x-isis-assertion", assertion)
+        .body(())
+        .expect("a request")
+        .into_parts()
+        .0
+}
+
+#[tokio::test]
+async fn gate_checks_the_request_against_the_assertion_binding() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(&fake, IssuerOptions::new()).await;
+    let cases = [
+        ("matching request", Method::GET, "/library", false),
+        (
+            "query string ignored",
+            Method::GET,
+            "/library?page=2",
+            false,
+        ),
+        ("other method", Method::POST, "/library", true),
+        ("other path", Method::GET, "/admin", true),
+    ];
+    for (name, method, uri, refused) in cases {
+        let assertion = fake
+            .assertion_bound_to(AUDIENCE, &user(), "GET", LIBRARY)
+            .expect("an assertion");
+        let outcome = gate
+            .verify_request(&request_to(method, uri, &assertion), None)
+            .await;
+        match (refused, outcome) {
+            (false, Ok(_)) => {}
+            (true, Err(error)) if error.is_invalid_token() => {}
+            (_, other) => panic!("{name}: refused expected {refused}, got {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn gate_refuses_a_bound_assertion_without_a_request() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(&fake, IssuerOptions::new()).await;
+    let assertion = fake
+        .assertion_bound_to(AUDIENCE, &user(), "GET", LIBRARY)
+        .expect("an assertion");
+    let headers = request_to(Method::GET, "/library", &assertion).headers;
+    let error = gate.verify(&headers).await.expect_err("refused");
+    assert_eq!(error.token_failure(), Some(TokenFailure::Malformed));
+}
+
+#[tokio::test]
+async fn gate_accepts_an_assertion_without_binding() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(&fake, IssuerOptions::new()).await;
+    let assertion = fake.assertion_for(AUDIENCE, &user()).expect("an assertion");
+    gate.verify_request(&request_to(Method::POST, "/anything", &assertion), None)
+        .await
+        .expect("a caller");
+}
+
+#[tokio::test]
+async fn gate_refuses_an_assertion_presented_twice() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(&fake, IssuerOptions::new()).await;
+    let assertion = fake.assertion_for(AUDIENCE, &user()).expect("an assertion");
+    let request = request_to(Method::GET, "/", &assertion);
+    gate.verify_request(&request, None).await.expect("first");
+    let error = gate
+        .verify_request(&request, None)
+        .await
+        .expect_err("second");
+    assert_eq!(error.token_failure(), Some(TokenFailure::Replayed));
+}
+
+struct FullStore;
+
+impl ReplayStore for FullStore {
+    fn remember(
+        &self,
+        _key: &str,
+        _expires: SystemTime,
+    ) -> BoxFuture<'_, Result<bool, ReplayError>> {
+        Box::pin(std::future::ready(Err(ReplayError::new(
+            "the replay cache is full",
+        ))))
+    }
+}
+
+#[tokio::test]
+async fn gate_fails_closed_when_the_replay_store_is_full() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(
+        &fake,
+        IssuerOptions::new().replay_store(Arc::new(FullStore)),
+    )
+    .await;
+    let assertion = fake.assertion_for(AUDIENCE, &user()).expect("an assertion");
+    let error = gate
+        .verify_request(&request_to(Method::GET, "/", &assertion), None)
+        .await
+        .expect_err("refused");
+    assert!(matches!(error, Error::ReplayUnavailable(_)), "{error:?}");
+}
+
+#[derive(serde::Deserialize)]
+struct BindingVector {
+    origin: String,
+    method: String,
+    request_target: String,
+    htm: String,
+    htu: String,
+}
+
+#[tokio::test]
+async fn binding_vectors_accept_the_request_they_describe() {
+    let vectors: Vec<BindingVector> =
+        support::read_vectors(&["vectors", "v1", "assertion_binding.json"]);
+    for entry in vectors {
+        let fake = FakeIssuer::new().expect("a fake issuer");
+        let gate = fake
+            .issuer(IssuerOptions::new())
+            .await
+            .expect("discovery")
+            .gate(&entry.origin)
+            .expect("a gate");
+        let assertion = fake
+            .assertion_bound_to(
+                &isis_sdk::canonical_origin(&entry.origin),
+                &user(),
+                &entry.htm,
+                &entry.htu,
+            )
+            .expect("an assertion");
+        let method = Method::from_bytes(entry.method.as_bytes()).expect("a method");
+        let request = request_to(method, &entry.request_target, &assertion);
+        if let Err(error) = gate.verify_request(&request, None).await {
+            panic!("{} {}: {error:?}", entry.method, entry.request_target);
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_method_is_compared_case_sensitively() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(&fake, IssuerOptions::new()).await;
+    let assertion = fake
+        .assertion_bound_to(AUDIENCE, &user(), "GET", LIBRARY)
+        .expect("an assertion");
+    let method = Method::from_bytes(b"get").expect("a method");
+    let error = gate
+        .verify_request(&request_to(method, "/library", &assertion), None)
+        .await
+        .expect_err("refused");
+    assert_eq!(error.token_failure(), Some(TokenFailure::WrongBinding));
+}

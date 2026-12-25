@@ -1,6 +1,7 @@
 import * as oauth from 'oauth4webapi';
 import { App } from './app.js';
 import type { AppConfig } from './app.js';
+import { parseAddress } from './address.js';
 import { Gate } from './gate.js';
 import { GateChecks } from './gatechecks.js';
 import type { GateOptions } from './gatechecks.js';
@@ -112,6 +113,7 @@ export class Issuer implements VerifierContext {
       this.profile,
       assertion.header,
       new GateChecks(options),
+      { origin: parseAddress(audience)?.origin, issuer: this.url, replays: this.replayStore },
     );
   }
 

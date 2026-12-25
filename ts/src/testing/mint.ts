@@ -130,6 +130,23 @@ export class TokenMint {
     });
   }
 
+  /**
+   * Like `assertionFor`, and also carries the `htm` and `htu` claims of the request it is minted
+   * for, as current isis servers sign them.
+   */
+  assertionBoundTo(
+    audience: string,
+    caller: Caller,
+    request: { readonly method: string; readonly url: string },
+  ): Promise<string> {
+    return this.sign(TYPE_ASSERTION, {
+      ...this.standardClaims(audience, ASSERTION_LIFETIME_SECONDS),
+      ...callerClaims(caller),
+      htm: request.method,
+      htu: request.url,
+    });
+  }
+
   accessToken(spec: AccessTokenSpec): Promise<string> {
     const claims = callerClaims(spec.caller);
     delete claims.credential;

@@ -172,6 +172,8 @@ Handlers read it with `isis.CallerFrom(r.Context())`.
 
 `issuer.Gate` returns an error when the profile has no assertion settings or the audience is empty. `gate.Verify(r)` returns the `Caller` without middleware. The public origin must equal the application's registered public origin. Under `Standard` the header is the profile's `AssertionHeader` and the audience is compared as written.
 
+The assertion is bound to its request and accepted once. isis puts `htm` (the request method) and `htu` (the request URL at the public origin, normalised like a DPoP `htu`: lower-cased scheme and host, default port dropped, no query or fragment) into every assertion, and a unique `jti`. `gate.Verify` refuses with `ErrInvalidToken` an assertion whose `htm` is not the request method or whose `htu` is not the request's URL at the gate's public origin. Transition rule: an assertion without `htm` and `htu`, from an older isis server, is accepted without that check; replay protection applies to every assertion that has a `jti`. A second presentation of the same assertion (keyed by issuer and `jti`, remembered until its `exp`) fails with `ErrInvalidToken`. The replay store is the one `isis.WithReplayStore` sets (in memory and per process by default; pass a shared store when you run several processes); when it cannot record, the request fails with `ErrReplayUnavailable` (503 from `Middleware`).
+
 ### Gate options
 
 Both checks are off unless you pass them, so existing callers are unchanged. Turn them on:
