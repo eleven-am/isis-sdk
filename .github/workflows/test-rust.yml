@@ -3,13 +3,16 @@ name: Test Rust SDK
 on:
   push:
     branches: [main, develop]
-    paths: ["rust/**", "spec/**", ".github/workflows/test-rust.yml"]
   pull_request:
-    paths: ["rust/**", "spec/**", ".github/workflows/test-rust.yml"]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -19,28 +22,72 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  checks:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            rust:
+              - 'rust/**'
+              - 'spec/**'
+              - '.github/workflows/test-rust.yml'
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal -c rustfmt,clippy
       - run: rustup default 1.100.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: rust
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo clippy --locked --no-default-features -- -D warnings
-      - run: cargo test --locked --all-features
-      - run: cargo doc --locked --no-deps --all-features
+      - if: ${{ !github.event.pull_request.draft }}
+        run: cargo test --locked --all-features
+      - if: ${{ !github.event.pull_request.draft }}
+        run: cargo doc --locked --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
-      - run: cargo build --locked --examples --all-features
+      - if: ${{ !github.event.pull_request.draft }}
+        run: cargo build --locked --examples --all-features
 
   msrv:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.88 --profile minimal
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: rust
+          key: msrv
       - run: cargo +1.88 check --locked --all-features
+
+  sdk-rust-ok:
+    needs: [changes, checks, msrv]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
