@@ -3,34 +3,62 @@ name: Test TypeScript SDK
 on:
   push:
     branches: [main, develop]
-    paths: ["ts/**", "spec/**", ".github/workflows/test-ts.yml"]
   pull_request:
-    paths: ["ts/**", "spec/**", ".github/workflows/test-ts.yml"]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     working-directory: ts
 
 jobs:
-  node:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ts == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            ts:
+              - 'ts/**'
+              - 'spec/**'
+              - '.github/workflows/test-ts.yml'
+
+  node:
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
       - run: npm run format:check
-      - run: npm test
+      - run: npm run lint
+      - run: npm run typecheck
+      - if: ${{ !github.event.pull_request.draft }}
+        run: npm test
 
   bun:
+    needs: changes
+    if: needs.changes.outputs.ts == 'true' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -38,3 +66,15 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun --bun x vitest run --project unit
+
+  sdk-ts-ok:
+    needs: [changes, node, bun]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
