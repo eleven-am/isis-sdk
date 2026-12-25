@@ -13,9 +13,9 @@ pub(crate) struct RegisteredClaims {
     issued_at: Option<f64>,
 }
 
-/// The last second, as a Unix time, at which a token that expires at `expiry` is still accepted
+/// The last instant, in seconds since the Unix epoch, at which a token that expires at `expiry` is still accepted
 /// with `leeway` seconds of clock tolerance: the one rule of the expiry check.
-pub(crate) fn last_accepted_second(expiry: f64, leeway: f64) -> f64 {
+pub(crate) fn last_accepted_instant(expiry: f64, leeway: f64) -> f64 {
     expiry + leeway
 }
 
@@ -92,7 +92,7 @@ impl RegisteredClaims {
         {
             return Err(Error::token(TokenFailure::NotYetValid, ""));
         }
-        if now > last_accepted_second(expiry, leeway) {
+        if now > last_accepted_instant(expiry, leeway) {
             return Err(Error::token(TokenFailure::Expired, ""));
         }
         if now + leeway < issued_at {

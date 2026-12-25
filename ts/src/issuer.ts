@@ -113,11 +113,7 @@ export class Issuer implements VerifierContext {
       this.profile,
       assertion.header,
       new GateChecks(options),
-      {
-        origin: parseAddress(audience)?.origin,
-        issuer: this.url,
-        replays: this.replayStore,
-      },
+      { origin: parseAddress(audience)?.origin, issuer: this.url, replays: this.replayStore },
     );
   }
 
@@ -247,6 +243,11 @@ function resolveSettings(options: IssuerOptions) {
     profile: options.profile ?? PROFILE_ISIS,
     replayStore: options.replayStore,
   };
+  if (!Number.isFinite(settings.leewaySeconds) || settings.leewaySeconds < 0) {
+    throw new IsisError(
+      `isis: the clock leeway must be a finite number of seconds, zero or more, not ${settings.leewaySeconds}`,
+    );
+  }
   if (!(settings.profile instanceof Profile)) {
     throw new IsisError('isis: the profile must come from PROFILE_ISIS or standardProfile');
   }

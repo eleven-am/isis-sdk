@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 
-use super::claims::{RegisteredClaims, last_accepted_second};
+use super::claims::{RegisteredClaims, last_accepted_instant};
 use crate::error::{Error, TokenFailure};
 use crate::issuer::Issuer;
 use crate::jose::alg::SigAlg;
@@ -13,8 +13,9 @@ use crate::jose::compact::Compact;
 /// The span past the last accepted instant that absorbs the rounding of an `f64` time.
 const CLOCK_RESOLUTION: Duration = Duration::from_millis(1);
 
-/// Stands in for an instant too far ahead to represent.
-const FAR_FUTURE: Duration = Duration::from_secs(1 << 60);
+/// Stands in for an instant too far ahead to represent: about 8,700 years past the epoch, which
+/// every platform's `SystemTime` can hold (Windows stops near the year 30828).
+const FAR_FUTURE: Duration = Duration::from_secs(1 << 38);
 
 /// Verifies tokens of the given `typ` values issued for one audience.
 ///
@@ -49,13 +50,12 @@ impl TypedVerifier {
     /// until then covers every instant the token verifies. An overflowing instant is the far
     /// future.
     pub(crate) fn refused_from(&self, expiry: f64) -> SystemTime {
-        let far_future = UNIX_EPOCH + FAR_FUTURE;
-        let last_accepted = last_accepted_second(expiry, self.issuer.leeway().as_secs_f64());
+        let last_accepted = last_accepted_instant(expiry, self.issuer.leeway().as_secs_f64());
         Duration::try_from_secs_f64(last_accepted.max(0.0))
             .ok()
             .and_then(|since_epoch| UNIX_EPOCH.checked_add(since_epoch))
             .and_then(|instant| instant.checked_add(CLOCK_RESOLUTION))
-            .unwrap_or(far_future)
+            .unwrap_or_else(|| UNIX_EPOCH + FAR_FUTURE)
     }
 
     /// Verifies `raw` and returns its payload.
