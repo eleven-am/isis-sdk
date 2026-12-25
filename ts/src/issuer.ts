@@ -113,7 +113,12 @@ export class Issuer implements VerifierContext {
       this.profile,
       assertion.header,
       new GateChecks(options),
-      { origin: parseAddress(audience)?.origin, issuer: this.url, replays: this.replayStore },
+      {
+        origin: parseAddress(audience)?.origin,
+        issuer: this.url,
+        replays: this.replayStore,
+        leewaySeconds: this.leewaySeconds,
+      },
     );
   }
 

@@ -127,3 +127,31 @@ describe('gate binding edge cases', () => {
     });
   });
 });
+
+function expiryOf(assertion: string): number {
+  const payload = JSON.parse(
+    Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString(),
+  ) as { exp: number };
+  return payload.exp;
+}
+
+describe('gate replay retention', () => {
+  test.each([
+    ['default leeway', undefined, 30],
+    ['custom leeway', 45, 45],
+  ])('remembers an assertion until exp plus the %s', async (_name, configured, leeway) => {
+    const remembered: Date[] = [];
+    const replayStore = {
+      remember: (_key: string, expiresAt: Date) => {
+        remembered.push(expiresAt);
+        return Promise.resolve(true);
+      },
+    };
+    const { fake, gate } = await newGate(
+      configured === undefined ? { replayStore } : { replayStore, leewaySeconds: configured },
+    );
+    const assertion = await fake.assertionFor(ORIGIN, userCaller());
+    await gate.verify(gateRequest(assertion));
+    expect(remembered.map((at) => at.getTime() / 1000)).toEqual([expiryOf(assertion) + leeway]);
+  });
+});

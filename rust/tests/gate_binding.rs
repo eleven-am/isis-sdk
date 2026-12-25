@@ -252,3 +252,51 @@ async fn a_standard_gate_accepts_the_same_assertion_on_every_request() {
         }
     }
 }
+
+struct RecordingStore(std::sync::Mutex<Vec<SystemTime>>);
+
+impl ReplayStore for RecordingStore {
+    fn remember(
+        &self,
+        _key: &str,
+        expires: SystemTime,
+    ) -> BoxFuture<'_, Result<bool, ReplayError>> {
+        self.0.lock().expect("the record").push(expires);
+        Box::pin(std::future::ready(Ok(true)))
+    }
+}
+
+fn expiry_of(assertion: &str) -> f64 {
+    use base64::Engine;
+    let payload = assertion.split('.').nth(1).expect("a payload");
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload)
+        .expect("base64url");
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).expect("claims");
+    claims["exp"].as_f64().expect("exp")
+}
+
+#[tokio::test]
+async fn gate_remembers_an_assertion_until_exp_plus_the_leeway() {
+    for leeway in [None, Some(Duration::from_secs(45))] {
+        let store = Arc::new(RecordingStore(std::sync::Mutex::new(Vec::new())));
+        let mut options = IssuerOptions::new().replay_store(store.clone());
+        if let Some(leeway) = leeway {
+            options = options.leeway(leeway);
+        }
+        let fake = FakeIssuer::new().expect("a fake issuer");
+        let gate = gate_with(&fake, options).await;
+        let assertion = fake.assertion_for(AUDIENCE, &user()).expect("an assertion");
+        gate.verify_request(&request_to(Method::GET, "/", &assertion), None)
+            .await
+            .expect("accepted");
+        let want = SystemTime::UNIX_EPOCH
+            + Duration::from_secs_f64(expiry_of(&assertion))
+            + leeway.unwrap_or(Duration::from_secs(30));
+        assert_eq!(
+            *store.0.lock().expect("the record"),
+            vec![want],
+            "leeway {leeway:?}"
+        );
+    }
+}

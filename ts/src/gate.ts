@@ -27,6 +27,8 @@ export interface GateBinding {
   readonly origin: string | undefined;
   readonly issuer: string;
   readonly replays: ReplayStore;
+  /** The issuer's clock leeway: an assertion stays acceptable, so remembered, this long after `exp`. */
+  readonly leewaySeconds: number;
 }
 
 export class Gate {
@@ -61,7 +63,8 @@ export class Gate {
    * `InvalidTokenError`; that needs a request (`Request`, or an object with `headers`, `method`
    * and `url`), and a bare header source is refused for such an assertion. One that carries only
    * one of them is malformed, and one that carries neither, from an older isis server, is not
-   * bound to a request. Every isis assertion with a `jti` is accepted once: a second presentation
+   * bound to a request. Every isis assertion with a `jti` is accepted once, and remembered until
+   * its `exp` plus the clock leeway, as long as the verifier accepts it: a second presentation
    * fails with `InvalidTokenError`, and a replay store that cannot record it with
    * `ReplayUnavailableError`. Assertions of a standard profile are neither bound nor remembered:
    * the gate in front of the application owns their lifetime.
@@ -111,7 +114,7 @@ export class Gate {
     if (typeof claims.jti !== 'string' || claims.jti === '') {
       return;
     }
-    const expiresAt = new Date(Number(claims.exp) * 1000);
+    const expiresAt = new Date((Number(claims.exp) + this.#binding.leewaySeconds) * 1000);
     const key = `assertion\n${this.#binding.issuer}\n${claims.jti}`;
     if (!(await rememberOnce(this.#binding.replays, key, expiresAt))) {
       throw new InvalidTokenError('replayed', 'the assertion has been used before');

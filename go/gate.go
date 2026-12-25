@@ -56,8 +56,9 @@ func (issuer *Issuer) Gate(audience string, options ...GateOption) (*Gate, error
 // and htu must match the request's method and its URL at the application's public origin (query and
 // fragment ignored); one that carries only one of them is malformed, and one that carries neither,
 // from an older isis server, is not bound to a request. Every isis assertion with a jti is accepted
-// once: a second presentation fails with ErrInvalidToken, and a replay store that cannot record it
-// with ErrReplayUnavailable. Assertions of a Standard profile are neither bound nor remembered:
+// once, and remembered until its exp plus the clock leeway, as long as the verifier would accept it:
+// a second presentation fails with ErrInvalidToken, and a replay store that cannot record it with
+// ErrReplayUnavailable. Assertions of a Standard profile are neither bound nor remembered:
 // the gate in front of the application owns their lifetime. With WithTrustedProxies it first
 // refuses a request whose peer is outside the listed prefixes (ErrUntrustedSource); with
 // WithSessionOrigins it refuses a session caller whose Origin header is not an allowed origin
@@ -138,11 +139,13 @@ func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error
 	return nil
 }
 
+// rememberAssertion records the assertion's jti until the verifier would no longer accept it: its
+// exp plus the issuer's clock leeway. A shorter record would let a replay in at the end of the leeway.
 func (gate *Gate) rememberAssertion(ctx context.Context, claims callerClaims) error {
 	if claims.TokenID == "" {
 		return nil
 	}
-	fresh, err := gate.replays.Remember(ctx, "assertion\n"+gate.issuerURL+"\n"+claims.TokenID, claims.Expiry.Time())
+	fresh, err := gate.replays.Remember(ctx, "assertion\n"+gate.issuerURL+"\n"+claims.TokenID, claims.Expiry.Time().Add(gate.verifier.issuer.leeway))
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrReplayUnavailable, err)
 	}

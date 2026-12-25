@@ -56,13 +56,15 @@ pub(crate) fn check_binding(
     Ok(())
 }
 
-/// Records the assertion of `payload` (keyed by `issuer` and `jti`) in `replays` until it expires,
-/// and refuses it when it was recorded before. An assertion without a `jti` is not recorded. A
+/// Records the assertion of `payload` (keyed by `issuer` and `jti`) in `replays` until its `exp`
+/// plus `leeway`, the time the verifier still accepts it, and refuses it when it was recorded
+/// before. An assertion without a `jti` is not recorded. A
 /// store that cannot record refuses the request as unavailable.
 pub(crate) async fn remember(
     replays: &dyn ReplayStore,
     issuer: &str,
     payload: &Map<String, Value>,
+    leeway: Duration,
 ) -> Result<(), Error> {
     let Some(id) = payload
         .get("jti")
@@ -76,7 +78,8 @@ pub(crate) async fn remember(
         .and_then(Value::as_f64)
         .map_or(UNIX_EPOCH, |seconds| {
             UNIX_EPOCH + Duration::from_millis((seconds.max(0.0) * 1000.0) as u64)
-        });
+        })
+        + leeway;
     let fresh = replays
         .remember(&format!("assertion\n{issuer}\n{id}"), expires_at)
         .await

@@ -2,9 +2,12 @@ package isis_test
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,5 +104,42 @@ func TestStandardGateAcceptsTheSameAssertionOnEveryRequest(t *testing.T) {
 		if _, err := gate.Verify(request); err != nil {
 			t.Fatalf("request %d: %v", attempt, err)
 		}
+	}
+}
+
+func assertionExpiry(t *testing.T, assertion string) time.Time {
+	t.Helper()
+	parts := strings.Split(assertion, ".")
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims struct {
+		Expiry int64 `json:"exp"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		t.Fatal(err)
+	}
+	return time.Unix(claims.Expiry, 0)
+}
+
+func TestGateRemembersAnAssertionThroughTheClockLeeway(t *testing.T) {
+	for name, leeway := range map[string]time.Duration{"default": 30 * time.Second, "custom": 45 * time.Second} {
+		t.Run(name, func(t *testing.T) {
+			store := &scriptedReplays{fresh: true}
+			options := []isis.Option{isis.WithReplayStore(store)}
+			if name == "custom" {
+				options = append(options, isis.WithLeeway(leeway))
+			}
+			w := newWorld(t, options...)
+			assertion := w.fake.AssertionFor(origin, userCaller())
+			if _, err := gateOf(t, w.issuer, origin).Verify(gateRequest(assertion)); err != nil {
+				t.Fatal(err)
+			}
+			want := assertionExpiry(t, assertion).Add(leeway)
+			if len(store.expires) != 1 || !store.expires[0].Equal(want) {
+				t.Fatalf("remembered until %v, want exp plus leeway %v", store.expires, want)
+			}
+		})
 	}
 }

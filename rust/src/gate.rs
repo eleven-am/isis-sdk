@@ -178,7 +178,13 @@ impl Gate {
         let payload = self.verifier.verify(assertion).await?;
         if !profile.is_standard() {
             check_binding(&payload, request, &self.public_origin)?;
-            remember(self.issuer.replays(), self.issuer.url(), &payload).await?;
+            remember(
+                self.issuer.replays(),
+                self.issuer.url(),
+                &payload,
+                self.issuer.leeway(),
+            )
+            .await?;
         }
         let caller =
             CallerClaims::decode(profile, payload)?.caller(profile, profile.gate_credential())?;
