@@ -24,8 +24,9 @@ env:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     outputs:
+      tests: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
       rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -55,18 +56,18 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo clippy --locked --no-default-features -- -D warnings
-      - if: ${{ !github.event.pull_request.draft }}
+      - if: needs.changes.outputs.tests == 'true'
         run: cargo test --locked --all-features
-      - if: ${{ !github.event.pull_request.draft }}
+      - if: needs.changes.outputs.tests == 'true'
         run: cargo doc --locked --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
-      - if: ${{ !github.event.pull_request.draft }}
+      - if: needs.changes.outputs.tests == 'true'
         run: cargo build --locked --examples --all-features
 
   msrv:
     needs: changes
-    if: needs.changes.outputs.rust == 'true' && !github.event.pull_request.draft
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -74,11 +75,12 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.88 --profile minimal
+      - run: rustup default 1.88
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: rust
           key: msrv
-      - run: cargo +1.88 check --locked --all-features
+      - run: cargo check --locked --all-features
 
   sdk-rust-ok:
     needs: [changes, checks, msrv]

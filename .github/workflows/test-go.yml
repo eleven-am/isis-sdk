@@ -16,8 +16,9 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     outputs:
+      tests: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
       sdk: ${{ github.event_name != 'pull_request' || steps.filter.outputs.sdk == 'true' }}
       vectors: ${{ github.event_name != 'pull_request' || steps.filter.outputs.vectors == 'true' }}
     steps:
@@ -57,10 +58,10 @@ jobs:
           fi
       - run: go vet ./...
       - run: go vet -tags integration ./...
-      - if: ${{ !github.event.pull_request.draft }}
+      - if: needs.changes.outputs.tests == 'true'
         run: go test -race ./...
       - name: Build the examples
-        if: ${{ !github.event.pull_request.draft }}
+        if: needs.changes.outputs.tests == 'true'
         run: go build ./examples/...
 
   vectors:
@@ -85,10 +86,10 @@ jobs:
             exit 1
           fi
       - run: go vet ./...
-      - if: ${{ !github.event.pull_request.draft }}
+      - if: needs.changes.outputs.tests == 'true'
         run: go test ./...
       - name: Committed vectors match the generator
-        if: ${{ !github.event.pull_request.draft }}
+        if: needs.changes.outputs.tests == 'true'
         run: |
           go run . -out "$RUNNER_TEMP/profiles"
           diff -r -x README.md "$RUNNER_TEMP/profiles" ../v1
