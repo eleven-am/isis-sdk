@@ -126,7 +126,7 @@ func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error
 		return nil
 	}
 	if claims.Method == nil || claims.Target == nil {
-		return fmt.Errorf("%w: malformed: the assertion is bound to a request", ErrInvalidToken)
+		return fmt.Errorf("%w: malformed: the assertion carries only one of htm and htu", ErrInvalidToken)
 	}
 	if *claims.Method != request.Method {
 		return fmt.Errorf("%w: the assertion is for another method", ErrInvalidToken)

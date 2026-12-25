@@ -14,7 +14,8 @@ use crate::target::normalized_target;
 /// sees it at `public_origin`.
 ///
 /// An assertion carrying neither claim, from an older isis server, is not bound and passes. One
-/// carrying only one of them is malformed, and one carrying both needs a `request` to compare with; without one it is refused.
+/// carrying only one of them is malformed, and one carrying both needs a `request` to compare
+/// with; without one it is refused.
 pub(crate) fn check_binding(
     payload: &Map<String, Value>,
     request: Option<&Parts>,
@@ -23,6 +24,12 @@ pub(crate) fn check_binding(
     let (method, target) = (payload.get("htm"), payload.get("htu"));
     if method.is_none() && target.is_none() {
         return Ok(());
+    }
+    if method.is_none() || target.is_none() {
+        return Err(Error::token(
+            TokenFailure::Malformed,
+            "the assertion carries only one of htm and htu",
+        ));
     }
     let (Some(request), Some(Value::String(method)), Some(Value::String(target))) =
         (request, method, target)

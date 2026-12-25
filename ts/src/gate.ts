@@ -56,13 +56,15 @@ export class Gate {
    * `UntrustedSourceError`; with `sessionOrigins` it refuses a session caller whose `Origin`
    * header is not allowed with `CrossOriginError`.
    *
-   * An assertion that carries `htm` or `htu` must match the request's method and its URL at the
-   * application's public origin (query and fragment ignored), or it fails with `InvalidTokenError`;
-   * that needs a request (`Request`, or an object with `headers`, `method` and `url`), and a bare
-   * header source is refused for such an assertion. One that carries neither, from an older isis
-   * server, is not bound to a request. Every assertion with a `jti` is accepted once: a second
-   * presentation fails with `InvalidTokenError`, and a replay store that cannot record it with
-   * `ReplayUnavailableError`.
+   * An isis assertion that carries `htm` and `htu` must match the request's method and its URL at
+   * the application's public origin (query and fragment ignored), or it fails with
+   * `InvalidTokenError`; that needs a request (`Request`, or an object with `headers`, `method`
+   * and `url`), and a bare header source is refused for such an assertion. One that carries only
+   * one of them is malformed, and one that carries neither, from an older isis server, is not
+   * bound to a request. Every isis assertion with a `jti` is accepted once: a second presentation
+   * fails with `InvalidTokenError`, and a replay store that cannot record it with
+   * `ReplayUnavailableError`. Assertions of a standard profile are neither bound nor remembered:
+   * the gate in front of the application owns their lifetime.
    */
   async verify(source: HeaderSource | ResourceRequest, peer?: string): Promise<Caller> {
     this.#checks.checkPeer(peer);
@@ -84,6 +86,9 @@ export class Gate {
     const { htm, htu } = claims;
     if (htm === undefined && htu === undefined) {
       return;
+    }
+    if (htm === undefined || htu === undefined) {
+      throw new InvalidTokenError('malformed', 'the assertion carries only one of htm and htu');
     }
     const request = requestOf(source);
     if (request === undefined || typeof htm !== 'string' || typeof htu !== 'string') {

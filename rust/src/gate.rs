@@ -117,8 +117,9 @@ impl Gate {
     /// Verifies the assertion in `headers` and returns the caller it describes. `peer` is the
     /// address the connection came from; it is checked first when the gate has trusted proxies.
     ///
-    /// An assertion bound to a request (see [`Gate::verify_request`]) cannot be checked from
-    /// headers alone and is refused with [`TokenFailure::Malformed`](crate::TokenFailure::Malformed).
+    /// An isis assertion bound to a request (see [`Gate::verify_request`]) cannot be checked from
+    /// headers alone and is refused with
+    /// [`TokenFailure::Malformed`](crate::TokenFailure::Malformed).
     ///
     /// # Errors
     ///
@@ -134,19 +135,20 @@ impl Gate {
     /// Verifies the assertion in `request` and returns the caller it describes. `peer` is the
     /// address the connection came from; it is checked first when the gate has trusted proxies.
     ///
-    /// An isis assertion that carries `htm` and `htu` must match the method of `request` and its URL at
-    /// the application's public origin (the audience), query and fragment ignored. One that
-    /// carries only one is malformed, and one that carries neither, from an older isis server, is not
-    /// bound to a request. Every isis assertion with
-    /// a `jti` is accepted once.
+    /// An isis assertion that carries `htm` and `htu` must match the method of `request` and its
+    /// URL at the application's public origin (the audience), query and fragment ignored. One that
+    /// carries only one is malformed, and one that carries neither, from an older isis server, is
+    /// not bound to a request. Every isis assertion with a `jti` is accepted once.
     ///
     /// # Errors
     ///
     /// Returns [`Error::UntrustedSource`] when the gate has trusted proxies and `peer` is not in
     /// one, [`Error::NoCredential`] when the assertion header is absent or empty,
     /// [`Error::KeysUnavailable`] when the issuer keys cannot be read, [`Error::InvalidToken`]
-    /// when the assertion is refused (including [`TokenFailure::WrongMethod`](crate::TokenFailure::WrongMethod), [`TokenFailure::WrongTarget`](crate::TokenFailure::WrongTarget)
-    /// and [`TokenFailure::Replayed`](crate::TokenFailure::Replayed)), [`Error::ReplayUnavailable`]
+    /// when the assertion is refused (including
+    /// [`TokenFailure::WrongMethod`](crate::TokenFailure::WrongMethod),
+    /// [`TokenFailure::WrongTarget`](crate::TokenFailure::WrongTarget) and
+    /// [`TokenFailure::Replayed`](crate::TokenFailure::Replayed)), [`Error::ReplayUnavailable`]
     /// when the replay store cannot record it, and [`Error::CrossOrigin`] when the gate has
     /// session origins and the `Origin` header of a session caller is not one of them.
     pub async fn verify_request(
@@ -184,8 +186,8 @@ impl Gate {
         Ok(caller)
     }
 
-    /// The response to send for a failed verification: 503 when the issuer keys or the replay store are unavailable,
-    /// 403 for [`Error::UntrustedSource`] and [`Error::CrossOrigin`], 401 otherwise.
+    /// The response to send for a failed verification: 503 when the issuer keys or the replay store
+    /// are unavailable, 403 for [`Error::UntrustedSource`] and [`Error::CrossOrigin`], 401 otherwise.
     pub fn refusal(&self, error: &Error) -> Refusal {
         let status = match error {
             Error::KeysUnavailable(_) | Error::ReplayUnavailable(_) => {
