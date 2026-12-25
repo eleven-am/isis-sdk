@@ -115,6 +115,9 @@ pub(super) fn caller_claims(claims: &mut Map<String, Value>, caller: &Caller) {
     if !caller.groups.is_empty() {
         claims.insert("groups".to_owned(), json!(caller.groups));
     }
+    if !caller.amr.is_empty() {
+        claims.insert("amr".to_owned(), json!(caller.amr));
+    }
     if !caller.actor.is_empty() {
         claims.insert("act".to_owned(), json!({ "sub": caller.actor }));
     }

@@ -270,6 +270,39 @@
     }
   },
   {
+    "name": "isis_id_token_with_amr_null_member",
+    "profile": "isis",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhbXIiOlsicHdkIixudWxsXSwiYXVkIjoiaHR0cHM6Ly9hcHAuZXhhbXBsZS50ZXN0IiwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLnRlc3QiLCJub25jZSI6Im4tMFM2X1d6QTJNaiIsInNpZCI6InNlc3Npb24tMSIsInN1YiI6InVzZXItMSIsInN1YmplY3RfdHlwZSI6InVzZXIifQ.rP0tkxRb2ShgnbmZHwV5qEvGcaItppN0bfMVJPlFe-NzER_YpfC6CK8oWs5Ha9V-lotzefM0YMPA2XPVqRdaergjv12FK3J-nA4BPgWTSa26hhjl7-7x3xRrg8Uwx6mPwXHQn_TlBDIb486FMCdCKavpBFghb2YDE0V4vhSsDG65SNkyilkCttRfTvCOqupY49AuSRSfRLBJgf36WS1njW5eBntJqxFYT-EkBFi13DHNE-B0eWuCvP-MrBf8eODL_0vabKmL0Eig6k_X8mo_mjepG0Slt-p3ZGGeq6mZixamfgGuSDsBh_QHaF1QcXB0EuK92dsEvQNAPxSM_W-f-w",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "isis_id_token_with_amr_non_string_member",
+    "profile": "isis",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhbXIiOlsicHdkIiwxXSwiYXVkIjoiaHR0cHM6Ly9hcHAuZXhhbXBsZS50ZXN0IiwiZXhwIjoxNzk3NzcxNjAwLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLnRlc3QiLCJub25jZSI6Im4tMFM2X1d6QTJNaiIsInNpZCI6InNlc3Npb24tMSIsInN1YiI6InVzZXItMSIsInN1YmplY3RfdHlwZSI6InVzZXIifQ.Fbvp4c485A3KvFuY05M4Do3KlewP0TVHVel5nFHvpV_Zy4vr5tTNhThdjGFufF9Rq61MPTGtdM8r6XOokxxR64ikWhu6IhR7DPIjck2OYkApwhGBKO2FwKTAC7nwzvdKf0V4JdZ3V9dhwJ-rWrIjs2CpziaHmHWRA-5ImeZOYaJGTxXWRdbchUaodhWbeen3mqMld3vkkkwPU6c3dWKu-U7BjakESdVjUv52NLlwfcbsR_Q-nuF8xKPdwxxXs-bbj3VJ6n3XsDn955gcyUVp_di0Ri6t-09Hek52zdN_VjB9XMbvnlZgiucEuuFglHf54yOXRTg923a9BfZY6F_nPw",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
+    "name": "isis_id_token_with_non_array_amr",
+    "profile": "isis",
+    "surface": "id",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhbXIiOiJwd2QiLCJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic2lkIjoic2Vzc2lvbi0xIiwic3ViIjoidXNlci0xIiwic3ViamVjdF90eXBlIjoidXNlciJ9.VI7Z6l4QZ4HK81IHIk9MZ2jTNogspR-9btE42bZfLZSnckODqW2zd2y1BdFYdM8Swy0sCpfn3vPp607HZuV6HTwZ6WIZ0s4dpd2CY-hVZ_b9BTbg_PvJwbSSNH26HZ40uXb3Y4pBtC8AWGPvxp5q-5pv8w2gXdiuf5uI_6hN9XMswEh6M6BazK4mqaE48betN-HzH3ydgs4gFsEgMzJMu77tpnjmTdDa78xCcltPNuE7wIn8hXywqu5IgD7RWBp4TID5r9K--7mPG6DBIur7dIE-FykgDji78atlYty-YZOuEoD0JS1TdCpa1XwquBuokHxcahA1AJZdXFyTTRPXZQ",
+    "nonce": "n-0S6_WzA2Mj",
+    "verifyAt": 1797768010,
+    "expected": {
+      "error": "malformed"
+    }
+  },
+  {
     "name": "isis_id_token_with_empty_sid",
     "profile": "isis",
     "surface": "id",

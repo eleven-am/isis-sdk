@@ -41,6 +41,11 @@ export interface Caller {
    */
   readonly credentialExpires?: Date;
   readonly acr?: string;
+  /**
+   * The `amr` claim: the RFC 8176 authentication method references of the sign-in, undefined when
+   * the token carries none (access tokens and gate assertions do not). Use `acr` for decisions.
+   */
+  readonly amr?: readonly string[];
   readonly claims: Claims;
 }
 
@@ -70,6 +75,21 @@ function textClaim(claims: Claims, name: string): string | undefined {
     throw malformed(`${name} must be a string`);
   }
   return value === '' ? undefined : value;
+}
+
+function listClaim(claims: Claims, name: string): readonly string[] | undefined {
+  const value = claims[name];
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  return stringList(value, `${name} must be a list of strings`);
+}
+
+function stringList(value: unknown, failure: string): string[] {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+    throw malformed(failure);
+  }
+  return [...value];
 }
 
 function flagClaim(claims: Claims, name: string): boolean {
@@ -143,6 +163,7 @@ export function callerFromClaims(
     ...optional('authTime', timeOf(claims, 'auth_time')),
     ...optional('credentialExpires', credentialExpiryOf(claims, profile)),
     ...optional('acr', textClaim(claims, 'acr')),
+    ...optional('amr', listClaim(claims, 'amr')),
     claims: frozenCopy(verified),
   };
   if (identity.kind === 'service') {
@@ -206,10 +227,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 function namedScopes(name: string, value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-    throw malformed(`${name} must be a string or a list of strings`);
-  }
-  return [...value];
+  return stringList(value, `${name} must be a string or a list of strings`);
 }
 
 function standardScopes(claims: Claims): string[] {

@@ -581,7 +581,7 @@
     "name": "isis_id_token_with_sid",
     "profile": "isis",
     "surface": "id",
-    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsIm5vbmNlIjoibi0wUzZfV3pBMk1qIiwic2lkIjoic2Vzc2lvbi0xIiwic3ViIjoidXNlci0xIiwic3ViamVjdF90eXBlIjoidXNlciJ9.WvtlUuwvLSqlpfUDFiw72kE0X-mT0sdl2GyNjgEbA9IKV0JzOtl8UwI2L9pPAeufp2cnYHu4t9C_SxK5BFmTw91d8bjIVaSdS7fhFQ3DjC0Muxjm7gd1Ifbu81INOXXDsB75GTmBfpeN69r8In2Wg79fMTL5ms3r11TMltrJ5_67neUBGkAbXnQUZHEHAShu8xLnu1-3xO-dUVcWpqArdZxnYDi8hD3xoCsZ_TIcgCCHlPJRjxB0SG9d0Bt0nrlJ-0-YpHTWjuoaKpG8g411pi31JGrrKrvL3CH-XD9n7mmHxJJ_FO5SWlCiqLtJeM-Ftoyg_fCNyUH-l5Tgi7UfeA",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEifQ.eyJhY3IiOiJwaHIiLCJhbXIiOlsicHdkIiwib3RwIiwicG9wIiwibWZhIl0sImF1ZCI6Imh0dHBzOi8vYXBwLmV4YW1wbGUudGVzdCIsImV4cCI6MTc5Nzc3MTYwMCwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0Iiwibm9uY2UiOiJuLTBTNl9XekEyTWoiLCJzaWQiOiJzZXNzaW9uLTEiLCJzdWIiOiJ1c2VyLTEiLCJzdWJqZWN0X3R5cGUiOiJ1c2VyIn0.viIGG83IO8YpofwlbeBbvkxz4AM77MfwwJWwkNEqHI99QhqgQkoqtfUTcn9-DI2NlrchdooihOuuL0ZqY7XlEzwRgeMPwE5A2rhUVQRU5dOUsuxbLUWP-HEQ1FjIsNHTuvoJLslQ-NpNIqgLN2C07WlDPbz1MiMM4qK0MXUcFRcl61A4znFB5POdtAwmSehWe-KFUBkXBN4QXnYnprX2L3JpixjyOuZX2eVs_QzNtfEHt2_u4UahQa3vDpGL6LLgHUkO-vO5yEsOK_fqNN7KketyTbPtvYcRjithBlZdiZrLOUY57DQoB2XTrjPPKatINiw6wDrSaafo8-mIYKgGyQ",
     "nonce": "n-0S6_WzA2Mj",
     "verifyAt": 1797768010,
     "expected": {
@@ -599,7 +599,13 @@
         "tokenId": "",
         "expires": 1797771600,
         "authTime": 0,
-        "acr": ""
+        "acr": "phr",
+        "amr": [
+          "pwd",
+          "otp",
+          "pop",
+          "mfa"
+        ]
       },
       "sessionId": "session-1"
     }

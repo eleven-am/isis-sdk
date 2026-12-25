@@ -57,7 +57,10 @@ pub mod tower;
 
 pub use address::canonical_origin;
 pub use app::{App, AppConfig, LogoutNotice, SignIn, SignedIn, UserInfo};
-pub use caller::{Caller, Credential, Person, Service, SubjectKind};
+pub use caller::{
+    AMR_MULTI_FACTOR, AMR_ONE_TIME_PASSWORD, AMR_PASSWORD, AMR_PROOF_OF_POSSESSION, Caller,
+    Credential, Person, Service, SubjectKind,
+};
 pub use challenge::parse_challenge;
 pub use client_auth::ClientAuth;
 pub use error::{Error, HttpError, OAuthError, ProofReason, ReplayError, TokenFailure};

@@ -1,10 +1,13 @@
-//! What a gate assertion says about the caller: `credential_expires` and `has_group`.
+//! What a gate assertion says about the caller: `credential_expires`, `amr` and `has_group`.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use http::{HeaderMap, HeaderValue};
 use isis_sdk::testing::{FakeIssuer, TYPE_ASSERTION};
-use isis_sdk::{Caller, Credential, Error, IssuerOptions, Profile, StandardProfile, SubjectKind};
+use isis_sdk::{
+    AMR_MULTI_FACTOR, AMR_PASSWORD, Caller, Credential, Error, IssuerOptions, Profile,
+    StandardProfile, SubjectKind,
+};
 use serde_json::{Value, json};
 
 const AUDIENCE: &str = "https://app.sdk.test";
@@ -166,4 +169,35 @@ fn has_group_reports_membership() {
     caller.groups = vec!["staff".to_owned(), "ops".to_owned()];
     assert!(caller.has_group("ops") && !caller.has_group("admin"));
     assert!(!user().has_group(""));
+}
+
+#[tokio::test]
+async fn amr_is_read_from_the_claim_and_empty_without_it() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut signed_in = user();
+    signed_in.amr = vec![AMR_PASSWORD.to_owned(), AMR_MULTI_FACTOR.to_owned()];
+    let admitted = verify_isis(&fake, &assertion_headers(&fake, &signed_in))
+        .await
+        .expect("a caller");
+    assert_eq!(admitted.amr, ["pwd", "mfa"]);
+    let bare = verify_isis(&fake, &assertion_headers(&fake, &user()))
+        .await
+        .expect("a caller");
+    assert!(bare.amr.is_empty());
+}
+
+#[tokio::test]
+async fn a_non_array_amr_is_malformed() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
+    claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("credential".to_owned(), json!("session"));
+    claims.insert("subject_type".to_owned(), json!("user"));
+    claims.insert("amr".to_owned(), json!("pwd"));
+    let headers = header(
+        &fake.sign(TYPE_ASSERTION, claims).expect("an assertion"),
+        "x-isis-assertion",
+    );
+    let error = verify_isis(&fake, &headers).await.expect_err("refused");
+    assert!(error.is_invalid_token(), "{error}");
 }

@@ -49,7 +49,7 @@ Unless a file says otherwise, the issuer is `https://idp.example.test` with `tok
 
 `sessionId` appears on `id` cases only, `""` when the token has no `sid`.
 
-`caller`: `subject`, `kind` (`user` | `service`), `credential`, `clientId`, `scopes[]`, `groups[]`, `groupsStated`, `person` (null or `{email, emailVerified, name, givenName, familyName, picture}`), `service` (null or `{name, slug, ownerId}`), `actor`, `tokenId`, `expires` and `authTime` (unix seconds, 0 when absent), `acr`.
+`caller`: `subject`, `kind` (`user` | `service`), `credential`, `clientId`, `scopes[]`, `groups[]`, `groupsStated`, `person` (null or `{email, emailVerified, name, givenName, familyName, picture}`), `service` (null or `{name, slug, ownerId}`), `actor`, `tokenId`, `expires` and `authTime` (unix seconds, 0 when absent), `acr`, `amr` (a list of strings, absent when the token has none).
 
 Strings are `""` and lists are `[]` when empty; they are never null or omitted. A user with no person claims has `person: null`. A service has `person: null` and a non-null `service`.
 

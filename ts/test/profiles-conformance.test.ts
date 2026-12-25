@@ -65,6 +65,7 @@ interface ExpectedCaller {
   readonly expires: number;
   readonly authTime: number;
   readonly acr: string;
+  readonly amr?: string[];
 }
 
 interface ConfigurationCase {
@@ -209,6 +210,7 @@ function described(caller: Caller): ExpectedCaller {
     expires: seconds(caller.expiresAt),
     authTime: seconds(caller.authTime),
     acr: caller.acr ?? '',
+    amr: caller.amr === undefined ? undefined : [...caller.amr],
   };
 }
 
