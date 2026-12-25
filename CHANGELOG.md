@@ -4,14 +4,14 @@
 
 ### Changed
 
-- Go, TypeScript and Rust: the gate checks the `htm` and `htu` claims isis now signs into every isis assertion against the request (method, and URL at the public origin with query and fragment ignored, normalised like a DPoP `htu`), and accepts each isis assertion once, keyed by issuer and `jti` in the issuer's replay store and remembered until its `exp` plus the clock leeway, so it cannot be replayed while it still verifies (fail closed when the store cannot record). An assertion with only one of `htm` and `htu` is malformed. Assertions without `htm` and `htu`, from older isis servers, are still accepted without the binding check; replay protection applies to every isis assertion with a `jti`. Neither check applies under a Standard profile, whose gate may send one signed assertion for a whole session.
+- Go, TypeScript and Rust: the gate checks the `htm` and `htu` claims isis now signs into every isis assertion against the request (method, and URL at the public origin with query and fragment ignored, normalised like a DPoP `htu`), and accepts each isis assertion once, keyed by issuer and `jti` in the issuer's replay store and remembered until its `exp` plus the clock leeway has passed, so it cannot be replayed while it still verifies (fail closed when the store cannot record). An assertion with only one of `htm` and `htu` is malformed. Assertions without `htm` and `htu`, from older isis servers, are still accepted without the binding check; replay protection applies to every isis assertion with a `jti`. Neither check applies under a Standard profile, whose gate may send one signed assertion for a whole session.
 - Go, TypeScript and Rust: a Standard profile reads a profile claim of the wrong type (such as a numeric `email`) as absent instead of refusing the token.
 - Go, TypeScript and Rust: the introspection of an inactive token is remembered for 30 seconds (key: SHA-256 of the token, at most 4096 entries), so a repeated inactive token costs one introspection call. Active answers and errors are never cached.
 - Conformance vectors: new `spec/vectors/v1/assertion_binding.json` lists the method and request target each assertion binding must accept.
 - TypeScript: `gate.verify` also takes a request (`Request` or an object with `headers`, `method` and `url`); a bare header source is refused for an isis assertion that carries `htm` or `htu`. `gateMiddleware` and `gate.protect` pass the request.
 - Rust: new `Gate::verify_request(&Parts, peer)`, which `GateLayer` uses. New `TokenFailure::WrongMethod`, `TokenFailure::WrongTarget` and `TokenFailure::Replayed`.
 - Go: `Gate.Verify` and `Gate.Middleware` answer 503 for `ErrReplayUnavailable`.
-- TypeScript: a token is accepted at exactly `exp` plus the clock leeway and refused one millisecond later, as in Go and Rust (it was refused at that instant).
+- TypeScript: the gate and the resource verifier accept a token at exactly `exp` plus the clock leeway and refuse it one millisecond later, as in Go and Rust (they refused it at that instant). ID tokens and other JWTs checked through oauth4webapi still refuse at that instant.
 - Conformance vectors `assertion_positive.json`, `callers.json` and `negative.json` carry `htm` and `htu`.
 
 ### Breaking

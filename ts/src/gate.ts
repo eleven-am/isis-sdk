@@ -62,8 +62,8 @@ export class Gate {
    * and `url`), and a bare header source is refused for such an assertion. One that carries only
    * one of them is malformed, and one that carries neither, from an older isis server, is not
    * bound to a request. Every isis assertion with a `jti` is accepted once, and remembered until
-   * its `exp` plus the clock leeway, as long as the verifier accepts it: a second presentation
-   * fails with `InvalidTokenError`, and a replay store that cannot record it with
+   * its `exp` plus the clock leeway has passed, while the verifier accepts it: a second
+   * presentation fails with `InvalidTokenError`, and a replay store that cannot record it with
    * `ReplayUnavailableError`. Assertions of a standard profile are neither bound nor remembered:
    * the gate in front of the application owns their lifetime.
    */
