@@ -3,16 +3,43 @@ name: Test Go SDK
 on:
   push:
     branches: [main, develop]
-    paths: ["go/**", "spec/**", ".github/workflows/test-go.yml"]
   pull_request:
-    paths: ["go/**", "spec/**", ".github/workflows/test-go.yml"]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  sdk:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      tests: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+      sdk: ${{ github.event_name != 'pull_request' || steps.filter.outputs.sdk == 'true' }}
+      vectors: ${{ github.event_name != 'pull_request' || steps.filter.outputs.vectors == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            sdk:
+              - 'go/**'
+              - 'spec/**'
+              - '.github/workflows/test-go.yml'
+            vectors:
+              - 'spec/**'
+              - '.github/workflows/test-go.yml'
+
+  sdk:
+    needs: changes
+    if: needs.changes.outputs.sdk == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: go
@@ -31,12 +58,17 @@ jobs:
           fi
       - run: go vet ./...
       - run: go vet -tags integration ./...
-      - run: go test -race ./...
+      - if: needs.changes.outputs.tests == 'true'
+        run: go test -race ./...
       - name: Build the examples
+        if: needs.changes.outputs.tests == 'true'
         run: go build ./examples/...
 
   vectors:
+    needs: changes
+    if: needs.changes.outputs.vectors == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: spec/profiles/generator
@@ -45,7 +77,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version-file: spec/profiles/generator/go.mod
-          cache: false
+          cache-dependency-path: spec/profiles/generator/go.mod
       - name: Formatting
         run: |
           unformatted="$(gofmt -l .)"
@@ -54,8 +86,19 @@ jobs:
             exit 1
           fi
       - run: go vet ./...
-      - run: go test ./...
+      - if: needs.changes.outputs.tests == 'true'
+        run: go test ./...
       - name: Committed vectors match the generator
+        if: needs.changes.outputs.tests == 'true'
         run: |
           go run . -out "$RUNNER_TEMP/profiles"
           diff -r -x README.md "$RUNNER_TEMP/profiles" ../v1
+
+  sdk-go-ok:
+    needs: [changes, sdk, vectors]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
