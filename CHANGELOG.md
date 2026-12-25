@@ -11,13 +11,14 @@
 - TypeScript: `gate.verify` also takes a request (`Request` or an object with `headers`, `method` and `url`); a bare header source is refused for an isis assertion that carries `htm` or `htu`. `gateMiddleware` and `gate.protect` pass the request.
 - Rust: new `Gate::verify_request(&Parts, peer)`, which `GateLayer` uses. New `TokenFailure::WrongMethod`, `TokenFailure::WrongTarget` and `TokenFailure::Replayed`.
 - Go: `Gate.Verify` and `Gate.Middleware` answer 503 for `ErrReplayUnavailable`.
-- Go and TypeScript: the issuer refuses a clock leeway below zero; TypeScript also refuses one that is not a finite number of seconds.
+- TypeScript: a token is accepted at exactly `exp` plus the clock leeway and refused one millisecond later, as in Go and Rust (it was refused at that instant).
 - Conformance vectors `assertion_positive.json`, `callers.json` and `negative.json` carry `htm` and `htu`.
 
 ### Breaking
 
 - Rust: `Gate::verify` and `Gate::verify_from_peer` refuse (`TokenFailure::Malformed`) an isis assertion that carries `htm` or `htu`; use `verify_request`. `TokenFailure` has the new variants `WrongMethod`, `WrongTarget` and `Replayed`.
 - TypeScript: `InvalidTokenReason` has the new members `wrong_htm`, `wrong_htu` and `replayed`. `Gate.verify` takes the request (`Request` or an object with `headers`, `method` and `url`) instead of only headers; a bare header source works only for an unbound assertion. `issuer.gate` passes the gate the public origin, issuer and replay store, so a `Gate` constructed by hand needs them.
+- Go and TypeScript: the issuer refuses a clock leeway below zero, and TypeScript one that is not a finite number of seconds; a TypeScript leeway of NaN used to switch the expiry check off.
 - Go, TypeScript and Rust: an isis assertion is accepted once, so verify each request once and read the caller from the context afterwards; verifying the same request twice is refused as a replay.
 
 ## 0.6.1

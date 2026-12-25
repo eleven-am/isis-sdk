@@ -141,7 +141,7 @@ describe('gate replay retention', () => {
   test.each([
     ['default leeway', undefined, 30],
     ['custom leeway', 45, 45],
-  ])('remembers an assertion until exp plus the %s', async (_name, configured, leeway) => {
+  ])('remembers an assertion past exp plus the %s', async (_name, configured, leeway) => {
     const remembered: Date[] = [];
     const replayStore = {
       remember: (_key: string, expiresAt: Date) => {
@@ -154,7 +154,8 @@ describe('gate replay retention', () => {
     );
     const assertion = await fake.assertionFor(ORIGIN, userCaller());
     await gate.verify(gateRequest(assertion));
-    expect(remembered.map((at) => at.getTime() / 1000)).toEqual([expiryOf(assertion) + leeway]);
+    const lastAccepted = (expiryOf(assertion) + leeway) * 1000;
+    expect(remembered.map((at) => at.getTime())).toEqual([lastAccepted + 1]);
   });
 
   test('refuses a replay up to the last instant the verifier accepts', async () => {
@@ -164,10 +165,10 @@ describe('gate replay retention', () => {
     const { fake, gate } = await newGate({ now: clock.now, leewaySeconds: leeway, replayStore });
     const assertion = await fake.assertionFor(ORIGIN, userCaller());
     await gate.verify(gateRequest(assertion));
-    const refusedFrom = (expiryOf(assertion) + leeway) * 1000;
+    const lastAccepted = (expiryOf(assertion) + leeway) * 1000;
     for (const [label, instant] of [
-      ['a second before', refusedFrom - 1000],
-      ['a millisecond before', refusedFrom - 1],
+      ['a second before', lastAccepted - 1000],
+      ['exactly at', lastAccepted],
     ] as const) {
       clock.advance(instant - clock.now().getTime());
       await expect(gate.verify(gateRequest(assertion)), label).rejects.toMatchObject({
