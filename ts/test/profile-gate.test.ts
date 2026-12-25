@@ -96,3 +96,18 @@ describe('profile claims that are not strings', () => {
     expect(plain.person?.email).toBe('ada@example.com');
   });
 });
+
+describe('gate assertion reuse under the standard profile', () => {
+  test('accepts the same assertion on every request', async () => {
+    const { fake, issuer } = await connected(pomerium(), { signingAlgorithm: 'ES256' });
+    const gate = issuer.gate('app.example.com');
+    const assertion = await fake.standardAssertion({
+      audience: 'app.example.com',
+      type: '',
+      claims: { sub: 'user-9' },
+    });
+    const headers = new Headers({ [POMERIUM_HEADER]: assertion });
+    await expect(gate.verify(headers)).resolves.toMatchObject({ subject: 'user-9' });
+    await expect(gate.verify(headers)).resolves.toMatchObject({ subject: 'user-9' });
+  });
+});

@@ -72,3 +72,58 @@ describe('gate replay protection', () => {
     );
   });
 });
+
+describe('gate binding edge cases', () => {
+  test.each([
+    ['htm only', { htm: 'GET' }],
+    ['htu only', { htu: LIBRARY }],
+  ])('refuses an assertion bound by %s as malformed', async (_name, binding) => {
+    const fake = await FakeIssuer.create();
+    const gate = (await fake.connect()).gate(ORIGIN);
+    const assertion = await fake.sign('isis-assertion+jwt', {
+      ...fake.standardClaims(ORIGIN, 60),
+      sub: 'user-1',
+      credential: 'session',
+      subject_type: 'user',
+      ...binding,
+    });
+    await expect(gate.verify(requestTo('GET', LIBRARY, assertion))).rejects.toMatchObject({
+      reason: 'malformed',
+    });
+  });
+
+  test('distinguishes the wrong method from the wrong URL', async () => {
+    const { fake, gate } = await newGate();
+    const bound = { method: 'GET', url: LIBRARY };
+    const method = await fake.assertionBoundTo(ORIGIN, userCaller(), bound);
+    await expect(gate.verify(requestTo('POST', LIBRARY, method))).rejects.toMatchObject({
+      reason: 'wrong_htm',
+    });
+    const target = await fake.assertionBoundTo(ORIGIN, userCaller(), bound);
+    await expect(gate.verify(requestTo('GET', `${ORIGIN}/admin`, target))).rejects.toMatchObject({
+      reason: 'wrong_htu',
+    });
+  });
+
+  test('reads a header map that names headers, method and url as headers', async () => {
+    const { fake, gate } = await newGate();
+    const assertion = await fake.assertionFor(ORIGIN, userCaller());
+    await expect(
+      gate.verify({ headers: 'x', method: 'GET', url: '/', 'x-isis-assertion': assertion }),
+    ).resolves.toMatchObject({ subject: 'user-1' });
+    await expect(gate.verify({ headers: 'x', method: 'GET', url: '/' })).rejects.toMatchObject({
+      name: 'NoCredentialError',
+    });
+  });
+
+  test('a fetch Request upper-cases a standard method before the gate sees it', async () => {
+    const { fake, gate } = await newGate();
+    const assertion = await fake.assertionBoundTo(ORIGIN, userCaller(), {
+      method: 'GET',
+      url: LIBRARY,
+    });
+    await expect(gate.verify(requestTo('get', LIBRARY, assertion))).resolves.toMatchObject({
+      subject: 'user-1',
+    });
+  });
+});

@@ -3,16 +3,17 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use futures_util::future::BoxFuture;
 use http::request::Parts;
 use http::{Method, Request};
-use isis_sdk::testing::FakeIssuer;
+use isis_sdk::testing::{FakeIssuer, TYPE_ASSERTION};
 use isis_sdk::{
-    Caller, Credential, Error, Gate, IssuerOptions, ReplayError, ReplayStore, SubjectKind,
-    TokenFailure,
+    Caller, Credential, Error, Gate, IssuerOptions, Profile, ReplayError, ReplayStore,
+    StandardProfile, SubjectKind, TokenFailure,
 };
+use serde_json::json;
 
 const AUDIENCE: &str = "https://app.sdk.test";
 const LIBRARY: &str = "https://app.sdk.test/library";
@@ -185,5 +186,69 @@ async fn the_method_is_compared_case_sensitively() {
         .verify_request(&request_to(method, "/library", &assertion), None)
         .await
         .expect_err("refused");
-    assert_eq!(error.token_failure(), Some(TokenFailure::WrongBinding));
+    assert_eq!(error.token_failure(), Some(TokenFailure::WrongMethod));
+}
+
+#[tokio::test]
+async fn a_wrong_url_is_told_apart_from_a_wrong_method() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(&fake, IssuerOptions::new()).await;
+    let assertion = fake
+        .assertion_bound_to(AUDIENCE, &user(), "GET", LIBRARY)
+        .expect("an assertion");
+    let error = gate
+        .verify_request(&request_to(Method::GET, "/admin", &assertion), None)
+        .await
+        .expect_err("refused");
+    assert_eq!(error.token_failure(), Some(TokenFailure::WrongTarget));
+}
+
+#[tokio::test]
+async fn gate_refuses_an_assertion_bound_by_only_one_claim() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_with(&fake, IssuerOptions::new()).await;
+    for (claim, value) in [("htm", "GET"), ("htu", LIBRARY)] {
+        let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
+        claims.insert("sub".to_owned(), json!("user-1"));
+        claims.insert("credential".to_owned(), json!("session"));
+        claims.insert("subject_type".to_owned(), json!("user"));
+        claims.insert(claim.to_owned(), json!(value));
+        let assertion = fake.sign(TYPE_ASSERTION, claims).expect("an assertion");
+        let error = gate
+            .verify_request(&request_to(Method::GET, "/library", &assertion), None)
+            .await
+            .expect_err("refused");
+        assert_eq!(
+            error.token_failure(),
+            Some(TokenFailure::Malformed),
+            "{claim}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_standard_gate_accepts_the_same_assertion_on_every_request() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let profile = Profile::standard(StandardProfile {
+        access_token_types: Some(vec!["JWT".to_owned()]),
+        assertion_type: "JWT".to_owned(),
+        assertion_header: "x-assertion".to_owned(),
+        ..StandardProfile::default()
+    })
+    .expect("a profile");
+    let gate = gate_with(&fake, IssuerOptions::new().profile(profile)).await;
+    let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
+    claims.insert("sub".to_owned(), json!("user-1"));
+    let assertion = fake.sign("JWT", claims).expect("an assertion");
+    let (parts, ()) = Request::builder()
+        .uri("/")
+        .header("x-assertion", assertion)
+        .body(())
+        .expect("a request")
+        .into_parts();
+    for attempt in 1..=2 {
+        if let Err(error) = gate.verify_request(&parts, None).await {
+            panic!("request {attempt}: {error:?}");
+        }
+    }
 }

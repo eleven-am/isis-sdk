@@ -134,9 +134,10 @@ impl Gate {
     /// Verifies the assertion in `request` and returns the caller it describes. `peer` is the
     /// address the connection came from; it is checked first when the gate has trusted proxies.
     ///
-    /// An assertion that carries `htm` or `htu` must match the method of `request` and its URL at
+    /// An isis assertion that carries `htm` and `htu` must match the method of `request` and its URL at
     /// the application's public origin (the audience), query and fragment ignored. One that
-    /// carries neither, from an older isis server, is not bound to a request. Every assertion with
+    /// carries only one is malformed, and one that carries neither, from an older isis server, is not
+    /// bound to a request. Every isis assertion with
     /// a `jti` is accepted once.
     ///
     /// # Errors
@@ -144,7 +145,7 @@ impl Gate {
     /// Returns [`Error::UntrustedSource`] when the gate has trusted proxies and `peer` is not in
     /// one, [`Error::NoCredential`] when the assertion header is absent or empty,
     /// [`Error::KeysUnavailable`] when the issuer keys cannot be read, [`Error::InvalidToken`]
-    /// when the assertion is refused (including [`TokenFailure::WrongBinding`](crate::TokenFailure::WrongBinding)
+    /// when the assertion is refused (including [`TokenFailure::WrongMethod`](crate::TokenFailure::WrongMethod), [`TokenFailure::WrongTarget`](crate::TokenFailure::WrongTarget)
     /// and [`TokenFailure::Replayed`](crate::TokenFailure::Replayed)), [`Error::ReplayUnavailable`]
     /// when the replay store cannot record it, and [`Error::CrossOrigin`] when the gate has
     /// session origins and the `Origin` header of a session caller is not one of them.
@@ -173,8 +174,10 @@ impl Gate {
         }
         let profile = self.issuer.profile();
         let payload = self.verifier.verify(assertion).await?;
-        check_binding(&payload, request, &self.public_origin)?;
-        remember(self.issuer.replays(), self.issuer.url(), &payload).await?;
+        if !profile.is_standard() {
+            check_binding(&payload, request, &self.public_origin)?;
+            remember(self.issuer.replays(), self.issuer.url(), &payload).await?;
+        }
         let caller =
             CallerClaims::decode(profile, payload)?.caller(profile, profile.gate_credential())?;
         self.checks.check_origin(headers, &caller)?;

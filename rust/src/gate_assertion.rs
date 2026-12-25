@@ -14,7 +14,7 @@ use crate::target::normalized_target;
 /// sees it at `public_origin`.
 ///
 /// An assertion carrying neither claim, from an older isis server, is not bound and passes. One
-/// carrying either needs a `request` to compare with; without one it is refused.
+/// carrying only one of them is malformed, and one carrying both needs a `request` to compare with; without one it is refused.
 pub(crate) fn check_binding(
     payload: &Map<String, Value>,
     request: Option<&Parts>,
@@ -34,10 +34,16 @@ pub(crate) fn check_binding(
     };
     let claimed = normalized_target(target);
     let actual = normalized_target(&format!("{public_origin}{}", request.uri.path()));
-    if method != request.method.as_str() || claimed.is_empty() || claimed != actual {
+    if method != request.method.as_str() {
         return Err(Error::token(
-            TokenFailure::WrongBinding,
-            "the assertion is for another request",
+            TokenFailure::WrongMethod,
+            "the assertion is for another method",
+        ));
+    }
+    if claimed.is_empty() || claimed != actual {
+        return Err(Error::token(
+            TokenFailure::WrongTarget,
+            "the assertion is for another URL",
         ));
     }
     Ok(())

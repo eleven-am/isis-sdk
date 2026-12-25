@@ -88,8 +88,10 @@ pub enum TokenFailure {
     UnboundDpop,
     /// The token binding disagrees with the introspection result.
     BindingDisagrees,
-    /// The assertion is bound to another request than the one it was presented with.
-    WrongBinding,
+    /// The assertion is bound to another method than the request it was presented with.
+    WrongMethod,
+    /// The assertion is bound to another URL than the request it was presented with.
+    WrongTarget,
     /// The assertion was presented before.
     Replayed,
     /// The DPoP proof was refused.
@@ -118,7 +120,8 @@ impl fmt::Display for TokenFailure {
             }
             Self::UnboundDpop => "the DPoP scheme was used with a token that is not bound to a key",
             Self::BindingDisagrees => "the token binding disagrees with the introspection result",
-            Self::WrongBinding => "the assertion is for another request",
+            Self::WrongMethod => "the assertion is for another method",
+            Self::WrongTarget => "the assertion is for another URL",
             Self::Replayed => "the assertion has been used before",
             Self::DpopProof(reason) => {
                 return write!(formatter, "invalid DPoP proof ({})", reason.as_str());

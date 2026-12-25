@@ -66,15 +66,17 @@ export class Gate {
    */
   async verify(source: HeaderSource | ResourceRequest, peer?: string): Promise<Caller> {
     this.#checks.checkPeer(peer);
-    const assertion = readHeader(headersOf(source), this.#header);
+    const assertion = readHeader(headerSourceOf(source), this.#header);
     if (assertion === undefined || assertion === '') {
       throw new NoCredentialError();
     }
     const claims = await this.#verifier.verify(assertion);
-    this.#checkBinding(claims, source);
-    await this.#rememberAssertion(claims);
+    if (this.#profile.name === 'isis') {
+      this.#checkBinding(claims, source);
+      await this.#rememberAssertion(claims);
+    }
     const caller = callerFromClaims(claims, this.#profile, this.#profile.gateCredential);
-    this.#checks.checkOrigin(headersOf(source), caller);
+    this.#checks.checkOrigin(headerSourceOf(source), caller);
     return caller;
   }
 
@@ -152,14 +154,20 @@ export class Gate {
 }
 
 function requestOf(source: HeaderSource | ResourceRequest): ResourceRequest | undefined {
-  return 'headers' in source &&
-    'method' in source &&
-    typeof source.method === 'string' &&
-    typeof source.url === 'string'
+  if (source instanceof Headers) {
+    return undefined;
+  }
+  const { headers, method, url } = source as Partial<ResourceRequest>;
+  const isRequest = source instanceof Request || headers instanceof Headers || isHeaderMap(headers);
+  return isRequest && typeof method === 'string' && typeof url === 'string'
     ? (source as ResourceRequest)
     : undefined;
 }
 
-function headersOf(source: HeaderSource | ResourceRequest): HeaderSource {
+function isHeaderMap(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function headerSourceOf(source: HeaderSource | ResourceRequest): HeaderSource {
   return requestOf(source)?.headers ?? (source as HeaderSource);
 }

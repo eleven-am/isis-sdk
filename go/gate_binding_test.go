@@ -9,6 +9,7 @@ import (
 	"time"
 
 	isis "github.com/eleven-am/isis-sdk/go"
+	"github.com/eleven-am/isis-sdk/go/isistest"
 )
 
 func boundRequest(method, target, assertion string) *http.Request {
@@ -71,5 +72,34 @@ func TestGateFailsClosedWhenTheReplayStoreIsFull(t *testing.T) {
 	_, err := gateOf(t, w.issuer, origin).Verify(gateRequest(w.fake.AssertionFor(origin, userCaller())))
 	if !errors.Is(err, isis.ErrReplayUnavailable) {
 		t.Fatalf("err = %v, want ErrReplayUnavailable", err)
+	}
+}
+
+func TestGateRefusesAnAssertionBoundByOnlyOneClaim(t *testing.T) {
+	w := newWorld(t)
+	for name, claim := range map[string][2]string{
+		"htm only": {"htm", http.MethodGet},
+		"htu only": {"htu", origin + "/library"},
+	} {
+		claims := w.fake.StandardClaims(origin, time.Minute)
+		claims["sub"], claims["credential"], claims["subject_type"] = "user-1", "session", "user"
+		claims[claim[0]] = claim[1]
+		_, err := gateOf(t, w.issuer, origin).Verify(boundRequest(http.MethodGet, origin+"/library", w.fake.Sign(isistest.TypeAssertion, claims)))
+		if !errors.Is(err, isis.ErrInvalidToken) {
+			t.Errorf("%s: err = %v, want ErrInvalidToken", name, err)
+		}
+	}
+}
+
+func TestStandardGateAcceptsTheSameAssertionOnEveryRequest(t *testing.T) {
+	w := newWorldWith(t, nil, isis.WithProfile(pomeriumProfile(t)))
+	gate := gateOf(t, w.issuer, "app.example.com")
+	assertion := w.fake.StandardAssertion("", "app.example.com", map[string]any{"sub": "user-1"})
+	for attempt := 1; attempt <= 2; attempt++ {
+		request := httptest.NewRequest(http.MethodGet, origin+"/", nil)
+		request.Header.Set(pomeriumHeader, assertion)
+		if _, err := gate.Verify(request); err != nil {
+			t.Fatalf("request %d: %v", attempt, err)
+		}
 	}
 }

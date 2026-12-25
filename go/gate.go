@@ -52,11 +52,13 @@ func (issuer *Issuer) Gate(audience string, options ...GateOption) (*Gate, error
 	}, nil
 }
 
-// Verify returns the caller the request's assertion describes. An assertion that carries htm or htu
-// must match the request's method and its URL at the application's public origin (query and fragment
-// ignored); one that carries neither, from an older isis server, is not bound to a request. Every
-// assertion with a jti is accepted once: a second presentation fails with ErrInvalidToken, and a
-// replay store that cannot record it with ErrReplayUnavailable. With WithTrustedProxies it first
+// Verify returns the caller the request's assertion describes. An isis assertion that carries htm
+// and htu must match the request's method and its URL at the application's public origin (query and
+// fragment ignored); one that carries only one of them is malformed, and one that carries neither,
+// from an older isis server, is not bound to a request. Every isis assertion with a jti is accepted
+// once: a second presentation fails with ErrInvalidToken, and a replay store that cannot record it
+// with ErrReplayUnavailable. Assertions of a Standard profile are neither bound nor remembered:
+// the gate in front of the application owns their lifetime. With WithTrustedProxies it first
 // refuses a request whose peer is outside the listed prefixes (ErrUntrustedSource); with
 // WithSessionOrigins it refuses a session caller whose Origin header is not an allowed origin
 // (ErrCrossOrigin).
@@ -76,11 +78,13 @@ func (gate *Gate) Verify(request *http.Request) (Caller, error) {
 	if err != nil {
 		return Caller{}, err
 	}
-	if err := gate.checkBinding(claims, request); err != nil {
-		return Caller{}, err
-	}
-	if err := gate.rememberAssertion(request.Context(), claims); err != nil {
-		return Caller{}, err
+	if !gate.profile.isStandard() {
+		if err := gate.checkBinding(claims, request); err != nil {
+			return Caller{}, err
+		}
+		if err := gate.rememberAssertion(request.Context(), claims); err != nil {
+			return Caller{}, err
+		}
 	}
 	caller, err := claims.caller(gate.profile, gate.profile.gateCredential())
 	if err != nil {
@@ -94,7 +98,7 @@ func (gate *Gate) Verify(request *http.Request) (Caller, error) {
 
 // Middleware verifies each request with Verify and calls next with the caller in the request
 // context (ContextWithCaller). A failure is answered without calling next: 403 for ErrUntrustedSource
-// and ErrCrossOrigin, 503 for ErrKeysUnavailable, 401 otherwise.
+// and ErrCrossOrigin, 503 for ErrKeysUnavailable and ErrReplayUnavailable, 401 otherwise.
 func (gate *Gate) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		caller, err := gate.Verify(request)
@@ -118,11 +122,14 @@ func refusalStatus(err error, rejected int) int {
 }
 
 func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error {
-	if claims.Method != nil && *claims.Method != request.Method {
-		return fmt.Errorf("%w: the assertion is for another method", ErrInvalidToken)
-	}
-	if claims.Target == nil {
+	if claims.Method == nil && claims.Target == nil {
 		return nil
+	}
+	if claims.Method == nil || claims.Target == nil {
+		return fmt.Errorf("%w: malformed: the assertion is bound to a request", ErrInvalidToken)
+	}
+	if *claims.Method != request.Method {
+		return fmt.Errorf("%w: the assertion is for another method", ErrInvalidToken)
 	}
 	claimed := normalizedTarget(*claims.Target)
 	if claimed == "" || claimed != normalizedTarget(gate.target(request)) {
