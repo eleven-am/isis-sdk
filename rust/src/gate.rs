@@ -26,6 +26,7 @@ pub struct Gate {
     header: HeaderName,
     checks: GateChecks,
     public_origin: String,
+    public_path_prefix: String,
 }
 
 impl Issuer {
@@ -59,6 +60,7 @@ impl Issuer {
             ),
             header,
             checks: GateChecks::default(),
+            public_path_prefix: String::new(),
             public_origin: Address::parse(audience)
                 .map(|address| address.origin())
                 .unwrap_or_default(),
@@ -67,6 +69,28 @@ impl Issuer {
 }
 
 impl Gate {
+    /// Restores a fixed path prefix removed by a trusted proxy before comparing `htu`.
+    /// For example, `/apps/books` maps an incoming `/library` to `/apps/books/library`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Configuration`] unless the prefix starts with a slash and
+    /// contains only nonempty, unreserved ASCII segments other than `.` and `..`.
+    pub fn with_public_path_prefix(mut self, prefix: &str) -> Result<Self, Error> {
+        if !prefix.strip_prefix('/').is_some_and(|path| {
+            path.split('/').all(|segment| {
+                !matches!(segment, "" | "." | "..")
+                    && segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
+            })
+        }) {
+            return Err(Error::configuration("invalid public path prefix"));
+        }
+        self.public_path_prefix = prefix.to_owned();
+        Ok(self)
+    }
+
     /// Refuses a request whose peer address is outside `prefixes` with [`Error::UntrustedSource`].
     /// Behind a load balancer the peer is the balancer, so list it as well as the gate. An
     /// IPv4-mapped IPv6 prefix is not allowed: list IPv4 prefixes as IPv4. The peer
@@ -106,6 +130,7 @@ impl Gate {
 
     /// Verifies the assertion in `headers` and returns the caller it describes, for a caller that
     /// has no request to compare it with and no peer address.
+    /// Only Standard profiles can use this method. It refuses every isis assertion.
     ///
     /// # Errors
     ///
@@ -117,8 +142,8 @@ impl Gate {
     /// Verifies the assertion in `headers` and returns the caller it describes. `peer` is the
     /// address the connection came from; it is checked first when the gate has trusted proxies.
     ///
-    /// An isis assertion bound to a request (see [`Gate::verify_request`]) cannot be checked from
-    /// headers alone and is refused with
+    /// Only Standard profiles can use this method. Use [`Gate::verify_request`] for isis.
+    /// This method refuses every isis assertion with
     /// [`TokenFailure::Malformed`](crate::TokenFailure::Malformed).
     ///
     /// # Errors
@@ -135,10 +160,9 @@ impl Gate {
     /// Verifies the assertion in `request` and returns the caller it describes. `peer` is the
     /// address the connection came from; it is checked first when the gate has trusted proxies.
     ///
-    /// An isis assertion that carries `htm` and `htu` must match the method of `request` and its
-    /// URL at the application's public origin (the audience), query and fragment ignored. One that
-    /// carries only one is malformed, and one that carries neither, from an older isis server, is
-    /// not bound to a request. Every isis assertion with a `jti` is accepted once: it is remembered
+    /// An isis assertion requires a nonempty `jti`, the exact request method in
+    /// `htm` and the public URL in `htu` (excluding query and fragment).
+    /// The replay store remembers each issuer and ID once
     /// until its `exp` plus the clock leeway has passed, as long as the verifier would accept it, so
     /// a second presentation is refused as
     /// [`TokenFailure::Replayed`](crate::TokenFailure::Replayed).
@@ -180,7 +204,12 @@ impl Gate {
         let profile = self.issuer.profile();
         let payload = self.verifier.verify(assertion).await?;
         if !profile.is_standard() {
-            check_binding(&payload, request, &self.public_origin)?;
+            check_binding(
+                &payload,
+                request,
+                &self.public_origin,
+                &self.public_path_prefix,
+            )?;
             remember(
                 self.issuer.replays(),
                 self.issuer.url(),

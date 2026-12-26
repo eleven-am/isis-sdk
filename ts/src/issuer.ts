@@ -28,6 +28,7 @@ import type { VerifierContext } from './jwt.js';
 export interface IssuerOptions {
   readonly fetch?: FetchLike;
   readonly timeoutMs?: number;
+  /** Clock tolerance in seconds from zero to 30 inclusive. Defaults to 30. */
   readonly leewaySeconds?: number;
   readonly now?: () => Date;
   readonly keyMaxAgeMs?: number;
@@ -54,7 +55,8 @@ export interface IssuerMetadata {
   readonly introspectionEndpointAuthMethods?: readonly string[];
 }
 
-const DEFAULT_LEEWAY_SECONDS = 30;
+const MAX_LEEWAY_SECONDS = 30;
+const DEFAULT_LEEWAY_SECONDS = MAX_LEEWAY_SECONDS;
 
 export class Issuer implements VerifierContext {
   readonly url: string;
@@ -243,9 +245,13 @@ function resolveSettings(options: IssuerOptions) {
     profile: options.profile ?? PROFILE_ISIS,
     replayStore: options.replayStore,
   };
-  if (!Number.isFinite(settings.leewaySeconds) || settings.leewaySeconds < 0) {
+  if (
+    !Number.isFinite(settings.leewaySeconds) ||
+    settings.leewaySeconds < 0 ||
+    settings.leewaySeconds > MAX_LEEWAY_SECONDS
+  ) {
     throw new IsisError(
-      `isis: the clock leeway must be a finite number of seconds, zero or more, not ${settings.leewaySeconds}`,
+      `isis: the clock leeway must be between zero and 30 seconds, got ${settings.leewaySeconds}`,
     );
   }
   if (!(settings.profile instanceof Profile)) {

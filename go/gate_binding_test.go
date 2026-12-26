@@ -57,13 +57,6 @@ func TestGateRefusesAnAssertionPresentedTwice(t *testing.T) {
 	}
 }
 
-func TestGateAcceptsAnAssertionWithoutBinding(t *testing.T) {
-	w := newWorld(t)
-	if _, err := gateOf(t, w.issuer, origin).Verify(boundRequest(http.MethodPost, origin+"/anything", w.fake.AssertionFor(origin, userCaller()))); err != nil {
-		t.Fatal(err)
-	}
-}
-
 type fullStore struct{}
 
 func (fullStore) Remember(context.Context, string, time.Time) (bool, error) {
@@ -124,7 +117,7 @@ func assertionExpiry(t *testing.T, assertion string) time.Time {
 }
 
 func TestGateRemembersAnAssertionThroughTheClockLeeway(t *testing.T) {
-	for name, leeway := range map[string]time.Duration{"default": 30 * time.Second, "custom": 45 * time.Second} {
+	for name, leeway := range map[string]time.Duration{"default": 30 * time.Second, "custom": 15 * time.Second} {
 		t.Run(name, func(t *testing.T) {
 			store := &scriptedReplays{fresh: true}
 			options := []isis.Option{isis.WithReplayStore(store)}
@@ -145,7 +138,7 @@ func TestGateRemembersAnAssertionThroughTheClockLeeway(t *testing.T) {
 }
 
 func TestGateRefusesAReplayUpToTheLastInstantTheVerifierAccepts(t *testing.T) {
-	const leeway = 45 * time.Second
+	const leeway = 15 * time.Second
 	clock := newManualClock()
 	w := newWorld(t, isis.WithClock(clock.Now), isis.WithLeeway(leeway), isis.WithReplayStore(isis.NewCappedReplayStore(16, clock.Now)))
 	assertion := w.fake.AssertionFor(origin, userCaller())
@@ -161,6 +154,96 @@ func TestGateRefusesAReplayUpToTheLastInstantTheVerifierAccepts(t *testing.T) {
 		clock.Advance(instant.Sub(clock.Now()))
 		if _, err := gate.Verify(gateRequest(assertion)); !errors.Is(err, isis.ErrInvalidToken) {
 			t.Errorf("%s the last accepted instant: err = %v, want ErrInvalidToken", name, err)
+		}
+	}
+}
+
+func TestStrictGateClaims(t *testing.T) {
+	w := newWorld(t)
+	gate := gateOf(t, w.issuer, origin)
+	for _, missing := range []string{"htm", "htu", "both", "jti", "empty jti", "empty htm"} {
+		t.Run(missing, func(t *testing.T) {
+			claims := w.fake.StandardClaims(origin, time.Minute)
+			claims["sub"], claims["credential"], claims["subject_type"] = "user-1", "session", "user"
+			claims["htm"], claims["htu"] = "GET", origin+"/"
+			switch missing {
+			case "both":
+				delete(claims, "htm")
+				delete(claims, "htu")
+			case "empty htm":
+				claims["htm"] = ""
+			case "empty jti":
+				claims["jti"] = ""
+			default:
+				delete(claims, missing)
+			}
+			if _, err := gate.Verify(gateRequest(w.fake.Sign(isistest.TypeAssertion, claims))); !errors.Is(err, isis.ErrMalformed) {
+				t.Fatalf("got %v, want malformed token", err)
+			}
+		})
+	}
+}
+
+func TestStrictLeeway(t *testing.T) {
+	metadata := isis.IssuerMetadata{Issuer: "https://auth.example.test", JWKSURI: "https://auth.example.test/jwks"}
+	for _, duration := range []time.Duration{0, 30 * time.Second, 30*time.Second + time.Nanosecond} {
+		_, err := isis.NewIssuer(metadata, isis.WithLeeway(duration))
+		if duration > 30*time.Second {
+			if err == nil || !strings.Contains(err.Error(), "clock leeway must be between zero and 30 seconds") {
+				t.Fatalf("got %v, want clock leeway configuration error", err)
+			}
+		} else if err != nil {
+			t.Errorf("leeway %s, error %v", duration, err)
+		}
+	}
+}
+
+func TestGatePublicPathPrefix(t *testing.T) {
+	w := newWorld(t)
+	for _, bad := range []string{"", "/", "//foreign", "/a/", "/a/../b", "/a?b", "/a#x", "/a%2fb", "relative"} {
+		if _, err := w.issuer.Gate(origin, isis.WithPublicPathPrefix(bad)); err == nil {
+			t.Errorf("accepted invalid prefix %q", bad)
+		}
+	}
+	gate := gateWith(t, w, isis.WithPublicPathPrefix("/apps/books"))
+	for _, tc := range []struct {
+		path, target string
+		accept       bool
+	}{
+		{"/library?x=1", "/apps/books/library", true},
+		{"/library", "/library", false},
+		{"/library", "/apps/books/other", false},
+		{"/", "/apps/books", true},
+		{"/", "/apps/books/", false},
+		{"/../admin", "/apps/admin", false},
+		{"/%2e%2e/admin", "/apps/admin", false},
+		{"library", "/apps/bookslibrary", false},
+	} {
+		t.Run(tc.path+" to "+tc.target, func(t *testing.T) {
+			token := w.fake.AssertionBoundTo(origin, userCaller(), "GET", origin+tc.target)
+			req := boundRequest("GET", "/", token)
+			req.RequestURI = tc.path
+			req.Header.Set("X-Forwarded-Prefix", "/untrusted")
+			_, err := gate.Verify(req)
+			if tc.accept {
+				if err != nil {
+					t.Fatalf("got %v, want success", err)
+				}
+			} else if !errors.Is(err, isis.ErrInvalidToken) || errors.Is(err, isis.ErrMalformed) {
+				t.Fatalf("got %v, want target mismatch", err)
+			}
+		})
+	}
+}
+
+func TestGateFullReplayCacheReturns503(t *testing.T) {
+	w := newWorld(t, isis.WithReplayStore(isis.NewCappedReplayStore(1, time.Now)))
+	handler := gateOf(t, w.issuer, origin).Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	for _, want := range []int{204, 503} {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, gateRequest(w.fake.AssertionBoundTo(origin, userCaller(), "GET", origin+"/")))
+		if rr.Code != want {
+			t.Fatalf("status %d, want %d", rr.Code, want)
 		}
 	}
 }

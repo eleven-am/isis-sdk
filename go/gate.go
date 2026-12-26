@@ -42,7 +42,7 @@ func (issuer *Issuer) Gate(audience string, options ...GateOption) (*Gate, error
 		public = &url.URL{}
 	}
 	return &Gate{
-		target:    publicTargetOf(nil, public),
+		target:    publicTargetOf(nil, public, checks.prefix),
 		replays:   issuer.replays,
 		issuerURL: issuer.url,
 		verifier:  issuer.typedVerifier(profile.gateAudience(audience), profile.assertionType),
@@ -52,14 +52,12 @@ func (issuer *Issuer) Gate(audience string, options ...GateOption) (*Gate, error
 	}, nil
 }
 
-// Verify returns the caller the request's assertion describes. An isis assertion that carries htm
-// and htu must match the request's method and its URL at the application's public origin (query and
-// fragment ignored); one that carries only one of them is malformed, and one that carries neither,
-// from an older isis server, is not bound to a request. Every isis assertion with a jti is accepted
-// once, and remembered until its exp plus the clock leeway, as long as the verifier would accept it:
-// a second presentation fails with ErrInvalidToken, and a replay store that cannot record it with
-// ErrReplayUnavailable. Assertions of a Standard profile are neither bound nor remembered:
-// the gate in front of the application owns their lifetime. With WithTrustedProxies it first
+// Verify returns the caller the assertion describes. Every isis assertion requires
+// htm and htu matching the method and public URL, ignoring query and fragment.
+// Its nonempty jti is remembered through exp plus the configured leeway.
+// A second presentation fails with ErrInvalidToken. A replay store failure
+// returns ErrReplayUnavailable. The upstream gate owns the lifetime of Standard
+// assertions, which bypass binding and replay. WithTrustedProxies first
 // refuses a request whose peer is outside the listed prefixes (ErrUntrustedSource); with
 // WithSessionOrigins it refuses a session caller whose Origin header is not an allowed origin
 // (ErrCrossOrigin).
@@ -123,11 +121,8 @@ func refusalStatus(err error, rejected int) int {
 }
 
 func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error {
-	if claims.Method == nil && claims.Target == nil {
-		return nil
-	}
-	if claims.Method == nil || claims.Target == nil {
-		return fmt.Errorf("%w: malformed: the assertion carries only one of htm and htu", ErrInvalidToken)
+	if claims.Method == nil || *claims.Method == "" || claims.Target == nil {
+		return fmt.Errorf("%w: the assertion needs htm and htu", ErrMalformed)
 	}
 	if *claims.Method != request.Method {
 		return fmt.Errorf("%w: the assertion is for another method", ErrInvalidToken)
@@ -143,7 +138,7 @@ func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error
 // its exp, so that no instant at which it still verifies lets a replay in.
 func (gate *Gate) rememberAssertion(ctx context.Context, claims callerClaims) error {
 	if claims.TokenID == "" {
-		return nil
+		return fmt.Errorf("%w: the assertion needs a nonempty jti", ErrMalformed)
 	}
 	fresh, err := gate.replays.Remember(ctx, "assertion\n"+gate.issuerURL+"\n"+claims.TokenID, gate.verifier.refusedFrom(claims.Expiry.Time()))
 	if err != nil {

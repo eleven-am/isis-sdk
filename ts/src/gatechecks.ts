@@ -9,6 +9,12 @@ import type { IpPrefix } from './netprefix.js';
 /** Optional checks a gate applies on top of verifying the assertion. */
 export interface GateOptions {
   /**
+   * Fixed path removed by a proxy or router, such as /apps/books. Omit the trailing slash.
+   * The incoming path / maps to the prefix itself. Relative paths and dot segments
+   * visible to the verifier fail with `wrong_htu`. Standard profiles ignore the prefix.
+   */
+  readonly publicPathPrefix?: string;
+  /**
    * Network prefixes (CIDR, for example `10.0.0.0/8`) the request's peer address must lie in.
    * Any other peer, or a missing peer, fails with `UntrustedSourceError`. The peer is passed to
    * `Gate.verify`, `Gate.protect` or `gateMiddleware`. Behind a load balancer the peer is the
@@ -28,12 +34,28 @@ export interface GateOptions {
   readonly sessionOrigins?: readonly string[];
 }
 
+function publicPathPrefix(prefix: string | undefined): string {
+  if (prefix === undefined) return '';
+  const valid =
+    prefix.startsWith('/') &&
+    prefix
+      .slice(1)
+      .split('/')
+      .every(
+        (segment) => segment !== '.' && segment !== '..' && /^[A-Za-z0-9._~-]+$/.test(segment),
+      );
+  if (!valid) throw new IsisError('isis: invalid public path prefix');
+  return prefix;
+}
+
 /** The gate checks a `GateOptions` turns on. */
 export class GateChecks {
+  readonly publicPathPrefix: string;
   readonly #proxies: readonly IpPrefix[] | undefined;
   readonly #origins: readonly string[] | undefined;
 
   constructor(options: GateOptions = {}) {
+    this.publicPathPrefix = publicPathPrefix(options.publicPathPrefix);
     this.#proxies = nonEmpty('trustedProxies', options.trustedProxies)?.map(parsePrefix);
     const origins = nonEmpty('sessionOrigins', options.sessionOrigins);
     origins?.forEach(assertOrigin);

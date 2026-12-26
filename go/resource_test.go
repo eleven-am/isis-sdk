@@ -185,6 +185,9 @@ func TestParseChallengeReadsStepUpRequirements(t *testing.T) {
 func tokenClaimsWithout(w world, tokenType string, audience string, names ...string) string {
 	claims := w.fake.StandardClaims(audience, time.Hour)
 	claims["sub"], claims["subject_type"], claims["credential"], claims["client_id"] = "user-1", "user", "session", "web"
+	if tokenType == isistest.TypeAssertion {
+		claims["htm"], claims["htu"] = "GET", audience+"/"
+	}
 	for _, name := range names {
 		delete(claims, name)
 	}

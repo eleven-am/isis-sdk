@@ -55,19 +55,21 @@ impl FakeIssuer {
             .sign_jws_critical(token_type, false, &Value::Object(claims))
     }
 
-    /// An isis gate assertion for `caller`, addressed to `audience`.
+    /// An isis gate assertion for `caller`, addressed to `audience` for `GET /`.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Configuration`] when signing fails.
     pub fn assertion_for(&self, audience: &str, caller: &Caller) -> Result<String, Error> {
-        let mut claims = self.standard_claims(audience, Duration::from_secs(60));
-        caller_claims(&mut claims, caller);
-        self.sign(TYPE_ASSERTION, claims)
+        self.assertion_bound_to(
+            audience,
+            caller,
+            "GET",
+            &format!("{}/", audience.trim_end_matches('/')),
+        )
     }
 
-    /// An assertion like [`FakeIssuer::assertion_for`] that also carries the `htm` and `htu`
-    /// claims of the request it is minted for, as current isis servers sign them.
+    /// Signs an assertion for the given method and public URL.
     ///
     /// # Errors
     ///

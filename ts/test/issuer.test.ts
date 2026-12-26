@@ -87,6 +87,8 @@ describe('issuer', () => {
       fake
         .sign('isis-assertion+jwt', {
           ...fake.standardClaims(ORIGIN, -ageSeconds),
+          htm: 'GET',
+          htu: ORIGIN + '/',
           sub: 'user-1',
           subject_type: 'user',
           credential: 'session',

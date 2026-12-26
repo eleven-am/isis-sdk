@@ -50,16 +50,16 @@ describe('gate', () => {
     expect(caller.person).toBeUndefined();
   });
 
-  test('verifies a plain header map as well as a request', async () => {
+  test('requires a full request for isis assertions', async () => {
     const { fake, gate } = await newGate();
     await expect(
       gate.verify({ 'X-Isis-Assertion': await fake.assertionFor(ORIGIN, userCaller()) }),
-    ).resolves.toMatchObject({ subject: 'user-1' });
+    ).rejects.toMatchObject({ reason: 'malformed' });
     await expect(
       gate.verify(
         new Headers({ 'x-isis-assertion': await fake.assertionFor(ORIGIN, userCaller()) }),
       ),
-    ).resolves.toBeDefined();
+    ).rejects.toMatchObject({ reason: 'malformed' });
   });
 
   test('protect refuses plain headers without assertion', async () => {

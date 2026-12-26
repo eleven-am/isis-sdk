@@ -123,17 +123,15 @@ export class TokenMint {
     return this.#standardToken(GENERIC_TYPE, spec);
   }
 
+  /** A gate assertion for GET / at the application origin. */
   assertionFor(audience: string, caller: Caller): Promise<string> {
-    return this.sign(TYPE_ASSERTION, {
-      ...this.standardClaims(audience, ASSERTION_LIFETIME_SECONDS),
-      ...callerClaims(caller),
+    return this.assertionBoundTo(audience, caller, {
+      method: 'GET',
+      url: audience.replace(/\/$/, '') + '/',
     });
   }
 
-  /**
-   * Like `assertionFor`, and also carries the `htm` and `htu` claims of the request it is minted
-   * for, as current isis servers sign them.
-   */
+  /** A gate assertion for a specific method and public URL. */
   assertionBoundTo(
     audience: string,
     caller: Caller,

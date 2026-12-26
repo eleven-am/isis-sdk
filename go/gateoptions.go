@@ -7,14 +7,43 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
 )
 
 // GateOption turns on an optional check of a Gate.
 type GateOption func(*gateChecks) error
 
 type gateChecks struct {
+	prefix  string
 	proxies []netip.Prefix
 	origins []string
+}
+
+// WithPublicPathPrefix restores a fixed prefix stripped by a trusted proxy.
+// Use /apps/books for a public /apps/books/library served internally as /library.
+// Use nonempty unreserved ASCII segments without a trailing slash or dot segments.
+// The incoming path / maps to the prefix itself. Relative paths and paths with
+// literal or escaped dot segments fail with ErrInvalidToken. Standard profiles
+// ignore the prefix when verifying assertions.
+func WithPublicPathPrefix(prefix string) GateOption {
+	return func(checks *gateChecks) error {
+		path, ok := strings.CutPrefix(prefix, "/")
+		if !ok {
+			return errors.New("isis: public path prefix must start with /")
+		}
+		for segment := range strings.SplitSeq(path, "/") {
+			if segment == "" || segment == "." || segment == ".." {
+				return errors.New("isis: empty or dot segment in public path prefix")
+			}
+			for i := range len(segment) {
+				if !isUnreserved(segment[i]) {
+					return errors.New("isis: invalid character in public path prefix")
+				}
+			}
+		}
+		checks.prefix = prefix
+		return nil
+	}
 }
 
 // WithTrustedProxies makes the gate accept a request only when its peer address (RemoteAddr) lies

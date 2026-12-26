@@ -14,6 +14,8 @@ async function assertionWith(fake: FakeIssuer, claims: Record<string, unknown>):
   return gateRequest(
     await fake.sign(TYPE_ASSERTION, {
       ...fake.standardClaims(ORIGIN, 60),
+      htm: 'GET',
+      htu: ORIGIN + '/',
       sub: 'user-1',
       credential: 'session',
       subject_type: 'user',

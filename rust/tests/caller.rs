@@ -33,6 +33,8 @@ fn assertion_headers(fake: &FakeIssuer, caller: &Caller) -> HeaderMap {
 async fn isis_assertion_with(fake: &FakeIssuer, claim: Option<Value>) -> HeaderMap {
     let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
     claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("htm".to_owned(), json!("GET"));
+    claims.insert("htu".to_owned(), json!(format!("{AUDIENCE}/")));
     claims.insert("credential".to_owned(), json!("session"));
     claims.insert("subject_type".to_owned(), json!("user"));
     if let Some(claim) = claim {
@@ -45,12 +47,14 @@ async fn isis_assertion_with(fake: &FakeIssuer, claim: Option<Value>) -> HeaderM
 }
 
 async fn verify_isis(fake: &FakeIssuer, headers: &HeaderMap) -> Result<Caller, Error> {
+    let mut request = http::Request::new(()).into_parts().0;
+    request.headers = headers.clone();
     fake.issuer(IssuerOptions::new())
         .await
         .expect("discovery")
         .gate(AUDIENCE)
         .expect("a gate")
-        .verify(headers)
+        .verify_request(&request, None)
         .await
 }
 
@@ -191,6 +195,8 @@ async fn a_non_array_amr_is_malformed() {
     let fake = FakeIssuer::new().expect("a fake issuer");
     let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
     claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("htm".to_owned(), json!("GET"));
+    claims.insert("htu".to_owned(), json!(format!("{AUDIENCE}/")));
     claims.insert("credential".to_owned(), json!("session"));
     claims.insert("subject_type".to_owned(), json!("user"));
     claims.insert("amr".to_owned(), json!("pwd"));
@@ -207,6 +213,8 @@ async fn a_profile_claim_that_is_not_a_string_is_absent_not_malformed() {
     let fake = FakeIssuer::new().expect("a fake issuer");
     let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
     claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("htm".to_owned(), json!("GET"));
+    claims.insert("htu".to_owned(), json!(format!("{AUDIENCE}/")));
     claims.insert("credential".to_owned(), json!("session"));
     claims.insert("subject_type".to_owned(), json!("user"));
     claims.insert("email".to_owned(), json!(42));
@@ -233,6 +241,8 @@ async fn a_profile_claim_that_is_not_a_string_is_absent_not_malformed() {
 
     let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
     claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("htm".to_owned(), json!("GET"));
+    claims.insert("htu".to_owned(), json!(format!("{AUDIENCE}/")));
     claims.insert("credential".to_owned(), json!("session"));
     claims.insert("subject_type".to_owned(), json!("user"));
     claims.insert("email".to_owned(), json!("ada@example.com"));
