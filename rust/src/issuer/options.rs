@@ -125,9 +125,10 @@ impl IssuerOptions {
 
     pub(crate) fn resolve(self) -> Result<ResolvedOptions, Error> {
         if self.leeway > MAX_LEEWAY {
-            return Err(Error::configuration(
-                "clock leeway must not exceed 30 seconds",
-            ));
+            return Err(Error::configuration(format!(
+                "clock leeway must not exceed {} seconds",
+                MAX_LEEWAY.as_secs()
+            )));
         }
         if self.key_max_age < self.key_refetch_interval {
             return Err(Error::configuration(format!(

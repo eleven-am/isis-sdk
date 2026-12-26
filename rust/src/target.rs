@@ -161,3 +161,15 @@ fn remove_dot_segments(path: &str) -> String {
     }
     format!("/{}", resolved.join("/"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::mounted_path;
+
+    #[test]
+    fn mounted_paths_require_a_leading_slash() {
+        for path in ["", "library", "../admin", "%2fadmin"] {
+            assert_eq!(mounted_path("/apps/books", path), None, "{path}");
+        }
+    }
+}

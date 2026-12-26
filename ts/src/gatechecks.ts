@@ -8,7 +8,11 @@ import type { IpPrefix } from './netprefix.js';
 
 /** Optional checks a gate applies on top of verifying the assertion. */
 export interface GateOptions {
-  /** Fixed path removed by a trusted proxy, such as /apps/books. No trailing slash. */
+  /**
+   * Fixed path removed by a proxy or router, such as /apps/books. Omit the trailing slash.
+   * The incoming path / maps to the prefix itself. Relative paths and dot segments
+   * visible to the verifier fail with `wrong_htu`. Standard profiles ignore the prefix.
+   */
   readonly publicPathPrefix?: string;
   /**
    * Network prefixes (CIDR, for example `10.0.0.0/8`) the request's peer address must lie in.

@@ -83,8 +83,11 @@ export class Gate {
 
   #checkBinding(claims: Claims, source: HeaderSource | ResourceRequest): void {
     const { htm, htu } = claims;
+    if (typeof htm !== 'string' || htm === '' || typeof htu !== 'string') {
+      throw new InvalidTokenError('malformed', 'the assertion needs htm and htu');
+    }
     const request = requestOf(source);
-    if (request === undefined || typeof htm !== 'string' || htm === '' || typeof htu !== 'string') {
+    if (request === undefined) {
       throw new InvalidTokenError('malformed', 'the assertion is bound to a request');
     }
     if (htm !== request.method) {

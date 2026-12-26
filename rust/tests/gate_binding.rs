@@ -461,6 +461,9 @@ async fn mounted_paths_cannot_leave_the_configured_prefix() {
     for (path, target) in [
         ("/../admin", "/apps/admin"),
         ("/%2e%2e/admin", "/apps/admin"),
+        ("/library/..", "/apps/books/"),
+        ("/.%2E/admin", "/apps/admin"),
+        ("/library%2fadmin", "/apps/books/library/admin"),
         ("*", "/apps/books*"),
         ("/", "/apps/books/"),
     ] {
@@ -480,7 +483,27 @@ async fn mounted_paths_cannot_leave_the_configured_prefix() {
 }
 
 #[tokio::test]
-async fn gate_capacity_returns_503() {
+async fn mounted_path_keeps_an_escaped_slash_in_its_segment() {
+    let fake = FakeIssuer::new().expect("issuer");
+    let gate = gate_with(&fake, IssuerOptions::new())
+        .await
+        .with_public_path_prefix("/apps/books")
+        .expect("prefix");
+    let token = fake
+        .assertion_bound_to(
+            AUDIENCE,
+            &user(),
+            "GET",
+            &format!("{AUDIENCE}/apps/books/library%2Fadmin"),
+        )
+        .expect("assertion");
+    gate.verify_request(&request_to(Method::GET, "/library%2fadmin", &token), None)
+        .await
+        .expect("escaped slash");
+}
+
+#[tokio::test]
+async fn capped_store_returns_http_503_after_its_last_slot_is_used() {
     let fake = FakeIssuer::new().expect("issuer");
     let store = Arc::new(CappedReplayStore::new(1, Arc::new(SystemTime::now)));
     let gate = gate_with(&fake, IssuerOptions::new().replay_store(store)).await;

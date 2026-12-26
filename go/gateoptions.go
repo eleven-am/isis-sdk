@@ -21,7 +21,10 @@ type gateChecks struct {
 
 // WithPublicPathPrefix restores a fixed prefix stripped by a trusted proxy.
 // Use /apps/books for a public /apps/books/library served internally as /library.
-// Each segment must contain only unreserved ASCII characters and cannot be . or ..
+// Use nonempty unreserved ASCII segments without a trailing slash or dot segments.
+// The incoming path / maps to the prefix itself. Relative paths and paths with
+// literal or escaped dot segments fail with ErrInvalidToken. Standard profiles
+// ignore the prefix when verifying assertions.
 func WithPublicPathPrefix(prefix string) GateOption {
 	return func(checks *gateChecks) error {
 		path, ok := strings.CutPrefix(prefix, "/")

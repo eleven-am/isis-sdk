@@ -43,9 +43,10 @@ describe('gate request binding', () => {
       method: 'GET',
       url: LIBRARY,
     });
-    await expect(gate.verify({ 'x-isis-assertion': assertion })).rejects.toBeInstanceOf(
-      InvalidTokenError,
-    );
+    await expect(gate.verify({ 'x-isis-assertion': assertion })).rejects.toMatchObject({
+      reason: 'malformed',
+      message: 'isis: invalid token: malformed: the assertion is bound to a request',
+    });
   });
 });
 
@@ -83,6 +84,7 @@ describe('gate binding edge cases', () => {
     });
     await expect(gate.verify(requestTo('GET', LIBRARY, assertion))).rejects.toMatchObject({
       reason: 'malformed',
+      message: 'isis: invalid token: malformed: the assertion needs htm and htu',
     });
   });
 
@@ -260,6 +262,24 @@ test.each([
   if (accept) await expect(result).resolves.toMatchObject({ subject: 'user-1' });
   else await expect(result).rejects.toMatchObject({ reason: 'wrong_htu' });
 });
+
+test.each(['/../admin', '/%2e%2e/admin'])(
+  'Fetch normalizes %s before the gate restores the mount',
+  async (path) => {
+    const fake = await FakeIssuer.create();
+    const gate = (await fake.connect()).gate(ORIGIN, { publicPathPrefix: '/apps/books' });
+    const assertion = await fake.assertionBoundTo(ORIGIN, userCaller(), {
+      method: 'GET',
+      url: ORIGIN + '/apps/books/admin',
+    });
+    const request = requestTo('GET', ORIGIN + path, assertion);
+    expect(request.url).toBe(ORIGIN + '/admin');
+    await expect(
+      gate.verify({ method: 'GET', url: path, headers: request.headers }),
+    ).rejects.toMatchObject({ reason: 'wrong_htu' });
+    await expect(gate.verify(request)).resolves.toMatchObject({ subject: 'user-1' });
+  },
+);
 
 test('gate capacity returns 503', async () => {
   const { fake, gate } = await newGate({
