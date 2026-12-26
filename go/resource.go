@@ -284,9 +284,17 @@ func publicTargetOf(configured func(*http.Request) *url.URL, origin *url.URL, pr
 		}
 	}
 	return func(request *http.Request) string {
+		path := requestPath(request.RequestURI)
 		if request.RequestURI == "" {
-			return origin.Scheme + "://" + origin.Host + prefix + request.URL.EscapedPath()
+			path = request.URL.EscapedPath()
 		}
-		return origin.Scheme + "://" + origin.Host + prefix + requestPath(request.RequestURI)
+		if prefix != "" {
+			var ok bool
+			path, ok = mountedPath(prefix, path)
+			if !ok {
+				return ""
+			}
+		}
+		return origin.Scheme + "://" + origin.Host + path
 	}
 }

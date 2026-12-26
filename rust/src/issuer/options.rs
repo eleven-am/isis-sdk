@@ -9,7 +9,8 @@ use crate::keys::{DEFAULT_KEY_EXPIRY, DEFAULT_KEY_MAX_AGE, DEFAULT_KEY_REFETCH_I
 use crate::profile::Profile;
 use crate::replay::{CappedReplayStore, ReplayStore};
 
-const DEFAULT_LEEWAY: Duration = Duration::from_secs(30);
+const MAX_LEEWAY: Duration = Duration::from_secs(30);
+const DEFAULT_LEEWAY: Duration = MAX_LEEWAY;
 
 /// A source of the current time, replaceable for tests.
 pub type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
@@ -72,8 +73,9 @@ impl IssuerOptions {
         self
     }
 
-    /// Records accepted DPoP proofs in `store` instead of the process-wide in-memory store. A
-    /// deployment with several replicas needs a shared store.
+    /// Records DPoP proofs and gate assertions in `store`. By default all issuers
+    /// and gates in the process share one in-memory store of 65,536 entries.
+    /// A deployment with several replicas needs a shared store.
     pub fn replay_store(mut self, store: Arc<dyn ReplayStore>) -> Self {
         self.replay_store = Some(store);
         self
@@ -122,7 +124,7 @@ impl IssuerOptions {
     }
 
     pub(crate) fn resolve(self) -> Result<ResolvedOptions, Error> {
-        if self.leeway > DEFAULT_LEEWAY {
+        if self.leeway > MAX_LEEWAY {
             return Err(Error::configuration(
                 "clock leeway must not exceed 30 seconds",
             ));

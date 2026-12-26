@@ -1,8 +1,7 @@
-//! Replay protection for DPoP proofs.
+//! Replay protection for DPoP proofs and gate assertions.
 //!
-//! A proof may be accepted once. [`ReplayStore`] records the identifier of every accepted proof
-//! until the proof can no longer pass the freshness check. The default store lives in the memory
-//! of the process; a deployment with several replicas supplies a shared one.
+//! Each proof or assertion may be accepted once. [`ReplayStore`] keeps its identifier
+//! through the acceptance window. Replicas need a shared store.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -15,11 +14,11 @@ use crate::issuer::Clock;
 
 const PROCESS_CAPACITY: usize = 65_536;
 
-/// A record of the proofs accepted so far.
+/// A record of the proofs and assertions accepted so far.
 pub trait ReplayStore: Send + Sync + 'static {
-    /// Atomically checks and records `key` until `expires` and resolves to `true`, or to `false` when `key` is already
-    /// recorded and has not expired. An error means the store cannot decide, and the request is
-    /// refused as unavailable rather than accepted unchecked.
+    /// Atomically checks and records `key` until `expires`. Returns `true` for a new
+    /// entry and `false` for a live duplicate. A storage error refuses the request
+    /// as unavailable.
     fn remember(&self, key: &str, expires: SystemTime) -> BoxFuture<'_, Result<bool, ReplayError>>;
 }
 

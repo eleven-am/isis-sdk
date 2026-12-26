@@ -38,6 +38,18 @@ function portSeparator(hostPort: string): number {
   return hostPort.indexOf(':', Math.max(hostPort.indexOf(']'), 0));
 }
 
+// Check decoded segments before restoring the mount.
+export function mountedPath(prefix: string, path: string): string | undefined {
+  if (prefix === '') return path;
+  if (path === '/') return prefix;
+  if (!path.startsWith('/')) return undefined;
+  const escaped = normalizedEscapes(path);
+  if (escaped === undefined || escaped.split('/').some((part) => part === '.' || part === '..')) {
+    return undefined;
+  }
+  return prefix + escaped;
+}
+
 function normalizedPath(raw: string): string | undefined {
   const escaped = normalizedEscapes(raw);
   if (escaped === undefined) {

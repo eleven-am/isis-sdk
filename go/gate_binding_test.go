@@ -161,7 +161,7 @@ func TestGateRefusesAReplayUpToTheLastInstantTheVerifierAccepts(t *testing.T) {
 func TestStrictGateClaims(t *testing.T) {
 	w := newWorld(t)
 	gate := gateOf(t, w.issuer, origin)
-	for _, missing := range []string{"htm", "htu", "both", "jti", "empty jti"} {
+	for _, missing := range []string{"htm", "htu", "both", "jti", "empty jti", "empty htm"} {
 		t.Run(missing, func(t *testing.T) {
 			claims := w.fake.StandardClaims(origin, time.Minute)
 			claims["sub"], claims["credential"], claims["subject_type"] = "user-1", "session", "user"
@@ -170,6 +170,8 @@ func TestStrictGateClaims(t *testing.T) {
 			case "both":
 				delete(claims, "htm")
 				delete(claims, "htu")
+			case "empty htm":
+				claims["htm"] = ""
 			case "empty jti":
 				claims["jti"] = ""
 			default:
@@ -186,7 +188,11 @@ func TestStrictLeeway(t *testing.T) {
 	metadata := isis.IssuerMetadata{Issuer: "https://auth.example.test", JWKSURI: "https://auth.example.test/jwks"}
 	for _, duration := range []time.Duration{0, 30 * time.Second, 30*time.Second + time.Nanosecond} {
 		_, err := isis.NewIssuer(metadata, isis.WithLeeway(duration))
-		if (err == nil) != (duration <= 30*time.Second) {
+		if duration > 30*time.Second {
+			if err == nil || !strings.Contains(err.Error(), "clock leeway must be between zero and 30 seconds") {
+				t.Fatalf("got %v, want clock leeway configuration error", err)
+			}
+		} else if err != nil {
 			t.Errorf("leeway %s, error %v", duration, err)
 		}
 	}
@@ -200,13 +206,33 @@ func TestGatePublicPathPrefix(t *testing.T) {
 		}
 	}
 	gate := gateWith(t, w, isis.WithPublicPathPrefix("/apps/books"))
-	for path, ok := range map[string]bool{"/apps/books/library": true, "/library": false, "/apps/books/other": false} {
-		token := w.fake.AssertionBoundTo(origin, userCaller(), "GET", origin+path)
-		req := boundRequest("GET", "/library?x=1", token)
-		req.Header.Set("X-Forwarded-Prefix", "/untrusted")
-		if _, err := gate.Verify(req); (err == nil) != ok {
-			t.Errorf("path %s got %v, want accepted=%v", path, err, ok)
-		}
+	for _, tc := range []struct {
+		path, target string
+		accept       bool
+	}{
+		{"/library?x=1", "/apps/books/library", true},
+		{"/library", "/library", false},
+		{"/library", "/apps/books/other", false},
+		{"/", "/apps/books", true},
+		{"/", "/apps/books/", false},
+		{"/../admin", "/apps/admin", false},
+		{"/%2e%2e/admin", "/apps/admin", false},
+		{"library", "/apps/bookslibrary", false},
+	} {
+		t.Run(tc.path+" to "+tc.target, func(t *testing.T) {
+			token := w.fake.AssertionBoundTo(origin, userCaller(), "GET", origin+tc.target)
+			req := boundRequest("GET", "/", token)
+			req.RequestURI = tc.path
+			req.Header.Set("X-Forwarded-Prefix", "/untrusted")
+			_, err := gate.Verify(req)
+			if tc.accept {
+				if err != nil {
+					t.Fatalf("got %v, want success", err)
+				}
+			} else if !errors.Is(err, isis.ErrInvalidToken) || errors.Is(err, isis.ErrMalformed) {
+				t.Fatalf("got %v, want target mismatch", err)
+			}
+		})
 	}
 }
 

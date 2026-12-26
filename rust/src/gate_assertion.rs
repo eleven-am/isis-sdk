@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::error::{Error, TokenFailure};
 use crate::replay::ReplayStore;
-use crate::target::normalized_target;
+use crate::target::{mounted_path, normalized_target};
 use crate::token::TypedVerifier;
 
 /// Checks the `htm` and `htu` claims of `payload` against `request`, the request as the application
@@ -20,16 +20,22 @@ pub(crate) fn check_binding(
     prefix: &str,
 ) -> Result<(), Error> {
     let (method, target) = (payload.get("htm"), payload.get("htu"));
-    let (Some(request), Some(Value::String(method)), Some(Value::String(target))) =
-        (request, method, target)
-    else {
+    let missing = || Error::token(TokenFailure::Malformed, "the assertion needs htm and htu");
+    let method = method
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(missing)?;
+    let target = target.and_then(Value::as_str).ok_or_else(missing)?;
+    let Some(request) = request else {
         return Err(Error::token(
             TokenFailure::Malformed,
             "the assertion is bound to a request",
         ));
     };
     let claimed = normalized_target(target);
-    let actual = normalized_target(&format!("{public_origin}{prefix}{}", request.uri.path()));
+    let actual = mounted_path(prefix, request.uri.path())
+        .map(|path| normalized_target(&format!("{public_origin}{path}")))
+        .unwrap_or_default();
     if method != request.method.as_str() {
         return Err(Error::token(
             TokenFailure::WrongMethod,

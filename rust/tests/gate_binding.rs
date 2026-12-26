@@ -331,10 +331,10 @@ async fn gate_refuses_a_replay_up_to_the_last_instant_the_verifier_accepts() {
 }
 
 #[tokio::test]
-async fn strict_gate_claims() {
+async fn missing_binding_or_empty_method_is_malformed() {
     let fake = FakeIssuer::new().expect("issuer");
     let gate = gate_with(&fake, IssuerOptions::new()).await;
-    for missing in ["htm", "htu", "both", "jti", "empty jti"] {
+    for missing in ["htm", "htu", "both", "jti", "empty jti", "empty htm"] {
         let mut claims = fake.standard_claims(AUDIENCE, Duration::from_secs(60));
         for (name, value) in [
             ("sub", "user-1"),
@@ -350,6 +350,9 @@ async fn strict_gate_claims() {
                 claims.remove("htm");
                 claims.remove("htu");
             }
+            "empty htm" => {
+                claims.insert("htm".into(), json!(""));
+            }
             "empty jti" => {
                 claims.insert("jti".into(), json!(""));
             }
@@ -361,30 +364,30 @@ async fn strict_gate_claims() {
         let result = gate
             .verify_request(&request_to(Method::GET, "/library", &assertion), None)
             .await;
-        assert!(
-            result.is_err_and(|e| e.is_invalid_token()),
-            "accepted missing {missing}"
+        assert_eq!(
+            result.expect_err("rejected").token_failure(),
+            Some(TokenFailure::Malformed),
+            "{missing}"
         );
     }
 }
 
 #[tokio::test]
-async fn strict_leeway() {
+async fn leeway_over_thirty_seconds_is_a_configuration_error() {
     let fake = FakeIssuer::new().expect("issuer");
     fake.issuer(IssuerOptions::new().leeway(Duration::from_secs(30)))
         .await
         .expect("at limit");
     for beyond in [Duration::from_millis(30001), Duration::MAX] {
-        assert!(
-            fake.issuer(IssuerOptions::new().leeway(beyond))
-                .await
-                .is_err()
-        );
+        assert!(matches!(
+            fake.issuer(IssuerOptions::new().leeway(beyond)).await,
+            Err(Error::Configuration(_))
+        ));
     }
 }
 
 #[tokio::test]
-async fn gate_public_path_prefix() {
+async fn configured_prefix_restores_only_the_matching_public_path() {
     let fake = FakeIssuer::new().expect("issuer");
     let issuer = fake.issuer(IssuerOptions::new()).await.expect("discovery");
     for bad in [
@@ -422,7 +425,57 @@ async fn gate_public_path_prefix() {
             http::HeaderValue::from_static("/untrusted"),
         );
         let result = gate.verify_request(&request, None).await;
-        assert_eq!(result.is_ok(), path == "/apps/books/library", "{path}");
+        if path == "/apps/books/library" {
+            result.expect("matching path");
+        } else {
+            assert_eq!(
+                result.expect_err("wrong prefix").token_failure(),
+                Some(TokenFailure::WrongTarget)
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn mounted_root_matches_the_prefix_itself() {
+    let fake = FakeIssuer::new().expect("issuer");
+    let gate = gate_with(&fake, IssuerOptions::new())
+        .await
+        .with_public_path_prefix("/apps/books")
+        .expect("prefix");
+    let token = fake
+        .assertion_bound_to(AUDIENCE, &user(), "GET", &format!("{AUDIENCE}/apps/books"))
+        .expect("assertion");
+    gate.verify_request(&request_to(Method::GET, "/", &token), None)
+        .await
+        .expect("prefix root");
+}
+
+#[tokio::test]
+async fn mounted_paths_cannot_leave_the_configured_prefix() {
+    let fake = FakeIssuer::new().expect("issuer");
+    let gate = gate_with(&fake, IssuerOptions::new())
+        .await
+        .with_public_path_prefix("/apps/books")
+        .expect("prefix");
+    for (path, target) in [
+        ("/../admin", "/apps/admin"),
+        ("/%2e%2e/admin", "/apps/admin"),
+        ("*", "/apps/books*"),
+        ("/", "/apps/books/"),
+    ] {
+        let token = fake
+            .assertion_bound_to(AUDIENCE, &user(), "GET", &format!("{AUDIENCE}{target}"))
+            .expect("assertion");
+        let err = gate
+            .verify_request(&request_to(Method::GET, path, &token), None)
+            .await
+            .expect_err("wrong public target");
+        assert_eq!(
+            err.token_failure(),
+            Some(TokenFailure::WrongTarget),
+            "{path}"
+        );
     }
 }
 

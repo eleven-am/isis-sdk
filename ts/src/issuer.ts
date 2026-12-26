@@ -55,7 +55,8 @@ export interface IssuerMetadata {
   readonly introspectionEndpointAuthMethods?: readonly string[];
 }
 
-const DEFAULT_LEEWAY_SECONDS = 30;
+const MAX_LEEWAY_SECONDS = 30;
+const DEFAULT_LEEWAY_SECONDS = MAX_LEEWAY_SECONDS;
 
 export class Issuer implements VerifierContext {
   readonly url: string;
@@ -247,7 +248,7 @@ function resolveSettings(options: IssuerOptions) {
   if (
     !Number.isFinite(settings.leewaySeconds) ||
     settings.leewaySeconds < 0 ||
-    settings.leewaySeconds > DEFAULT_LEEWAY_SECONDS
+    settings.leewaySeconds > MAX_LEEWAY_SECONDS
   ) {
     throw new IsisError(
       `isis: the clock leeway must be between zero and 30 seconds, got ${settings.leewaySeconds}`,

@@ -2,7 +2,11 @@
 
 ## 0.8.0 (unreleased)
 
-Upgrade the issuer to isis v0.0.28 or newer first. Go, TypeScript and Rust now require `jti`, `htm` and `htu` for every isis gate assertion. Pass the full request to the verifier. Standard profiles keep their gate behavior. All issuer configurations reject clock leeway over 30 seconds.
+### Breaking
+
+Upgrade the issuer to isis v0.0.28 or newer first. Go, TypeScript and Rust now require `jti`, `htm` and `htu` for every isis gate assertion. Rust `verify` and `verify_from_peer` and header-only TypeScript calls now refuse every isis assertion. Use Rust `verify_request` or pass the full request to TypeScript `gate.verify`. Standard profiles keep their gate behavior. All issuer configurations reject clock leeway over 30 seconds.
+
+### Public paths and replay storage
 
 Trusted proxies that remove a fixed path prefix can use `WithPublicPathPrefix` in Go, `publicPathPrefix` in TypeScript or `with_public_path_prefix` in Rust. Test assertion helpers now default to `GET /`. Use the bound helpers for other requests.
 

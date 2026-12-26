@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { FakeIssuer } from '../src/testing/index.js';
-import { InvalidTokenError, ReplayUnavailableError } from '../src/index.js';
+import { InvalidTokenError, IsisError, ReplayUnavailableError } from '../src/index.js';
 import { ReplayCache, clockedReplayStore } from '../src/replay.js';
 import { ManualClock } from './appworld.js';
 import { gateRequest, ORIGIN, userCaller } from './helpers.js';
@@ -173,33 +173,42 @@ describe('gate replay retention', () => {
 });
 
 describe('strict gate', () => {
-  test.each(['htm', 'htu', 'both', 'jti', 'empty jti'])('rejects missing %s', async (name) => {
-    const { fake, gate } = await newGate();
-    const claims: Record<string, unknown> = {
-      ...fake.standardClaims(ORIGIN, 60),
-      sub: 'user-1',
-      subject_type: 'user',
-      credential: 'session',
-      htm: 'GET',
-      htu: LIBRARY,
-    };
-    if (name === 'both') {
-      delete claims.htm;
-      delete claims.htu;
-    } else if (name === 'empty jti') {
-      claims.jti = '';
-    } else {
-      claims[name] = undefined;
-    }
-    const assertion = await fake.sign('isis-assertion+jwt', claims);
-    await expect(gate.verify(requestTo('GET', LIBRARY, assertion))).rejects.toBeInstanceOf(
-      InvalidTokenError,
-    );
-  });
+  test.each(['htm', 'htu', 'both', 'jti', 'empty jti', 'empty htm'])(
+    'rejects missing %s',
+    async (name) => {
+      const { fake, gate } = await newGate();
+      const claims: Record<string, unknown> = {
+        ...fake.standardClaims(ORIGIN, 60),
+        sub: 'user-1',
+        subject_type: 'user',
+        credential: 'session',
+        htm: 'GET',
+        htu: LIBRARY,
+      };
+      if (name === 'both') {
+        delete claims.htm;
+        delete claims.htu;
+      } else if (name === 'empty htm') {
+        claims.htm = '';
+      } else if (name === 'empty jti') {
+        claims.jti = '';
+      } else {
+        claims[name] = undefined;
+      }
+      const assertion = await fake.sign('isis-assertion+jwt', claims);
+      await expect(gate.verify(requestTo('GET', LIBRARY, assertion))).rejects.toMatchObject({
+        reason: 'malformed',
+      });
+    },
+  );
   test('limits configured leeway to 30 seconds', async () => {
     const fake = await FakeIssuer.create();
     await fake.connect({ leewaySeconds: 30 });
-    await expect(fake.connect({ leewaySeconds: 30.001 })).rejects.toThrow();
+    const result = fake.connect({ leewaySeconds: 30.001 });
+    await expect(result).rejects.toBeInstanceOf(IsisError);
+    await expect(result).rejects.toThrow(
+      'isis: the clock leeway must be between zero and 30 seconds, got 30.001',
+    );
   });
 });
 
@@ -217,7 +226,7 @@ test('gate public path prefix restores a stripped path', async () => {
     const result = gate.verify(request);
     if (path === '/apps/books/library')
       await expect(result).resolves.toMatchObject({ subject: 'user-1' });
-    else await expect(result).rejects.toBeInstanceOf(InvalidTokenError);
+    else await expect(result).rejects.toMatchObject({ reason: 'wrong_htu' });
   }
   for (const publicPathPrefix of [
     '',
@@ -232,6 +241,24 @@ test('gate public path prefix restores a stripped path', async () => {
   ]) {
     expect(() => issuer.gate(ORIGIN, { publicPathPrefix })).toThrow();
   }
+});
+
+test.each([
+  ['/', '/apps/books', true],
+  ['/', '/apps/books/', false],
+  ['/../admin', '/apps/admin', false],
+  ['/%2e%2e/admin', '/apps/admin', false],
+  ['library', '/apps/bookslibrary', false],
+] as const)('checks a mounted path %s against %s', async (url, target, accept) => {
+  const fake = await FakeIssuer.create();
+  const gate = (await fake.connect()).gate(ORIGIN, { publicPathPrefix: '/apps/books' });
+  const assertion = await fake.assertionBoundTo(ORIGIN, userCaller(), {
+    method: 'GET',
+    url: ORIGIN + target,
+  });
+  const result = gate.verify({ method: 'GET', url, headers: { 'x-isis-assertion': assertion } });
+  if (accept) await expect(result).resolves.toMatchObject({ subject: 'user-1' });
+  else await expect(result).rejects.toMatchObject({ reason: 'wrong_htu' });
 });
 
 test('gate capacity returns 503', async () => {

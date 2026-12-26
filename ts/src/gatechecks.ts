@@ -30,6 +30,20 @@ export interface GateOptions {
   readonly sessionOrigins?: readonly string[];
 }
 
+function publicPathPrefix(prefix: string | undefined): string {
+  if (prefix === undefined) return '';
+  const valid =
+    prefix.startsWith('/') &&
+    prefix
+      .slice(1)
+      .split('/')
+      .every(
+        (segment) => segment !== '.' && segment !== '..' && /^[A-Za-z0-9._~-]+$/.test(segment),
+      );
+  if (!valid) throw new IsisError('isis: invalid public path prefix');
+  return prefix;
+}
+
 /** The gate checks a `GateOptions` turns on. */
 export class GateChecks {
   readonly publicPathPrefix: string;
@@ -37,20 +51,7 @@ export class GateChecks {
   readonly #origins: readonly string[] | undefined;
 
   constructor(options: GateOptions = {}) {
-    const prefix = options.publicPathPrefix;
-    if (
-      prefix !== undefined &&
-      (!prefix.startsWith('/') ||
-        prefix
-          .slice(1)
-          .split('/')
-          .some(
-            (segment) => segment === '.' || segment === '..' || !/^[A-Za-z0-9._~-]+$/.test(segment),
-          ))
-    ) {
-      throw new IsisError('isis: invalid public path prefix');
-    }
-    this.publicPathPrefix = prefix ?? '';
+    this.publicPathPrefix = publicPathPrefix(options.publicPathPrefix);
     this.#proxies = nonEmpty('trustedProxies', options.trustedProxies)?.map(parsePrefix);
     const origins = nonEmpty('sessionOrigins', options.sessionOrigins);
     origins?.forEach(assertOrigin);

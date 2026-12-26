@@ -77,3 +77,40 @@ async fn a_request_without_an_assertion_is_refused_before_the_service() {
         .expect("a response");
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn nested_axum_gate_restores_the_mount_path() {
+    use axum::{Router, body::Body, routing::get};
+    let fake = FakeIssuer::new().expect("issuer");
+    let gate = fake
+        .issuer(IssuerOptions::new())
+        .await
+        .expect("issuer")
+        .gate(AUDIENCE)
+        .expect("gate")
+        .with_public_path_prefix("/apps")
+        .expect("prefix");
+    let nested = Router::new()
+        .route("/library", get(|| async { "ok" }))
+        .layer(GateLayer::new(gate));
+    let mut router = Router::new().nest("/apps", nested);
+    for (path, expected) in [
+        ("/apps/library", StatusCode::OK),
+        ("/library", StatusCode::UNAUTHORIZED),
+    ] {
+        let assertion = fake
+            .assertion_bound_to(
+                AUDIENCE,
+                &Caller::new("user-7", SubjectKind::User, Credential::Session),
+                "GET",
+                &format!("{AUDIENCE}{path}"),
+            )
+            .expect("assertion");
+        let request = Request::get("/apps/library")
+            .header("x-isis-assertion", assertion)
+            .body(Body::empty())
+            .expect("request");
+        let response = router.call(request).await.expect("response");
+        assert_eq!(response.status(), expected);
+    }
+}

@@ -87,6 +87,23 @@ func hasNonASCII(text string) bool {
 	return false
 }
 
+// mountedPath restores a stripped mount only after checking the decoded segments.
+func mountedPath(prefix, path string) (string, bool) {
+	if path == "/" {
+		return prefix, true
+	}
+	escaped, ok := normalizedEscapes(path)
+	if !ok || !strings.HasPrefix(escaped, "/") {
+		return "", false
+	}
+	for part := range strings.SplitSeq(escaped, "/") {
+		if part == "." || part == ".." {
+			return "", false
+		}
+	}
+	return prefix + escaped, true
+}
+
 func normalizedPath(raw string) (string, bool) {
 	escaped, ok := normalizedEscapes(raw)
 	if !ok {

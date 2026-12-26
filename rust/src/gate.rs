@@ -130,6 +130,7 @@ impl Gate {
 
     /// Verifies the assertion in `headers` and returns the caller it describes, for a caller that
     /// has no request to compare it with and no peer address.
+    /// Only Standard profiles can use this method. It refuses every isis assertion.
     ///
     /// # Errors
     ///
@@ -141,8 +142,8 @@ impl Gate {
     /// Verifies the assertion in `headers` and returns the caller it describes. `peer` is the
     /// address the connection came from; it is checked first when the gate has trusted proxies.
     ///
-    /// Every isis assertion requires [`Gate::verify_request`]. It cannot be checked from
-    /// headers alone and is refused with
+    /// Only Standard profiles can use this method. Use [`Gate::verify_request`] for isis.
+    /// This method refuses every isis assertion with
     /// [`TokenFailure::Malformed`](crate::TokenFailure::Malformed).
     ///
     /// # Errors

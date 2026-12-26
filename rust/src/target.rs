@@ -77,6 +77,21 @@ fn port_separator(host_port: &str) -> Option<usize> {
     host_port[from..].find(':').map(|offset| from + offset)
 }
 
+/// Restores a stripped mount without letting dot segments change its boundary.
+pub(crate) fn mounted_path(prefix: &str, path: &str) -> Option<String> {
+    if prefix.is_empty() {
+        return Some(path.to_owned());
+    }
+    let escaped = normalized_escapes(path)?;
+    if !escaped.starts_with('/') || escaped.split('/').any(|s| matches!(s, "." | "..")) {
+        return None;
+    }
+    if escaped == "/" {
+        return Some(prefix.to_owned());
+    }
+    Some(format!("{prefix}{escaped}"))
+}
+
 /// The path with escapes and dot segments normalised; `None` for an invalid escape.
 fn normalized_path(raw: &str) -> Option<String> {
     let escaped = normalized_escapes(raw)?;

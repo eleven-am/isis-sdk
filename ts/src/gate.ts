@@ -17,7 +17,7 @@ import type { TypedVerifier } from './jwt.js';
 import type { Profile } from './profile.js';
 import { rememberOnce } from './replay.js';
 import type { ReplayStore } from './replay.js';
-import { normalizedTarget } from './target.js';
+import { mountedPath, normalizedTarget } from './target.js';
 
 export type GateHandler = CallerHandler;
 
@@ -91,12 +91,11 @@ export class Gate {
       throw new InvalidTokenError('wrong_htm', 'the assertion is for another method');
     }
     const claimed = normalizedTarget(htu);
+    const path = mountedPath(this.#checks.publicPathPrefix, requestPath(request.url));
     const actual =
-      this.#binding.origin === undefined
+      this.#binding.origin === undefined || path === undefined
         ? ''
-        : normalizedTarget(
-            `${this.#binding.origin}${this.#checks.publicPathPrefix}${requestPath(request.url)}`,
-          );
+        : normalizedTarget(`${this.#binding.origin}${path}`);
     if (claimed === '' || claimed !== actual) {
       throw new InvalidTokenError('wrong_htu', 'the assertion is for another URL');
     }
