@@ -175,8 +175,8 @@ func TestStrictGateClaims(t *testing.T) {
 			default:
 				delete(claims, missing)
 			}
-			if _, err := gate.Verify(gateRequest(w.fake.Sign(isistest.TypeAssertion, claims))); !errors.Is(err, isis.ErrInvalidToken) {
-				t.Fatalf("got %v, want invalid token", err)
+			if _, err := gate.Verify(gateRequest(w.fake.Sign(isistest.TypeAssertion, claims))); !errors.Is(err, isis.ErrMalformed) {
+				t.Fatalf("got %v, want malformed token", err)
 			}
 		})
 	}

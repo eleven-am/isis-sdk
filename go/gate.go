@@ -122,7 +122,7 @@ func refusalStatus(err error, rejected int) int {
 
 func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error {
 	if claims.Method == nil || *claims.Method == "" || claims.Target == nil {
-		return fmt.Errorf("%w: malformed: the assertion needs htm and htu", ErrInvalidToken)
+		return fmt.Errorf("%w: the assertion needs htm and htu", ErrMalformed)
 	}
 	if *claims.Method != request.Method {
 		return fmt.Errorf("%w: the assertion is for another method", ErrInvalidToken)
@@ -138,7 +138,7 @@ func (gate *Gate) checkBinding(claims callerClaims, request *http.Request) error
 // its exp, so that no instant at which it still verifies lets a replay in.
 func (gate *Gate) rememberAssertion(ctx context.Context, claims callerClaims) error {
 	if claims.TokenID == "" {
-		return fmt.Errorf("%w: the assertion needs a nonempty jti", ErrInvalidToken)
+		return fmt.Errorf("%w: the assertion needs a nonempty jti", ErrMalformed)
 	}
 	fresh, err := gate.replays.Remember(ctx, "assertion\n"+gate.issuerURL+"\n"+claims.TokenID, gate.verifier.refusedFrom(claims.Expiry.Time()))
 	if err != nil {
