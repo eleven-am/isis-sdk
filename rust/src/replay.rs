@@ -17,7 +17,7 @@ const PROCESS_CAPACITY: usize = 65_536;
 
 /// A record of the proofs accepted so far.
 pub trait ReplayStore: Send + Sync + 'static {
-    /// Records `key` until `expires` and resolves to `true`, or to `false` when `key` is already
+    /// Atomically checks and records `key` until `expires` and resolves to `true`, or to `false` when `key` is already
     /// recorded and has not expired. An error means the store cannot decide, and the request is
     /// refused as unavailable rather than accepted unchecked.
     fn remember(&self, key: &str, expires: SystemTime) -> BoxFuture<'_, Result<bool, ReplayError>>;

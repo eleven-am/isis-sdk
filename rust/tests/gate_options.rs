@@ -33,6 +33,12 @@ fn headers(fake: &FakeIssuer, caller: &Caller, origin: Option<&str>) -> HeaderMa
     headers
 }
 
+fn parts(headers: HeaderMap) -> http::request::Parts {
+    let mut request = Request::new(()).into_parts().0;
+    request.headers = headers;
+    request
+}
+
 fn prefix(text: &str) -> IpPrefix {
     text.parse().expect("a prefix")
 }
@@ -55,7 +61,10 @@ async fn trusted_proxies_accept_only_listed_peers() {
     for (peer, accepted) in peers {
         let request = headers(&fake, &user(), None);
         let outcome = gate
-            .verify_from_peer(&request, Some(peer.parse::<IpAddr>().expect("an address")))
+            .verify_request(
+                &parts(request),
+                Some(peer.parse::<IpAddr>().expect("an address")),
+            )
             .await;
         match (accepted, outcome) {
             (true, Ok(_)) | (false, Err(Error::UntrustedSource)) => {}
@@ -141,7 +150,9 @@ async fn session_origins_refuse_only_cross_origin_sessions() {
         ),
     ];
     for (name, caller, origin, refused) in cases {
-        let outcome = gate.verify(&headers(&fake, &caller, origin)).await;
+        let outcome = gate
+            .verify_request(&parts(headers(&fake, &caller, origin)), None)
+            .await;
         match (refused, outcome) {
             (true, Err(Error::CrossOrigin)) | (false, Ok(_)) => {}
             (_, other) => panic!("{name}: refused expected {refused}, got {other:?}"),

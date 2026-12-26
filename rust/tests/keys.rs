@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use futures_util::future::join_all;
-use http::{HeaderMap, HeaderValue};
+use http::request::Parts;
 use isis_sdk::testing::FakeIssuer;
 use isis_sdk::{Caller, Credential, Error, Gate, IssuerOptions, SubjectKind, TokenFailure};
 
@@ -13,13 +13,13 @@ fn person() -> Caller {
     Caller::new("user-1", SubjectKind::User, Credential::Session)
 }
 
-fn headers(assertion: &str) -> HeaderMap {
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        "x-isis-assertion",
-        HeaderValue::from_str(assertion).expect("a header value"),
-    );
-    headers
+fn request(assertion: &str) -> Parts {
+    http::Request::builder()
+        .header("x-isis-assertion", assertion)
+        .body(())
+        .expect("request")
+        .into_parts()
+        .0
 }
 
 async fn gate_of(fake: &FakeIssuer, options: IssuerOptions) -> Gate {
@@ -36,14 +36,19 @@ async fn concurrent_first_verifications_share_one_key_fetch() {
     let gate = gate_of(&fake, IssuerOptions::new()).await;
     let presented: Vec<_> = (0..8)
         .map(|_| {
-            headers(
+            request(
                 &fake
                     .assertion_for(AUDIENCE, &person())
                     .expect("an assertion"),
             )
         })
         .collect();
-    let outcomes = join_all(presented.iter().map(|headers| gate.verify(headers))).await;
+    let outcomes = join_all(
+        presented
+            .iter()
+            .map(|parts| gate.verify_request(parts, None)),
+    )
+    .await;
     assert!(outcomes.iter().all(Result::is_ok));
     assert_eq!(fake.request_count("/jwks"), 1);
 }
@@ -59,14 +64,14 @@ async fn a_rotated_key_is_found_by_one_refetch() {
     let before = fake
         .assertion_for(AUDIENCE, &person())
         .expect("an assertion");
-    gate.verify(&headers(&before))
+    gate.verify_request(&request(&before), None)
         .await
         .expect("the first key verifies");
     fake.rotate_key().expect("a rotation");
     let after = fake
         .assertion_for(AUDIENCE, &person())
         .expect("an assertion");
-    gate.verify(&headers(&after))
+    gate.verify_request(&request(&after), None)
         .await
         .expect("the rotated key verifies after a refetch");
     assert_eq!(fake.request_count("/jwks"), 2);
@@ -82,7 +87,7 @@ async fn an_unknown_key_is_refetched_at_most_once_per_interval() {
         .expect("an assertion");
     for _ in 0..3 {
         let error = gate
-            .verify(&headers(&forged))
+            .verify_request(&request(&forged), None)
             .await
             .expect_err("an unknown signer");
         assert_eq!(error.token_failure(), Some(TokenFailure::BadSignature));
@@ -101,7 +106,7 @@ async fn keys_keep_verifying_during_an_outage_and_then_fail_closed() {
     let assertion = fake
         .assertion_for(AUDIENCE, &person())
         .expect("an assertion");
-    gate.verify(&headers(&assertion))
+    gate.verify_request(&request(&assertion), None)
         .await
         .expect("keys are fetched");
     fake.set_available(false);
@@ -109,12 +114,12 @@ async fn keys_keep_verifying_during_an_outage_and_then_fail_closed() {
     let second = fake
         .assertion_for(AUDIENCE, &person())
         .expect("an assertion");
-    gate.verify(&headers(&second))
+    gate.verify_request(&request(&second), None)
         .await
         .expect("the cached keys still verify");
     tokio::time::sleep(Duration::from_millis(400)).await;
     let error = gate
-        .verify(&headers(&assertion))
+        .verify_request(&request(&assertion), None)
         .await
         .expect_err("past the expiry");
     assert!(matches!(error, Error::KeysUnavailable(_)), "{error}");

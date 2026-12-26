@@ -71,14 +71,12 @@ func (server *Server) PublicKeyPEM() []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: encoded})
 }
 
+// AssertionFor signs an assertion for GET / at the application origin.
 func (server *Server) AssertionFor(audience string, caller isis.Caller) string {
-	claims := server.StandardClaims(audience, time.Minute)
-	callerClaims(claims, caller)
-	return server.Sign(TypeAssertion, claims)
+	return server.AssertionBoundTo(audience, caller, "GET", strings.TrimRight(audience, "/")+"/")
 }
 
-// AssertionBoundTo returns an assertion like AssertionFor that also carries the htm and htu claims
-// of the request it was minted for, as current isis servers sign them.
+// AssertionBoundTo signs an assertion for a specific method and public URL.
 func (server *Server) AssertionBoundTo(audience string, caller isis.Caller, method, target string) string {
 	claims := server.StandardClaims(audience, time.Minute)
 	callerClaims(claims, caller)

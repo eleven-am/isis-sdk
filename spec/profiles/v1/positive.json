@@ -552,7 +552,7 @@
     "name": "isis_assertion_service",
     "profile": "isis",
     "surface": "assertion",
-    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJpc2lzLWFzc2VydGlvbitqd3QifQ.eyJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJjcmVkZW50aWFsIjoidXNlcl9rZXkiLCJleHAiOjE3OTc3NzE2MDAsImlhdCI6MTc5Nzc2ODAwMCwiaXNzIjoiaHR0cHM6Ly9hdXRoLmV4YW1wbGUudGVzdCIsIm93bmVyX2lkIjoib3duZXItMSIsInNlcnZpY2VfbmFtZSI6IkJpbGxpbmciLCJzZXJ2aWNlX3NsdWciOiJiaWxsaW5nIiwic3ViIjoic2VydmljZS0xIiwic3ViamVjdF90eXBlIjoic2VydmljZSJ9.MT3Yf5kp7RihQMTIdJcrYznxAoBFbVfZu9kDsVzn-aHzlO7a7sZ3K9jDab4M9ApjtpOwQ8-BbR5hIpO3DQT12pgVYuThVV8LBRTPsmlpWKF0GBpEg4rqzdmWnRx-BsaTfgoI48O3FVrebj3YHs55wbKvz16qNX6yE9uNf21yWZ4aLumwvjBA3kA5_HBtvCTiozB0mQfHwk_P7H0oS4HbneNOCp_q0D4ZPcdL4uUVVfMNGtdRNroKVDZxdoKARfZfihfHHYOjFaambUsPYbph7lh1zjeqbf4b5mODubDWdtphtykQbHFgM8yjwqfU6K4Es99NnsDXoNqrrPb1hFx4QA",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS10ZXN0LTEiLCJ0eXAiOiJpc2lzLWFzc2VydGlvbitqd3QifQ.eyJhdWQiOiJodHRwczovL2FwcC5leGFtcGxlLnRlc3QiLCJjcmVkZW50aWFsIjoidXNlcl9rZXkiLCJleHAiOjE3OTc3NzE2MDAsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBwLmV4YW1wbGUudGVzdC8iLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLnRlc3QiLCJqdGkiOiJhc3NlcnRpb24tMSIsIm93bmVyX2lkIjoib3duZXItMSIsInNlcnZpY2VfbmFtZSI6IkJpbGxpbmciLCJzZXJ2aWNlX3NsdWciOiJiaWxsaW5nIiwic3ViIjoic2VydmljZS0xIiwic3ViamVjdF90eXBlIjoic2VydmljZSJ9.pOZNejmrh7SUiOjW8xVv1hPapOqFYuSBEyG5c6Hfs3n5yxTvZMP41Zy6HmDHg2TiXezCYinvhrRgqzjxnjwuBwbZiU2yXLsNHTShNFmV1QorZwkgwHLpL1vOwYM55nAXmDUPEiQ9QeY81vManCbzFT3sHCgq8Cl76neFYvJw1CcW0lRCmgyvVriRpB4mWUXqy9sa5FauDk8ybvyQmvpW8zx-8Dz2TrKbQLzQdmd4vSF8Q2NWtTSIwL1IRrz58MbvnhWAGhofRa0kwJNg8Jb_6FRACj986wmgPxM_hQ1gSDEmkfnyRo7Bz4tsl8Kg7myCuyZbnT08rUtavKyKPh5W3w",
     "verifyAt": 1797768010,
     "expected": {
       "caller": {
@@ -570,7 +570,7 @@
           "ownerId": "owner-1"
         },
         "actor": "",
-        "tokenId": "",
+        "tokenId": "assertion-1",
         "expires": 1797771600,
         "authTime": 0,
         "acr": ""

@@ -47,14 +47,6 @@ describe('gate request binding', () => {
       InvalidTokenError,
     );
   });
-
-  test('accepts an assertion without htm and htu', async () => {
-    const { fake, gate } = await newGate();
-    const assertion = await fake.assertionFor(ORIGIN, userCaller());
-    await expect(
-      gate.verify(requestTo('POST', `${ORIGIN}/anything`, assertion)),
-    ).resolves.toMatchObject({ subject: 'user-1' });
-  });
 });
 
 describe('gate replay protection', () => {
@@ -107,12 +99,12 @@ describe('gate binding edge cases', () => {
     });
   });
 
-  test('reads a header map that names headers, method and url as headers', async () => {
+  test('refuses a header map even when headers are named method and url', async () => {
     const { fake, gate } = await newGate();
     const assertion = await fake.assertionFor(ORIGIN, userCaller());
     await expect(
       gate.verify({ headers: 'x', method: 'GET', url: '/', 'x-isis-assertion': assertion }),
-    ).resolves.toMatchObject({ subject: 'user-1' });
+    ).rejects.toMatchObject({ reason: 'malformed' });
     await expect(gate.verify({ headers: 'x', method: 'GET', url: '/' })).rejects.toMatchObject({
       name: 'NoCredentialError',
     });
@@ -140,7 +132,7 @@ function expiryOf(assertion: string): number {
 describe('gate replay retention', () => {
   test.each([
     ['default leeway', undefined, 30],
-    ['custom leeway', 45, 45],
+    ['custom leeway', 15, 15],
   ])('remembers an assertion past exp plus the %s', async (_name, configured, leeway) => {
     const remembered: Date[] = [];
     const replayStore = {
@@ -159,7 +151,7 @@ describe('gate replay retention', () => {
   });
 
   test('refuses a replay up to the last instant the verifier accepts', async () => {
-    const leeway = 45;
+    const leeway = 15;
     const clock = new ManualClock();
     const replayStore = clockedReplayStore(new ReplayCache(), clock.now);
     const { fake, gate } = await newGate({ now: clock.now, leewaySeconds: leeway, replayStore });
@@ -178,4 +170,80 @@ describe('gate replay retention', () => {
     clock.advance(1);
     await expect(gate.verify(gateRequest(assertion))).rejects.toMatchObject({ reason: 'expired' });
   });
+});
+
+describe('strict gate', () => {
+  test.each(['htm', 'htu', 'both', 'jti', 'empty jti'])('rejects missing %s', async (name) => {
+    const { fake, gate } = await newGate();
+    const claims: Record<string, unknown> = {
+      ...fake.standardClaims(ORIGIN, 60),
+      sub: 'user-1',
+      subject_type: 'user',
+      credential: 'session',
+      htm: 'GET',
+      htu: LIBRARY,
+    };
+    if (name === 'both') {
+      delete claims.htm;
+      delete claims.htu;
+    } else if (name === 'empty jti') {
+      claims.jti = '';
+    } else {
+      claims[name] = undefined;
+    }
+    const assertion = await fake.sign('isis-assertion+jwt', claims);
+    await expect(gate.verify(requestTo('GET', LIBRARY, assertion))).rejects.toBeInstanceOf(
+      InvalidTokenError,
+    );
+  });
+  test('limits configured leeway to 30 seconds', async () => {
+    const fake = await FakeIssuer.create();
+    await fake.connect({ leewaySeconds: 30 });
+    await expect(fake.connect({ leewaySeconds: 30.001 })).rejects.toThrow();
+  });
+});
+
+test('gate public path prefix restores a stripped path', async () => {
+  const fake = await FakeIssuer.create();
+  const issuer = await fake.connect();
+  const gate = issuer.gate(ORIGIN, { publicPathPrefix: '/apps/books' });
+  for (const path of ['/apps/books/library', '/library', '/apps/books/other']) {
+    const assertion = await fake.assertionBoundTo(ORIGIN, userCaller(), {
+      method: 'GET',
+      url: ORIGIN + path,
+    });
+    const request = requestTo('GET', LIBRARY + '?x=1', assertion);
+    request.headers.set('X-Forwarded-Prefix', '/untrusted');
+    const result = gate.verify(request);
+    if (path === '/apps/books/library')
+      await expect(result).resolves.toMatchObject({ subject: 'user-1' });
+    else await expect(result).rejects.toBeInstanceOf(InvalidTokenError);
+  }
+  for (const publicPathPrefix of [
+    '',
+    '/',
+    '//foreign',
+    '/a/',
+    '/a/../b',
+    '/a?b',
+    '/a#x',
+    '/a%2fb',
+    'relative',
+  ]) {
+    expect(() => issuer.gate(ORIGIN, { publicPathPrefix })).toThrow();
+  }
+});
+
+test('gate capacity returns 503', async () => {
+  const { fake, gate } = await newGate({
+    replayStore: clockedReplayStore(new ReplayCache(1), () => new Date()),
+  });
+  const handler = gate.protect(() => new Response(null, { status: 204 }));
+  for (const status of [204, 503]) {
+    const token = await fake.assertionBoundTo(ORIGIN, userCaller(), {
+      method: 'GET',
+      url: LIBRARY,
+    });
+    expect((await handler(requestTo('GET', LIBRARY, token))).status).toBe(status);
+  }
 });

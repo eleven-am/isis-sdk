@@ -56,12 +56,10 @@ export class Gate {
    * `UntrustedSourceError`; with `sessionOrigins` it refuses a session caller whose `Origin`
    * header is not allowed with `CrossOriginError`.
    *
-   * An isis assertion that carries `htm` and `htu` must match the request's method and its URL at
-   * the application's public origin (query and fragment ignored), or it fails with
-   * `InvalidTokenError`; that needs a request (`Request`, or an object with `headers`, `method`
-   * and `url`), and a bare header source is refused for such an assertion. One that carries only
-   * one of them is malformed, and one that carries neither, from an older isis server, is not
-   * bound to a request. Every isis assertion with a `jti` is accepted once, and remembered until
+   * An isis assertion requires a nonempty `jti` and both `htm` and `htu`.
+   * Verify a full request with its method and URL. The verifier restores any
+   * configured path prefix and ignores query and fragment. Headers alone are
+   * insufficient. Each assertion is accepted once and remembered until
    * its `exp` plus the clock leeway has passed, while the verifier accepts it: a second
    * presentation fails with `InvalidTokenError`, and a replay store that cannot record it with
    * `ReplayUnavailableError`. Assertions of a standard profile are neither bound nor remembered:
@@ -85,14 +83,8 @@ export class Gate {
 
   #checkBinding(claims: Claims, source: HeaderSource | ResourceRequest): void {
     const { htm, htu } = claims;
-    if (htm === undefined && htu === undefined) {
-      return;
-    }
-    if (htm === undefined || htu === undefined) {
-      throw new InvalidTokenError('malformed', 'the assertion carries only one of htm and htu');
-    }
     const request = requestOf(source);
-    if (request === undefined || typeof htm !== 'string' || typeof htu !== 'string') {
+    if (request === undefined || typeof htm !== 'string' || htm === '' || typeof htu !== 'string') {
       throw new InvalidTokenError('malformed', 'the assertion is bound to a request');
     }
     if (htm !== request.method) {
@@ -102,7 +94,9 @@ export class Gate {
     const actual =
       this.#binding.origin === undefined
         ? ''
-        : normalizedTarget(`${this.#binding.origin}${requestPath(request.url)}`);
+        : normalizedTarget(
+            `${this.#binding.origin}${this.#checks.publicPathPrefix}${requestPath(request.url)}`,
+          );
     if (claimed === '' || claimed !== actual) {
       throw new InvalidTokenError('wrong_htu', 'the assertion is for another URL');
     }
@@ -110,7 +104,7 @@ export class Gate {
 
   async #rememberAssertion(claims: Claims): Promise<void> {
     if (typeof claims.jti !== 'string' || claims.jti === '') {
-      return;
+      throw new InvalidTokenError('malformed', 'the assertion needs a nonempty jti');
     }
     const expiresAt = this.#verifier.refusedFrom(Number(claims.exp));
     const key = `assertion\n${this.#binding.issuer}\n${claims.jti}`;

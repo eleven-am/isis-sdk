@@ -166,7 +166,11 @@ async function callerOf(entry: Case): Promise<{ caller: Caller; sessionId: strin
   }
   const issuer = connect(entry);
   if (entry.surface === 'assertion') {
-    const caller = await issuer.gate(spec.audience).verify({ [spec.assertionHeader]: entry.token });
+    const caller = await issuer.gate(spec.audience).verify({
+      method: 'GET',
+      url: 'https://app.example.test/',
+      headers: { [spec.assertionHeader]: entry.token },
+    });
     return { caller, sessionId: '' };
   }
   const resource = issuer.resource({ uri: RESOURCE_URI, audience: spec.audience });

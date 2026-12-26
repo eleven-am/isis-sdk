@@ -36,6 +36,7 @@ func TestLeewayToleratesSmallClockSkewOnly(t *testing.T) {
 	gate := gateOf(t, w.issuer, origin)
 	skewed := func(age time.Duration) error {
 		claims := w.fake.StandardClaims(origin, -age)
+		claims["htm"], claims["htu"] = "GET", origin+"/"
 		claims["sub"], claims["subject_type"], claims["credential"] = "user-1", "user", "session"
 		_, err := gate.Verify(gateRequest(w.fake.Sign("isis-assertion+jwt", claims)))
 		return err

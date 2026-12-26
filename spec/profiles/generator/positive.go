@@ -143,11 +143,12 @@ func positiveCases(ring keyring) []positiveCase {
 		),
 		positive(
 			input("isis_assertion_service", profileIsis, surfaceAssertion, mint(ring.rsa, "isis-assertion+jwt", tokenClaims(profileIsis, isis.Audience, map[string]any{
+				"htm": "GET", "htu": isis.Audience + "/", "jti": "assertion-1",
 				"sub": "service-1", "subject_type": "service", "credential": "user_key",
 				"service_name": "Billing", "service_slug": "billing", "owner_id": "owner-1",
 			}))),
 			callerJSON{
-				Subject: "service-1", Kind: "service", Credential: "user_key",
+				Subject: "service-1", Kind: "service", Credential: "user_key", TokenID: "assertion-1",
 				Scopes: []string{}, Groups: []string{}, Service: &serviceJSON{Name: "Billing", Slug: "billing", OwnerID: "owner-1"}, Expires: expires,
 			},
 		),

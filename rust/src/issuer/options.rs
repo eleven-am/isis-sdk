@@ -91,7 +91,7 @@ impl IssuerOptions {
         self
     }
 
-    /// Tolerates this much clock difference between the issuer and this process.
+    /// Tolerates this much clock difference between the issuer and this process, up to 30 seconds.
     pub fn leeway(mut self, leeway: Duration) -> Self {
         self.leeway = leeway;
         self
@@ -122,6 +122,11 @@ impl IssuerOptions {
     }
 
     pub(crate) fn resolve(self) -> Result<ResolvedOptions, Error> {
+        if self.leeway > DEFAULT_LEEWAY {
+            return Err(Error::configuration(
+                "clock leeway must not exceed 30 seconds",
+            ));
+        }
         if self.key_max_age < self.key_refetch_interval {
             return Err(Error::configuration(format!(
                 "the key max age {:?} is shorter than the key refetch interval {:?}",

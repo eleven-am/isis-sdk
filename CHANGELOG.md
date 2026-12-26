@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 (unreleased)
+
+Upgrade the issuer to isis v0.0.28 or newer first. Go, TypeScript and Rust now require `jti`, `htm` and `htu` for every isis gate assertion. Pass the full request to the verifier. Standard profiles keep their gate behavior. All issuer configurations reject clock leeway over 30 seconds.
+
+Trusted proxies that remove a fixed path prefix can use `WithPublicPathPrefix` in Go, `publicPathPrefix` in TypeScript or `with_public_path_prefix` in Rust. Test assertion helpers now default to `GET /`. Use the bound helpers for other requests.
+
+The default replay store still holds 65,536 live entries across gate and DPoP. The language guides explain the 503 response at capacity and how to size a shared store.
+
 ## 0.7.0
 
 ### Changed

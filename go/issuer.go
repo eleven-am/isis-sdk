@@ -55,6 +55,7 @@ func WithProfile(profile Profile) Option {
 	return func(settings *options) { settings.profile = profile }
 }
 
+// WithLeeway sets the clock tolerance between zero and 30 seconds, inclusive.
 func WithLeeway(leeway time.Duration) Option {
 	return func(settings *options) { settings.leeway = leeway }
 }
@@ -201,8 +202,8 @@ func resolveOptions(settings []Option) (options, error) {
 	}
 	configured.client = withoutRedirects(configured.client)
 	switch {
-	case configured.leeway < 0:
-		return options{}, fmt.Errorf("isis: the clock leeway must be zero or more, not %s", configured.leeway)
+	case configured.leeway < 0 || configured.leeway > defaultLeeway:
+		return options{}, fmt.Errorf("isis: the clock leeway must be between zero and 30 seconds, got %s", configured.leeway)
 	case configured.keyMaxAge < configured.keyRefetchInterval:
 		return options{}, fmt.Errorf("isis: the key max age %s is shorter than the key refetch interval %s", configured.keyMaxAge, configured.keyRefetchInterval)
 	case configured.keyExpiry < configured.keyMaxAge:

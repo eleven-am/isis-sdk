@@ -13,6 +13,7 @@ type absentClaim struct{}
 
 func assertionWithCredentialExp(w world, claim any) string {
 	claims := w.fake.StandardClaims(origin, time.Minute)
+	claims["htm"], claims["htu"] = "GET", origin+"/"
 	claims["sub"], claims["credential"], claims["subject_type"] = "user-1", "session", "user"
 	if _, absent := claim.(absentClaim); !absent {
 		claims["credential_exp"] = claim

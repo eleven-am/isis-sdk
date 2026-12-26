@@ -83,7 +83,7 @@ func (issuer *Issuer) Resource(config ResourceConfig) (*Resource, error) {
 		audience:     audience,
 		metadataURL:  canonicalAddress(&url.URL{Scheme: location.Scheme, Host: location.Host}) + metadataRoot + strings.TrimRight(location.EscapedPath(), "/"),
 		verifier:     issuer.typedVerifier(audience, issuer.profile.accessTokenTypes...),
-		publicTarget: publicTargetOf(config.PublicURL, location),
+		publicTarget: publicTargetOf(config.PublicURL, location, ""),
 	}
 	if config.Introspection != nil {
 		if resource.introspection, err = issuer.introspectionEndpoint(*config.Introspection); err != nil {
@@ -274,7 +274,7 @@ func (resource *Resource) challenge(response http.ResponseWriter, status int, li
 	http.Error(response, http.StatusText(status), status)
 }
 
-func publicTargetOf(configured func(*http.Request) *url.URL, origin *url.URL) func(*http.Request) string {
+func publicTargetOf(configured func(*http.Request) *url.URL, origin *url.URL, prefix string) func(*http.Request) string {
 	if configured != nil {
 		return func(request *http.Request) string {
 			if public := configured(request); public != nil {
@@ -285,8 +285,8 @@ func publicTargetOf(configured func(*http.Request) *url.URL, origin *url.URL) fu
 	}
 	return func(request *http.Request) string {
 		if request.RequestURI == "" {
-			return origin.Scheme + "://" + origin.Host + request.URL.EscapedPath()
+			return origin.Scheme + "://" + origin.Host + prefix + request.URL.EscapedPath()
 		}
-		return origin.Scheme + "://" + origin.Host + requestPath(request.RequestURI)
+		return origin.Scheme + "://" + origin.Host + prefix + requestPath(request.RequestURI)
 	}
 }

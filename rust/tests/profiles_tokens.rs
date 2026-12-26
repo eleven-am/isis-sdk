@@ -42,7 +42,12 @@ async fn run(definition: &ProfileDefinition, case: &Case) -> Option<Result<Calle
                     .expect("a header name"),
                 HeaderValue::from_str(&case.token).expect("a header value"),
             );
-            Some(gate.verify(&headers).await)
+            let (mut parts, ()) = http::Request::get("/")
+                .body(())
+                .expect("a request")
+                .into_parts();
+            parts.headers = headers;
+            Some(gate.verify_request(&parts, None).await)
         }
         "access" => {
             let resource = issuer

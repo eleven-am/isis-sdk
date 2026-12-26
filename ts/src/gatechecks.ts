@@ -8,6 +8,8 @@ import type { IpPrefix } from './netprefix.js';
 
 /** Optional checks a gate applies on top of verifying the assertion. */
 export interface GateOptions {
+  /** Fixed path removed by a trusted proxy, such as /apps/books. No trailing slash. */
+  readonly publicPathPrefix?: string;
   /**
    * Network prefixes (CIDR, for example `10.0.0.0/8`) the request's peer address must lie in.
    * Any other peer, or a missing peer, fails with `UntrustedSourceError`. The peer is passed to
@@ -30,10 +32,25 @@ export interface GateOptions {
 
 /** The gate checks a `GateOptions` turns on. */
 export class GateChecks {
+  readonly publicPathPrefix: string;
   readonly #proxies: readonly IpPrefix[] | undefined;
   readonly #origins: readonly string[] | undefined;
 
   constructor(options: GateOptions = {}) {
+    const prefix = options.publicPathPrefix;
+    if (
+      prefix !== undefined &&
+      (!prefix.startsWith('/') ||
+        prefix
+          .slice(1)
+          .split('/')
+          .some(
+            (segment) => segment === '.' || segment === '..' || !/^[A-Za-z0-9._~-]+$/.test(segment),
+          ))
+    ) {
+      throw new IsisError('isis: invalid public path prefix');
+    }
+    this.publicPathPrefix = prefix ?? '';
     this.#proxies = nonEmpty('trustedProxies', options.trustedProxies)?.map(parsePrefix);
     const origins = nonEmpty('sessionOrigins', options.sessionOrigins);
     origins?.forEach(assertOrigin);

@@ -193,7 +193,15 @@ const handler = gate.protect((request, caller) => Response.json({ subject: calle
 
 `issuer.gate` throws when the profile has no assertion settings. `gate.verify(request)` returns the `Caller` or throws; `gate.refusal(failure)` gives the status and headers to send.
 
-The assertion is bound to its request and accepted once. isis puts `htm` (the request method) and `htu` (the request URL at the public origin, normalised like a DPoP `htu`: lower-cased scheme and host, default port dropped, no query or fragment) into every assertion, and a unique `jti`. `gate.verify(request)` takes a `Request` or any object with `headers`, `method` and `url` (a path alone is enough for `url`; the origin is the gate's audience) and throws `InvalidTokenError` (`wrong_htm`, `wrong_htu`) for an assertion whose `htm` is not the request method or whose `htu` is not the request's URL at the gate's public origin. A bare header source (`Headers` or a header map) has no request, so it works only for an unbound assertion and is refused for an isis assertion that carries `htm` or `htu` (`malformed`); an assertion that carries only one of the two is `malformed` too. An object is a request only when it is a `Request` or its `headers` is a `Headers` or a header map; anything else is read as a header map. The method is compared exactly as the gate receives it, and a fetch `Request` upper-cases only `DELETE`, `GET`, `HEAD`, `OPTIONS`, `POST` and `PUT` (`get` becomes `GET`) before the gate sees them; any other method, such as `PATCH`, is compared as written. Binding and replay apply to isis assertions only; under a `standard` profile the gate in front of the application may send one assertion for a whole session. Transition rule: an assertion without `htm` and `htu`, from an older isis server, is accepted without that check; replay protection applies to every assertion that has a `jti`. A second presentation of the same assertion (keyed by issuer and `jti`, remembered until its `exp` plus the clock leeway has passed, as long as it would still verify) throws `InvalidTokenError` (`replayed`). The replay store is the `replayStore` issuer option (in memory and per process by default; pass a shared store when you run several processes); when it cannot record, `verify` throws `ReplayUnavailableError` (503 from `gate.refusal`). Verify each request once and read the caller from the context afterwards: an assertion is accepted once, so a second `gate.verify` of the same request is refused as a replay.
+**Use isis v0.0.28 or newer before upgrading this SDK.** For the isis profile, `gate.verify(request)` requires a full request and a signed assertion with a nonempty `jti`, the exact request method in `htm` and the normalized public URL in `htu`. Verification ignores the query and fragment. A missing claim, mismatch or duplicate ID is refused. Verify once per request and pass the resulting caller downstream. A proxy retry needs a fresh assertion. Standard profiles retain their own gate semantics. Issuer clock leeway defaults to 30 seconds. Configuration outside 0–30 seconds is rejected.
+
+If a trusted proxy strips `/apps/books` and forwards `/library`, restore the public path with this fixed prefix.
+
+    const gate = issuer.gate('https://app.example.com', { publicPathPrefix: '/apps/books' });
+
+Omit the option when the verifier already sees the original request target. The configured prefix begins with a slash and contains nonempty ASCII segments using letters, digits, hyphens, periods, underscores or tildes. Dot segments and a trailing slash are invalid. The prefix never changes the configured origin. Forwarded headers do not supply it. The default test assertion helper signs `GET /`. Use `assertionBoundTo` to sign another method or the full public URL.
+
+**Replay capacity.** Gate assertions and DPoP proofs share the default 65,536-entry process-local store. Each issuer and ID pair is retained through expiry plus leeway. With a 60-second lifetime and 30 seconds of leeway, about 730 new gate requests per second sustained for 90 seconds can fill an otherwise empty store. DPoP traffic reduces that headroom. New requests requiring a record fail closed with HTTP 503 at capacity or on storage failure. For replicas configure `replayStore` with one shared implementation that atomically checks and records each ID. Size it for peak combined traffic and the applicable retention windows.
 
 `caller.credentialExpires` comes from the gate assertion's `credential_exp` claim and is `undefined` when an older isis does not send it (isis sends it only in gate assertions; a non-numeric value is `InvalidTokenError` `malformed`, a float is truncated to seconds) (and under a `standard` profile, which never reads the claim): `undefined` means unknown, never "does not expire". Bound live sockets by it, not by a guessed lifetime. Access tokens do not carry it; `expiresAt` already is their deadline. `hasGroup(caller, name)` reports group membership.
 
@@ -410,7 +418,9 @@ const assertion = await fake.assertionFor('https://app.example.com', {
   claims: {},
   person: { email: 'ada@example.com', emailVerified: true },
 });
-const caller = await gate.verify({ 'x-isis-assertion': assertion });
+const caller = await gate.verify(
+  new Request('https://app.example.com/', { headers: { 'x-isis-assertion': assertion } }),
+);
 ```
 
 For `standard` profiles the fake adds options and minting helpers:
