@@ -1,1 +1,51 @@
-{"pages":[{"after":0,"limit":2,"body":{"deletions":[{"seq":1,"subject":"0b6f5e7a-1c2d-4e3f-8a9b-0c1d2e3f4a51","deleted_at":"2026-12-01T10:00:00Z"},{"seq":2,"subject":"0b6f5e7a-1c2d-4e3f-8a9b-0c1d2e3f4a52","deleted_at":"2026-12-01T10:05:00Z"}],"next":2}},{"after":2,"limit":2,"body":{"deletions":[{"seq":3,"subject":"0b6f5e7a-1c2d-4e3f-8a9b-0c1d2e3f4a53","deleted_at":"2026-12-02T08:30:00.123456Z"}],"next":3}},{"after":3,"limit":2,"body":{"deletions":[],"next":3}}],"follow":{"from":0,"handled":[1,2,3],"cursor":3}}
+{
+  "pages": [
+    {
+      "after": 0,
+      "body": {
+        "deletions": [
+          {
+            "seq": 1,
+            "subject": "0b6f5e7a-1c2d-4e3f-8a9b-0c1d2e3f4a51",
+            "deleted_at": "2026-12-01T10:00:00Z"
+          },
+          {
+            "seq": 2,
+            "subject": "0b6f5e7a-1c2d-4e3f-8a9b-0c1d2e3f4a52",
+            "deleted_at": "2026-12-01T10:05:00Z"
+          }
+        ],
+        "next": 2
+      }
+    },
+    {
+      "after": 2,
+      "body": {
+        "deletions": [
+          {
+            "seq": 3,
+            "subject": "0b6f5e7a-1c2d-4e3f-8a9b-0c1d2e3f4a53",
+            "deleted_at": "2026-12-02T08:30:00.123456Z"
+          }
+        ],
+        "next": 3
+      }
+    },
+    {
+      "after": 3,
+      "body": {
+        "deletions": [],
+        "next": 3
+      }
+    }
+  ],
+  "follow": {
+    "from": 0,
+    "handled": [
+      1,
+      2,
+      3
+    ],
+    "cursor": 3
+  }
+}
