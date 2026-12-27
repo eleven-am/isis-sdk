@@ -124,6 +124,22 @@ Two opt-in checks:
 
 `parse_challenge(response.headers())` reads an `insufficient_user_authentication` challenge, with `max_age` and `acr_values`, so the caller can send the user through step-up.
 
+### Account deletions feed
+
+When isis deletes a person, it records the person's `sub` in a feed. A service that holds the `isis.account_deletions` grant in isis reads it, for example to remove the person's data:
+
+    let cursor = service
+        .handle_deleted_accounts(stored_cursor, |deletion| async move {
+            remove_person(&deletion.subject).await
+        })
+        .await?;
+    store_cursor(cursor);
+
+- `service.deleted_accounts(after).await` returns one page (`DeletionsPage { deletions, next }`), 100 deletions at most, with `seq` greater than `after`. `service.handle_deleted_accounts(after, handler)` pages until an empty page and awaits the handler for each `AccountDeletion` in order.
+- Delivery is at least once. On any error, including one from the handler (`HandleDeletionsError::Handler`), no cursor is returned: keep your stored cursor and make the handler idempotent.
+- The token is for the built-in isis resource (`{issuer}/mcp`) with that scope, kept and renewed by the service. With `ServiceConfig::dpop_key` the request is DPoP-bound.
+- A 401 or 403 answer is an `Error::OAuth` with the challenge's code (`insufficient_scope` when the grant is missing). A response that breaks the contract (a missing field, a `seq` that does not grow past the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, a subject that is not a UUID) is an `Error::OAuth` with code `invalid_response`.
+
 ## Role 3: receiving calls
 
 `examples/resource.rs`.

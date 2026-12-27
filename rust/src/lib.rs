@@ -76,5 +76,8 @@ pub use profile::{AssertionAudience, Profile, StandardProfile};
 pub use refusal::Refusal;
 pub use replay::{CappedReplayStore, ReplayStore};
 pub use resource::{Introspection, PublicUrl, Requirement, Resource, ResourceConfig};
-pub use service::{ResourceClient, ServiceClient, ServiceConfig, TokenSource};
+pub use service::{
+    AccountDeletion, DeletionsPage, HandleDeletionsError, ResourceClient, ServiceClient,
+    ServiceConfig, TokenSource,
+};
 pub use token_endpoint::{TokenType, Tokens};

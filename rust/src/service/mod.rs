@@ -2,14 +2,19 @@
 //!
 //! A [`ServiceClient`] gets access tokens with the client-credentials grant
 //! ([`ServiceClient::token_source`]), calls a resource with them ([`ServiceClient::client`]) and
-//! exchanges a person's token for one to another resource ([`ServiceClient::exchange`]).
+//! exchanges a person's token for one to another resource ([`ServiceClient::exchange`]). A service
+//! with the `isis.account_deletions` grant also reads the feed of deleted people
+//! ([`ServiceClient::deleted_accounts`]).
 
+mod deletions;
 mod grant;
 mod resource_client;
+mod rfc3339;
 mod token_source;
 
 use std::sync::Arc;
 
+pub use deletions::{AccountDeletion, DeletionsPage, HandleDeletionsError};
 pub use resource_client::ResourceClient;
 pub use token_source::TokenSource;
 
@@ -75,6 +80,7 @@ pub struct ServiceClient {
     endpoint: Arc<Endpoint>,
     prover: Option<Arc<Prover>>,
     shape: Arc<GrantShape>,
+    deletions: ResourceClient,
 }
 
 impl Issuer {
@@ -108,11 +114,26 @@ impl Issuer {
         if let Some(prover) = &prover {
             endpoint = endpoint.with_dpop(prover.clone());
         }
+        let endpoint = Arc::new(endpoint);
+        let shape = Arc::new(shape);
+        let feed = deletions::feed_resource(self.url());
+        let deletions = ResourceClient::new(
+            self.clone(),
+            TokenSource::new(
+                endpoint.clone(),
+                shape.clone(),
+                &feed,
+                &[deletions::ACCOUNT_DELETIONS_SCOPE.to_owned()],
+            ),
+            prover.clone(),
+            &feed,
+        );
         Ok(ServiceClient {
             issuer: self.clone(),
-            endpoint: Arc::new(endpoint),
+            endpoint,
             prover,
-            shape: Arc::new(shape),
+            shape,
+            deletions,
         })
     }
 }
