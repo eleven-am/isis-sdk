@@ -14,6 +14,7 @@ export type { UserInfo } from './userinfo.js';
 export type { LogoutHandler, LogoutNotice } from './logout.js';
 export { ServiceClient, TokenSource } from './service.js';
 export type { ResourceFetch, ServiceConfig } from './service.js';
+export type { AccountDeletion, DeletionHandler, DeletionsPage } from './deletions.js';
 export type { Tokens } from './tokenendpoint.js';
 export { clientSecret, privateKey, publicClient } from './clientauth.js';
 export type { ClientAuth } from './clientauth.js';

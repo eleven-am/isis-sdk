@@ -1,6 +1,16 @@
 import * as oauth from 'oauth4webapi';
 import type { CryptoKeyPair } from 'oauth4webapi';
 import { parseAddress } from './address.js';
+import {
+  ACCOUNT_DELETIONS_PATH,
+  ACCOUNT_DELETIONS_SCOPE,
+  BUILT_IN_RESOURCE_PATH,
+  DELETIONS_PAGE_SIZE,
+  decodeDeletionsPage,
+  deletionsRefusal,
+  invalidFeed,
+} from './deletions.js';
+import type { DeletionHandler, DeletionsPage } from './deletions.js';
 import { isConfidential } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
 import { IsisError, TargetOutsideResourceError } from './errors.js';
@@ -126,6 +136,7 @@ export class ServiceClient {
   readonly #endpoint: TokenEndpoint;
   readonly #dpop: oauth.DPoPHandle | undefined;
   readonly #shape: GrantShape;
+  #deletions: ResourceFetch | undefined;
 
   constructor(issuer: Issuer, config: ServiceConfig) {
     if (config.clientId === '') {
@@ -174,6 +185,61 @@ export class ServiceClient {
 
   exchange(subjectToken: string, targetUri: string, ...scopes: string[]): Promise<Tokens> {
     return this.#endpoint.exchange(subjectToken, this.#shape.parametersFor(targetUri), scopes);
+  }
+
+  /**
+   * Reads the page of account deletions whose `seq` is greater than `after` (0 reads from the
+   * start). The service needs the `isis.account_deletions` grant in isis; the token is for the
+   * built-in isis resource, kept and renewed by the client.
+   *
+   * Rejects with an `OAuthError` carrying the challenge's code for a 401 or 403 answer
+   * (`insufficient_scope` when the grant is missing), and with the code `invalid_response` for a
+   * response that breaks the feed contract.
+   */
+  async deletedAccounts(after: number): Promise<DeletionsPage> {
+    if (!Number.isSafeInteger(after) || after < 0) {
+      throw new IsisError('isis: the deletions cursor must be a non-negative integer');
+    }
+    this.#deletions ??= this.fetch(
+      this.#issuer.url + BUILT_IN_RESOURCE_PATH,
+      ACCOUNT_DELETIONS_SCOPE,
+    );
+    const query = new URLSearchParams({ after: String(after), limit: String(DELETIONS_PAGE_SIZE) });
+    const response = await this.#deletions(
+      `${this.#issuer.url}${ACCOUNT_DELETIONS_PATH}?${query.toString()}`,
+      {
+        headers: { accept: 'application/json' },
+      },
+    );
+    if (response.status !== 200) {
+      throw await deletionsRefusal(response);
+    }
+    const body: unknown = await response.json().catch(() => {
+      throw invalidFeed('response is not JSON');
+    });
+    return decodeDeletionsPage(body, after);
+  }
+
+  /**
+   * Reads the feed from `after` until an empty page, awaiting `handler` for each deletion in
+   * `seq` order, and resolves to the cursor to store: the `seq` of the last deletion handled, or
+   * `after` when there was none.
+   *
+   * Delivery is at least once. On any error, including one thrown by `handler`, it rejects and
+   * returns no cursor, so the caller keeps its stored cursor; `handler` must be idempotent.
+   */
+  async handleDeletedAccounts(after: number, handler: DeletionHandler): Promise<number> {
+    let cursor = after;
+    for (;;) {
+      const page = await this.deletedAccounts(cursor);
+      if (page.deletions.length === 0) {
+        return cursor;
+      }
+      for (const deletion of page.deletions) {
+        await handler(deletion);
+      }
+      cursor = page.next;
+    }
   }
 
   #requireTargetWithin(resource: string, target: URL): void {

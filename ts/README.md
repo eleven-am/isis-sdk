@@ -286,6 +286,22 @@ const handler = resource.protect(
 );
 ```
 
+### Account deletions feed
+
+When isis deletes a person, it records the person's `sub` in a feed. A service that holds the `isis.account_deletions` grant in isis reads it, for example to remove the person's data:
+
+```ts
+const cursor = await service.handleDeletedAccounts(await loadCursor(), async (deletion) => {
+  await removePerson(deletion.subject);
+});
+await storeCursor(cursor);
+```
+
+- `service.deletedAccounts(after)` resolves to one page (`{ deletions, next }`), 100 deletions at most, with `seq` greater than `after`. `service.handleDeletedAccounts(after, handler)` pages until an empty page and awaits the handler for each `AccountDeletion` (`seq`, `subject`, `deletedAt`) in order. Both check `after` with `Number.isSafeInteger`.
+- Delivery is at least once. On any error, including one thrown by the handler, `handleDeletedAccounts` rejects and returns no cursor: keep your stored cursor and make the handler idempotent.
+- The token is for the built-in isis resource (`{issuer}/mcp`) with that scope, kept and renewed by the service. With a `dpopKey` the request is DPoP-bound.
+- A 401 or 403 answer is an `OAuthError` with the challenge's code (`insufficient_scope` when the grant is missing). A response that breaks the contract (a missing field, a `seq` that is not a safe integer greater than the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, a subject that is not a UUID) is an `OAuthError` with code `invalid_response`.
+
 ### DPoP-bound tokens
 
 A resource accepts `Authorization: DPoP <token>` with a `DPoP` proof header as well as `Authorization: Bearer <token>`. A token carrying `cnf.jkt` must come with a proof that satisfies RFC 9449: the proof is signed with the key the token is bound to, names the request method and public URL, carries the SHA-256 hash of the token (`ath`), is at most 60 seconds old, and has not been seen before. Accepted proof algorithms are `ES256`, `RS256` and `EdDSA`; RSA keys need 2048 bits. A bound token presented as `Bearer`, and an unbound token presented as `DPoP`, are refused.
