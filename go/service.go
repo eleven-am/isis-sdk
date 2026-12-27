@@ -46,6 +46,9 @@ type ServiceClient struct {
 	endpoint *endpoint
 	prover   *dpopProver
 	shape    grantShape
+
+	deletionsOnce sync.Once
+	deletions     *http.Client
 }
 
 type grantShape struct {

@@ -244,6 +244,23 @@ Only one sign-in can be in flight per browser: a second `SignIn` replaces the fi
 
 A resource may answer 401 or 403 with `insufficient_user_authentication`. `isis.ParseChallenge(resp.Header)` returns an `*OAuthError` carrying `MaxAge` and `ACRValues` so the caller can send the user through step-up.
 
+### Account deletions feed
+
+When isis deletes a person, it records the person's `sub` in a feed. A service account that holds the `isis.account_deletions` grant in isis reads it, for example to remove the person's data:
+
+    cursor := loadCursor() // 0 on the first run
+    cursor, err := service.HandleDeletedAccounts(ctx, cursor, func(ctx context.Context, deletion isis.AccountDeletion) error {
+        return removePerson(ctx, deletion.Subject)
+    })
+    if err == nil {
+        storeCursor(cursor)
+    }
+
+- `service.DeletedAccounts(ctx, after)` returns one page (`DeletionsPage{Deletions, Next}`), 100 deletions at most, with `seq` greater than `after`. `service.HandleDeletedAccounts` pages until an empty page and calls the handler for each deletion in order.
+- Delivery is at least once. On any error, including one from the handler, `HandleDeletedAccounts` returns the cursor you passed in; store the returned cursor only after a nil error, and make the handler idempotent.
+- The token is for the built-in isis resource (`{issuer}/mcp`) with that scope, kept and renewed by the client; the first call fixes the context its token requests run under. With `ServiceConfig.DPoPKey` set the request is DPoP-bound.
+- A 401 or 403 answer is an `*OAuthError` with the challenge's code (`insufficient_scope` when the grant is missing). A response that breaks the contract (a missing field, a `seq` that does not grow past the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, a subject that is not a UUID) is an `*OAuthError` with code `invalid_response`.
+
 ## Role 3: receiving calls
 
 `examples/resource`.
