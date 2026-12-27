@@ -495,3 +495,27 @@ async fn the_token_is_renewed_after_it_expires() {
     service.deleted_accounts(0).await.expect("a page");
     assert_eq!(feed.token_requests.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn times_are_read_by_the_rfc_3339_parser() {
+    let seconds = |text: &str| {
+        let body = format!(
+            r#"{{"deletions":[{{"seq":1,"subject":"person-1","deleted_at":"{text}"}}],"next":1}}"#
+        );
+        let (_, service) = service_over(move |_| ok(body.clone()));
+        async move { service.deleted_accounts(0).await }
+    };
+    let before_1970 = seconds("1969-12-31T23:59:58.25Z")
+        .await
+        .expect("a page")
+        .deletions[0]
+        .deleted_at;
+    let gap = std::time::UNIX_EPOCH
+        .duration_since(before_1970)
+        .expect("before 1970");
+    assert_eq!(gap, std::time::Duration::new(1, 750_000_000));
+    for text in ["2026-12-01T10:00:00", "2026-02-30T10:00:00Z"] {
+        let error = seconds(text).await.expect_err(text);
+        assert_eq!(oauth_code(&error), ("invalid_response", 200), "{text}");
+    }
+}

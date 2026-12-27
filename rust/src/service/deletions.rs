@@ -6,9 +6,10 @@ use std::time::SystemTime;
 use bytes::Bytes;
 use http::StatusCode;
 use serde::Deserialize;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use super::ServiceClient;
-use super::rfc3339::parse_rfc3339;
 use crate::error::{Error, OAuthError};
 use crate::http_client::json_request;
 use crate::resource_response::require_json;
@@ -202,8 +203,9 @@ fn parse_record(record: RecordBody, previous: u64) -> Result<AccountDeletion, Er
     if subject.is_empty() {
         return Err(invalid_feed("subject is empty"));
     }
-    let deleted_at = parse_rfc3339(&deleted_at)
-        .ok_or_else(|| invalid_feed("deleted_at is not an RFC 3339 time"))?;
+    let deleted_at = OffsetDateTime::parse(&deleted_at, &Rfc3339)
+        .map(SystemTime::from)
+        .map_err(|_| invalid_feed("deleted_at is not an RFC 3339 time"))?;
     Ok(AccountDeletion {
         seq,
         subject,

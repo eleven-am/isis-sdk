@@ -9,7 +9,6 @@
 mod deletions;
 mod grant;
 mod resource_client;
-mod rfc3339;
 mod token_source;
 
 use std::sync::Arc;
