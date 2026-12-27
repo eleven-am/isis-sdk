@@ -12,6 +12,17 @@ Trusted proxies that remove a fixed path prefix can use `WithPublicPathPrefix` i
 
 The default replay store still holds 65,536 live entries across gate and DPoP. The language guides explain the 503 response at capacity and how to size a shared store.
 
+### Account deletions feed
+
+Go, TypeScript and Rust: a service account with the `isis.account_deletions` grant in isis reads the feed of deleted people at `GET {issuer}/api/account-deletions`, with a client-credentials token for the built-in isis resource (`{issuer}/mcp`) that the service client keeps and renews, DPoP-bound when the service has a DPoP key.
+
+- Go: `ServiceClient.DeletedAccounts(ctx, after)` and `HandleDeletedAccounts(ctx, after, handle)`, with `AccountDeletion` and `DeletionsPage`.
+- TypeScript: `service.deletedAccounts(after)` and `service.handleDeletedAccounts(after, handler)`, with the types `AccountDeletion`, `DeletionsPage` and `DeletionHandler`.
+- Rust: `ServiceClient::deleted_accounts(after)` and `handle_deleted_accounts(after, handler)`, with `AccountDeletion`, `DeletionsPage` and `HandleDeletionsError`.
+- The handle functions page until an empty page and call the handler per deletion in order. Delivery is at least once: on any error, including the handler's, no new cursor is returned (Go returns the cursor it was given), so store the cursor only after success and make the handler idempotent.
+- A response that breaks the contract (a missing field, a `seq` that does not grow past the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, a subject that is not a UUID) is an `invalid_response` OAuth error; a 401 or 403 answer carries the challenge's code, such as `insufficient_scope`.
+- New conformance vector `spec/vectors/v1/account_deletions.json`: pages keyed by `after` and the result of following them.
+
 ## 0.7.0
 
 ### Changed
