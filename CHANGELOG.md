@@ -19,8 +19,9 @@ Go, TypeScript and Rust: a service account with the `isis.account_deletions` gra
 - Go: `ServiceClient.DeletedAccounts(ctx, after)` and `HandleDeletedAccounts(ctx, after, handle)`, with `AccountDeletion` and `DeletionsPage`.
 - TypeScript: `service.deletedAccounts(after)` and `service.handleDeletedAccounts(after, handler)`, with the types `AccountDeletion`, `DeletionsPage` and `DeletionHandler`.
 - Rust: `ServiceClient::deleted_accounts(after)` and `handle_deleted_accounts(after, handler)`, with `AccountDeletion`, `DeletionsPage` and `HandleDeletionsError`.
-- The handle functions page until an empty page and call the handler per deletion in order. Delivery is at least once: on any error, including the handler's, no new cursor is returned (Go returns the cursor it was given), so store the cursor only after success and make the handler idempotent.
-- A response that breaks the contract (a missing field, a `seq` that does not grow past the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, a subject that is not a UUID) is an `invalid_response` OAuth error; a 401 or 403 answer carries the challenge's code, such as `insufficient_scope`.
+- The handle functions page until an empty page and call the handler per deletion in order. Delivery is at least once: on any error, including the handler's, no cursor is returned (Go returns 0 with the error), so keep your stored cursor, store the cursor only after success and make the handler idempotent.
+- A response that breaks the contract (a missing field, a `seq` that does not grow past the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, an empty subject, a `seq` or `next` above `i64::MAX` in Rust) is an `invalid_response` OAuth error; a refusal carries the challenge's code, such as `insufficient_scope`, else the code of its OAuth error body, else `invalid_response`, with the HTTP status. The subject is an opaque non-empty string, as in UserInfo.
+- UserInfo and the feed now share one reading of a resource response. UserInfo's only change: a non-200 answer without a challenge now reports the `error` code of its OAuth error body (when non-empty) instead of always `invalid_response`; the status is unchanged.
 - New conformance vector `spec/vectors/v1/account_deletions.json`: pages keyed by `after` and the result of following them.
 
 ## 0.7.0

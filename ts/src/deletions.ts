@@ -1,21 +1,24 @@
-import { parseChallenge } from './challenge.js';
-import { OAuthError } from './errors.js';
+import { IsisError, OAuthError } from './errors.js';
+import { requireResourceJson } from './refusal.js';
+import type { ResourceFetch } from './service.js';
 
-export const ACCOUNT_DELETIONS_PATH = '/api/account-deletions';
+const ACCOUNT_DELETIONS_PATH = '/api/account-deletions';
+/** The scope that grants a service account the account deletions feed. */
 export const ACCOUNT_DELETIONS_SCOPE = 'isis.account_deletions';
+/** The path of the built-in isis resource whose token the feed uses. */
 export const BUILT_IN_RESOURCE_PATH = '/mcp';
-export const DELETIONS_PAGE_SIZE = 100;
+const DELETIONS_PAGE_SIZE = 100;
 
-const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-](\d{2}):(\d{2}))$/;
+const RFC3339 =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(\.\d+)?([Zz]|[+-](\d{2}):(\d{2}))$/;
 
 /** A person isis has deleted. Delivery is at least once, so handlers must be idempotent. */
 export interface AccountDeletion {
   /** The position in the feed; it grows with every deletion. */
   readonly seq: number;
-  /** The `sub` claim the person had. */
+  /** The `sub` claim the person had, an opaque non-empty string. */
   readonly subject: string;
-  /** When isis deleted the person. */
+  /** When isis deleted the person; a `Date` keeps milliseconds, so finer fractions are truncated. */
   readonly deletedAt: Date;
 }
 
@@ -31,41 +34,35 @@ export interface DeletionsPage {
 export type DeletionHandler = (deletion: AccountDeletion) => void | Promise<void>;
 
 /**
- * Turns a non-200 feed response into the error to throw: the code of its challenge, or of its
- * JSON error body, with the HTTP status.
+ * Reads one page of the feed through `fetch`, a client for the built-in resource that carries
+ * the token. A refusal is thrown as an `OAuthError` (see `requireResourceJson`).
+ *
+ * Throws an `OAuthError` with the code `invalid_response` for a response that breaks the feed
+ * contract: a missing field, an empty subject, a `seq` that is not an integer greater than the
+ * previous one (or `after`), a `next` that is not the last `seq` (or `after` for an empty page),
+ * or a time that is not RFC 3339. JSON numbers are read as integers whatever their spelling,
+ * so `1.0` is the integer 1.
  */
-export async function deletionsRefusal(response: Response): Promise<OAuthError> {
-  const status = response.status;
-  const challenge = parseChallenge(response.headers);
-  if (challenge !== undefined) {
-    return new OAuthError(challenge.code, {
-      ...(challenge.description === undefined ? {} : { description: challenge.description }),
-      status,
-    });
+export async function readDeletions(
+  fetch: ResourceFetch,
+  issuerUrl: string,
+  after: number,
+): Promise<DeletionsPage> {
+  if (!Number.isSafeInteger(after) || after < 0) {
+    throw new IsisError('isis: the deletions cursor must be a non-negative integer');
   }
-  const body: unknown = await response.json().catch(() => undefined);
-  const fields = isRecord(body) ? body : {};
-  if (typeof fields.error === 'string' && fields.error !== '') {
-    const description =
-      typeof fields.error_description === 'string' ? fields.error_description : undefined;
-    return new OAuthError(fields.error, {
-      ...(description === undefined ? {} : { description }),
-      status,
-    });
-  }
-  return new OAuthError('invalid_response', {
-    description: 'the account deletions request was refused without a challenge',
-    status,
+  const query = new URLSearchParams({ after: String(after), limit: String(DELETIONS_PAGE_SIZE) });
+  const response = await fetch(`${issuerUrl}${ACCOUNT_DELETIONS_PATH}?${query.toString()}`, {
+    headers: { accept: 'application/json' },
   });
+  await requireResourceJson(response, 'account deletions');
+  const body: unknown = await response.json().catch(() => {
+    throw invalidFeed('response is not JSON');
+  });
+  return decodeDeletionsPage(body, after);
 }
 
-/**
- * Checks a feed response against the contract and decodes it. Throws an `OAuthError` with the
- * code `invalid_response` for a missing field, a `seq` that is not an integer greater than the
- * previous one (or `after`), a `next` that is not the last `seq` (or `after` for an empty page),
- * a time that is not RFC 3339 or a subject that is not a UUID.
- */
-export function decodeDeletionsPage(body: unknown, after: number): DeletionsPage {
+function decodeDeletionsPage(body: unknown, after: number): DeletionsPage {
   if (!isRecord(body) || !Array.isArray(body.deletions) || !isCursor(body.next)) {
     throw invalidFeed('response lacks deletions or next');
   }
@@ -94,8 +91,8 @@ function parseRecord(record: unknown, previous: number): AccountDeletion {
   if (!Number.isSafeInteger(record.seq) || record.seq <= previous) {
     throw invalidFeed('seq does not increase past the cursor');
   }
-  if (!UUID.test(record.subject)) {
-    throw invalidFeed('subject is not a UUID');
+  if (record.subject === '') {
+    throw invalidFeed('subject is empty');
   }
   const deletedAt = parseRfc3339(record.deleted_at);
   if (deletedAt === undefined) {
@@ -129,7 +126,7 @@ function parseRfc3339(text: string): Date | undefined {
   if (!real || hour > 23 || minute > 59 || second > 59 || offsetHours > 23 || offsetMinutes > 59) {
     return undefined;
   }
-  const instant = new Date(text);
+  const instant = new Date(text.toUpperCase());
   return Number.isNaN(instant.getTime()) ? undefined : instant;
 }
 
@@ -141,7 +138,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function invalidFeed(problem: string): OAuthError {
+function invalidFeed(problem: string): OAuthError {
   return new OAuthError('invalid_response', {
     description: `the account deletions ${problem}`,
     status: 200,

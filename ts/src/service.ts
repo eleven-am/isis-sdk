@@ -1,15 +1,7 @@
 import * as oauth from 'oauth4webapi';
 import type { CryptoKeyPair } from 'oauth4webapi';
 import { parseAddress } from './address.js';
-import {
-  ACCOUNT_DELETIONS_PATH,
-  ACCOUNT_DELETIONS_SCOPE,
-  BUILT_IN_RESOURCE_PATH,
-  DELETIONS_PAGE_SIZE,
-  decodeDeletionsPage,
-  deletionsRefusal,
-  invalidFeed,
-} from './deletions.js';
+import { ACCOUNT_DELETIONS_SCOPE, BUILT_IN_RESOURCE_PATH, readDeletions } from './deletions.js';
 import type { DeletionHandler, DeletionsPage } from './deletions.js';
 import { isConfidential } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
@@ -17,6 +9,7 @@ import { IsisError, TargetOutsideResourceError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
 import { TokenEndpoint } from './tokenendpoint.js';
+import type { FetchLike } from './transport.js';
 import type { Tokens } from './tokenendpoint.js';
 
 export const TOKEN_RENEWAL_MARGIN_MS = 60_000;
@@ -136,7 +129,7 @@ export class ServiceClient {
   readonly #endpoint: TokenEndpoint;
   readonly #dpop: oauth.DPoPHandle | undefined;
   readonly #shape: GrantShape;
-  #deletions: ResourceFetch | undefined;
+  readonly #deletions: ResourceFetch;
 
   constructor(issuer: Issuer, config: ServiceConfig) {
     if (config.clientId === '') {
@@ -159,6 +152,9 @@ export class ServiceClient {
             },
           });
     this.#endpoint = new TokenEndpoint(issuer, config.clientId, config.auth, this.#dpop);
+    this.#deletions = this.#authorizedFetch(issuer.transport, issuer.url + BUILT_IN_RESOURCE_PATH, [
+      ACCOUNT_DELETIONS_SCOPE,
+    ]);
   }
 
   tokenSource(resource: string, ...scopes: string[]): TokenSource {
@@ -169,17 +165,21 @@ export class ServiceClient {
   }
 
   fetch(resource: string, ...scopes: string[]): ResourceFetch {
+    return this.#authorizedFetch(this.#issuer.fetch, resource, scopes);
+  }
+
+  #authorizedFetch(transport: FetchLike, resource: string, scopes: string[]): ResourceFetch {
     const source = this.tokenSource(resource, ...scopes);
     return async (input, init) => {
       const outgoing = await outgoingOf(input, init);
       this.#requireTargetWithin(resource, outgoing.url);
       const tokens = await source.token();
-      const first = await this.#deliver(outgoing, tokens);
+      const first = await this.#deliver(transport, outgoing, tokens);
       if (!first.demandsNonce || !outgoing.replayable) {
         return first.response;
       }
       await first.response.body?.cancel();
-      return (await this.#deliver(outgoing, tokens)).response;
+      return (await this.#deliver(transport, outgoing, tokens)).response;
     };
   }
 
@@ -192,32 +192,14 @@ export class ServiceClient {
    * start). The service needs the `isis.account_deletions` grant in isis; the token is for the
    * built-in isis resource, kept and renewed by the client.
    *
-   * Rejects with an `OAuthError` carrying the challenge's code for a 401 or 403 answer
-   * (`insufficient_scope` when the grant is missing), and with the code `invalid_response` for a
-   * response that breaks the feed contract.
+   * Rejects with an `OAuthError` for a refusal (the challenge's code for a 401 or 403 answer,
+   * such as `insufficient_scope` when the grant is missing) and with the code `invalid_response`
+   * for a response that breaks the feed contract. A cursor that is not a non-negative safe
+   * integer rejects with an `IsisError`. Seqs above `Number.MAX_SAFE_INTEGER` are refused as
+   * `invalid_response`.
    */
-  async deletedAccounts(after: number): Promise<DeletionsPage> {
-    if (!Number.isSafeInteger(after) || after < 0) {
-      throw new IsisError('isis: the deletions cursor must be a non-negative integer');
-    }
-    this.#deletions ??= this.fetch(
-      this.#issuer.url + BUILT_IN_RESOURCE_PATH,
-      ACCOUNT_DELETIONS_SCOPE,
-    );
-    const query = new URLSearchParams({ after: String(after), limit: String(DELETIONS_PAGE_SIZE) });
-    const response = await this.#deletions(
-      `${this.#issuer.url}${ACCOUNT_DELETIONS_PATH}?${query.toString()}`,
-      {
-        headers: { accept: 'application/json' },
-      },
-    );
-    if (response.status !== 200) {
-      throw await deletionsRefusal(response);
-    }
-    const body: unknown = await response.json().catch(() => {
-      throw invalidFeed('response is not JSON');
-    });
-    return decodeDeletionsPage(body, after);
+  deletedAccounts(after: number): Promise<DeletionsPage> {
+    return readDeletions(this.#deletions, this.#issuer.url, after);
   }
 
   /**
@@ -249,14 +231,14 @@ export class ServiceClient {
     }
   }
 
-  async #deliver(outgoing: Outgoing, tokens: Tokens): Promise<Delivery> {
+  async #deliver(transport: FetchLike, outgoing: Outgoing, tokens: Tokens): Promise<Delivery> {
     const bound = tokens.tokenType === 'DPoP';
     if (bound && this.#dpop === undefined) {
       throw new IsisError('isis: the access token is DPoP-bound but no dpopKey is configured');
     }
     const options = {
       ...requestOptions({
-        transport: this.#issuer.fetch,
+        transport,
         allowInsecureRequests: this.#issuer.allowInsecureRequests,
       }),
       ...(bound ? { DPoP: this.#dpop } : {}),

@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { clientSecret, OAuthError } from '../src/index.js';
+import type { ServiceConfig } from '../src/index.js';
 import type { FetchLike } from '../src/index.js';
-import { FakeIssuer } from '../src/testing/index.js';
+import { accessTokenHash, FakeIssuer, proofOf } from '../src/testing/index.js';
+import { ManualClock } from './appworld.js';
 import { closeServers } from './servers.js';
 
 const FEED_PATH = '/api/account-deletions';
@@ -22,6 +24,7 @@ interface FeedAnswer {
   readonly status: number;
   readonly body?: string;
   readonly challenge?: string;
+  readonly contentType?: string;
 }
 
 const vector = JSON.parse(
@@ -39,7 +42,11 @@ function vectorAnswer(after: number): FeedAnswer {
   return { status: 200, body: JSON.stringify(page.body) };
 }
 
-async function feedWorld(answer: (after: number) => FeedAnswer) {
+async function feedWorld(
+  answer: (after: number) => FeedAnswer,
+  extra: Partial<ServiceConfig> = {},
+  now?: () => Date,
+) {
   const fake = await FakeIssuer.create();
   fake.registerClient({ id: 'svc', secret: 's3cret' });
   const requests: Request[] = [];
@@ -54,16 +61,19 @@ async function feedWorld(answer: (after: number) => FeedAnswer) {
     return Promise.resolve(
       new Response(reply.body ?? '', {
         status: reply.status,
-        headers: reply.challenge === undefined ? {} : { 'www-authenticate': reply.challenge },
+        headers: {
+          'content-type': reply.contentType ?? 'application/json',
+          ...(reply.challenge === undefined ? {} : { 'www-authenticate': reply.challenge }),
+        },
       }),
     );
   };
-  const issuer = await fake.connect({ fetch: routed });
+  const issuer = await fake.connect({ fetch: routed, ...(now === undefined ? {} : { now }) });
   return {
     fake,
     requests,
     issuer,
-    service: issuer.service({ clientId: 'svc', auth: clientSecret('s3cret') }),
+    service: issuer.service({ clientId: 'svc', auth: clientSecret('s3cret'), ...extra }),
   };
 }
 
@@ -121,7 +131,7 @@ describe('account deletions feed', () => {
     'next moved on an empty page': '{"deletions":[],"next":4}',
     'time not RFC 3339': `{"deletions":[${record('1', SUBJECT, '2026-12-01 10:00:00')}],"next":1}`,
     'time on a day the month lacks': `{"deletions":[${record('1', SUBJECT, '2026-02-30T10:00:00Z')}],"next":1}`,
-    'subject not a UUID': `{"deletions":[${record('1', 'person-1', '2026-12-01T10:00:00Z')}],"next":1}`,
+    'subject empty': `{"deletions":[${record('1', '', '2026-12-01T10:00:00Z')}],"next":1}`,
   };
   test.each(Object.entries(breaks))('refuses a response where %s', async (_name, body) => {
     const { service } = await feedWorld(() => ({ status: 200, body }));
@@ -140,6 +150,9 @@ describe('account deletions feed', () => {
     ],
     ['bad token', 401, 'Bearer error="invalid_token"', '', 'invalid_token'],
     ['bad request', 400, undefined, '{"error":"invalid_request"}', 'invalid_request'],
+    ['empty error code', 400, undefined, '{"error":""}', 'invalid_response'],
+    ['unauthorized without a challenge or a body', 401, undefined, '', 'invalid_response'],
+    ['server error as plain text', 500, undefined, 'upstream down', 'invalid_response'],
   ])(
     'maps a refusal for a %s to its code and status',
     async (_name, status, challenge, body, code) => {
@@ -180,5 +193,55 @@ describe('account deletions feed', () => {
     for (const cursor of [-1, 1.5, Number.NaN, 2 ** 53]) {
       await expect(service.deletedAccounts(cursor)).rejects.toThrow('cursor');
     }
+  });
+
+  test('reads a time with a numeric offset and a lowercase separator', async () => {
+    const body = `{"deletions":[${record('1', 'person-1', '2026-12-01T12:00:00+02:00')},${record('2', 'person-2', '2026-12-01t10:00:00z')}],"next":2}`;
+    const { service } = await feedWorld(() => ({ status: 200, body }));
+    const page = await service.deletedAccounts(0);
+    expect(page.deletions.map((deletion) => deletion.deletedAt.toISOString())).toEqual([
+      '2026-12-01T10:00:00.000Z',
+      '2026-12-01T10:00:00.000Z',
+    ]);
+    expect(page.deletions[0]?.subject).toBe('person-1');
+  });
+
+  test('refuses a 200 that is not JSON', async () => {
+    const { service } = await feedWorld(() => ({
+      status: 200,
+      body: '{"deletions":[],"next":0}',
+      contentType: 'text/html',
+    }));
+    await expect(service.deletedAccounts(0)).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  test('refuses a response over the size limit', async () => {
+    const body = `{"deletions":[],"next":0,"padding":"${'x'.repeat(1 << 20)}"}`;
+    const { service } = await feedWorld(() => ({ status: 200, body }));
+    await expect(service.deletedAccounts(0)).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  test('sends a DPoP proof bound to the token', async () => {
+    const dpopKey = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+      'sign',
+      'verify',
+    ]);
+    const { requests, service } = await feedWorld(vectorAnswer, { dpopKey });
+    await service.deletedAccounts(0);
+    const authorization = requests[0]?.headers.get('authorization') ?? '';
+    expect(authorization).toMatch(/^DPoP /);
+    const proof = await proofOf(requests[0] as Request);
+    expect(proof.method).toBe('GET');
+    expect(proof.url).toBe(`${new URL(requests[0]?.url ?? '').origin}${FEED_PATH}`);
+    expect(proof.accessTokenHash).toBe(await accessTokenHash(authorization.slice('DPoP '.length)));
+  });
+
+  test('renews the token after it expires', async () => {
+    const clock = new ManualClock();
+    const { fake, service } = await feedWorld(vectorAnswer, {}, clock.now);
+    await service.deletedAccounts(0);
+    clock.advance(2 * 60 * 60 * 1000);
+    await service.deletedAccounts(0);
+    expect(fake.requests).toHaveLength(2);
   });
 });
