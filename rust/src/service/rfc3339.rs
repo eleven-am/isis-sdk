@@ -39,11 +39,12 @@ pub(super) fn parse_rfc3339(text: &str) -> Option<SystemTime> {
     let seconds =
         days_from_civil(year, month, day) * SECONDS_PER_DAY + hour * 3_600 + minute * 60 + second
             - offset;
-    let instant = Duration::new(seconds.unsigned_abs(), fraction);
     if seconds >= 0 {
-        UNIX_EPOCH.checked_add(instant)
+        UNIX_EPOCH.checked_add(Duration::new(seconds.unsigned_abs(), fraction))
     } else {
-        UNIX_EPOCH.checked_sub(instant)
+        UNIX_EPOCH
+            .checked_sub(Duration::from_secs(seconds.unsigned_abs()))?
+            .checked_add(Duration::from_nanos(fraction.into()))
     }
 }
 
@@ -133,6 +134,13 @@ mod tests {
                 .subsec_nanos(),
             123_456_000
         );
+    }
+
+    #[test]
+    fn counts_a_fraction_forward_before_1970() {
+        let instant = parse_rfc3339("1969-12-31T23:59:58.25Z").expect("a time");
+        let before = UNIX_EPOCH.duration_since(instant).expect("before 1970");
+        assert_eq!(before, Duration::new(1, 750_000_000));
     }
 
     #[test]

@@ -1,15 +1,15 @@
 //! The UserInfo endpoint (OpenID Connect Core section 5.3).
 
-use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue};
+use http::header::{ACCEPT, AUTHORIZATION, HeaderValue};
 use http::{Method, Request, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use super::App;
 use crate::caller::{CallerClaims, Person};
-use crate::challenge::parse_challenge;
 use crate::error::{Error, OAuthError};
 use crate::http_client::send_limited;
+use crate::resource_response::require_json;
 
 /// What the issuer says about a person.
 #[derive(Debug, Clone, PartialEq)]
@@ -110,29 +110,7 @@ impl App {
             .body(bytes::Bytes::new())
             .map_err(|error| Error::configuration(error.to_string()))?;
         let response = send_limited(self.issuer.http(), request).await?;
-        let status = response.status();
-        if status != StatusCode::OK {
-            let mut failure = parse_challenge(response.headers()).unwrap_or_else(|| {
-                OAuthError::new(
-                    "invalid_response",
-                    "the UserInfo request was refused without a challenge",
-                )
-            });
-            failure.status = status.as_u16();
-            return Err(Error::OAuth(failure));
-        }
-        let media_type = response
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split(';').next())
-            .map(|media| media.trim().to_ascii_lowercase());
-        if media_type.as_deref() != Some("application/json") {
-            return Err(invalid_response(
-                "the UserInfo response is not JSON",
-                status,
-            ));
-        }
+        require_json(&response, "UserInfo")?;
         match serde_json::from_slice(response.body()) {
             Ok(Value::Object(claims)) => Ok(claims),
             _ => Err(Error::malformed("the UserInfo response is not a claim set")),

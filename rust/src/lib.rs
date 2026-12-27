@@ -47,6 +47,7 @@ mod profile;
 mod refusal;
 mod replay;
 mod resource;
+mod resource_response;
 mod service;
 mod target;
 #[cfg(feature = "testing")]

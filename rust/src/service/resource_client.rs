@@ -9,6 +9,7 @@ use crate::challenge::{CODE_USE_DPOP_NONCE, parse_challenge};
 use crate::dpop::Prover;
 use crate::endpoint::DPOP_NONCE;
 use crate::error::Error;
+use crate::http_client::send_limited;
 use crate::issuer::Issuer;
 use crate::target::origin_of;
 use crate::token_endpoint::{TokenType, Tokens};
@@ -109,7 +110,7 @@ impl ResourceClient {
                 .map_err(|_| Error::configuration("the DPoP proof is not a header value"))?;
             authorized.headers_mut().insert(DPOP, proof);
         }
-        let response = self.issuer.http().send(authorized).await?;
+        let response = send_limited(self.issuer.http(), authorized).await?;
         if let Some(prover) = &self.prover {
             let nonce = response
                 .headers()

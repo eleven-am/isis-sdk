@@ -4,28 +4,27 @@ use std::future::Future;
 use std::time::SystemTime;
 
 use bytes::Bytes;
-use http::header::ACCEPT;
-use http::{Request, StatusCode};
+use http::StatusCode;
 use serde::Deserialize;
 
 use super::ServiceClient;
 use super::rfc3339::parse_rfc3339;
-use crate::challenge::parse_challenge;
 use crate::error::{Error, OAuthError};
-use crate::http_client::RESPONSE_LIMIT;
+use crate::http_client::json_request;
+use crate::resource_response::require_json;
 
 pub(super) const ACCOUNT_DELETIONS_SCOPE: &str = "isis.account_deletions";
 const ACCOUNT_DELETIONS_PATH: &str = "/api/account-deletions";
 const BUILT_IN_RESOURCE_PATH: &str = "/mcp";
 const PAGE_SIZE: u32 = 100;
-const UUID_LENGTH: usize = 36;
+const MAX_CURSOR: u64 = i64::MAX as u64;
 
 /// A person isis has deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountDeletion {
-    /// The position in the feed; it grows with every deletion.
+    /// The position in the feed; it grows with every deletion and never exceeds `i64::MAX`.
     pub seq: u64,
-    /// The `sub` claim the person had.
+    /// The `sub` claim the person had, an opaque non-empty string.
     pub subject: String,
     /// When isis deleted the person.
     pub deleted_at: SystemTime,
@@ -80,12 +79,6 @@ struct RecordBody {
     deleted_at: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct ErrorBody {
-    error: String,
-    error_description: Option<String>,
-}
-
 impl ServiceClient {
     /// Reads the page of account deletions whose `seq` is greater than `after` (0 reads from the
     /// start). The service needs the `isis.account_deletions` grant in isis; the token is for the
@@ -93,29 +86,27 @@ impl ServiceClient {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::OAuth`] with the challenge's code for a 401 or 403 answer
-    /// (`insufficient_scope` when the grant is missing), and with the code `invalid_response` for
-    /// a response that breaks the feed contract: a missing field, a `seq` that does not grow past
-    /// `after`, a `next` that is not the last `seq` (or `after` for an empty page), a time that is
-    /// not RFC 3339 or a subject that is not a UUID. Also returns the transport errors of the token
-    /// and feed requests.
+    /// Returns [`Error::Configuration`] when `after` exceeds `i64::MAX`. Returns [`Error::OAuth`]
+    /// for a refusal, with the response status: the challenge's code for a 401 or 403 answer
+    /// (`insufficient_scope` when the grant is missing), else the code of the OAuth error body,
+    /// else `invalid_response`. A response that breaks the feed contract is `invalid_response`
+    /// too: not JSON, a missing field, an empty subject, a `seq` or `next` above `i64::MAX`, a
+    /// `seq` that does not grow past `after`, a `next` that is not the last `seq` (or `after` for
+    /// an empty page), or a time that is not RFC 3339. Also returns the transport errors of the
+    /// token and feed requests.
     pub async fn deleted_accounts(&self, after: u64) -> Result<DeletionsPage, Error> {
+        if after > MAX_CURSOR {
+            return Err(Error::configuration(
+                "the deletions cursor exceeds the largest seq, i64::MAX",
+            ));
+        }
         let target = format!(
             "{}{ACCOUNT_DELETIONS_PATH}?after={after}&limit={PAGE_SIZE}",
             self.issuer.url()
         );
-        let request = Request::get(target)
-            .header(ACCEPT, "application/json")
-            .body(Bytes::new())
-            .map_err(|error| Error::configuration(error.to_string()))?;
+        let request = json_request(http::Method::GET, &target, Bytes::new())?;
         let response = self.deletions.send(request).await?;
-        let status = response.status();
-        if status != StatusCode::OK {
-            return Err(refusal(&response));
-        }
-        if response.body().len() > RESPONSE_LIMIT {
-            return Err(invalid_feed("the response body exceeds 1 MiB"));
-        }
+        require_json(&response, "account deletions")?;
         decode_page(response.body(), after)
     }
 
@@ -160,20 +151,6 @@ impl ServiceClient {
     }
 }
 
-fn refusal(response: &http::Response<Bytes>) -> Error {
-    let mut failure = parse_challenge(response.headers()).unwrap_or_else(|| {
-        match serde_json::from_slice::<ErrorBody>(response.body()) {
-            Ok(body) => OAuthError::new(body.error, body.error_description.unwrap_or_default()),
-            Err(_) => OAuthError::new(
-                "invalid_response",
-                "the account deletions request was refused without a challenge",
-            ),
-        }
-    });
-    failure.status = response.status().as_u16();
-    Error::OAuth(failure)
-}
-
 fn invalid_feed(problem: &str) -> Error {
     Error::OAuth(OAuthError {
         status: StatusCode::OK.as_u16(),
@@ -200,7 +177,7 @@ fn decode_page(body: &[u8], after: u64) -> Result<DeletionsPage, Error> {
         cursor = deletion.seq;
         deletions.push(deletion);
     }
-    if next != cursor {
+    if next > MAX_CURSOR || next != cursor {
         return Err(invalid_feed(
             "next is not the last seq, or after for an empty page",
         ));
@@ -217,11 +194,13 @@ fn parse_record(record: RecordBody, previous: u64) -> Result<AccountDeletion, Er
     else {
         return Err(invalid_feed("deletion lacks seq, subject or deleted_at"));
     };
-    if seq <= previous {
-        return Err(invalid_feed("seq does not increase past the cursor"));
+    if seq <= previous || seq > MAX_CURSOR {
+        return Err(invalid_feed(
+            "seq does not increase past the cursor, or exceeds i64::MAX",
+        ));
     }
-    if !is_uuid(&subject) {
-        return Err(invalid_feed("subject is not a UUID"));
+    if subject.is_empty() {
+        return Err(invalid_feed("subject is empty"));
     }
     let deleted_at = parse_rfc3339(&deleted_at)
         .ok_or_else(|| invalid_feed("deleted_at is not an RFC 3339 time"))?;
@@ -230,17 +209,6 @@ fn parse_record(record: RecordBody, previous: u64) -> Result<AccountDeletion, Er
         subject,
         deleted_at,
     })
-}
-
-fn is_uuid(text: &str) -> bool {
-    text.len() == UUID_LENGTH
-        && text.bytes().enumerate().all(|(position, byte)| {
-            if matches!(position, 8 | 13 | 18 | 23) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_hexdigit()
-            }
-        })
 }
 
 /// The built-in isis resource the feed's token is for.

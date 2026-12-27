@@ -375,3 +375,30 @@ async fn refresh_requires_the_expected_subject() {
         .expect_err("an empty subject");
     assert!(matches!(error, Error::Configuration(_)), "{error}");
 }
+
+#[tokio::test]
+async fn a_user_info_refusal_without_a_challenge_uses_the_oauth_error_body() {
+    let all = definitions();
+    let definition = all.values().next().expect("a profile");
+    for (body, code) in [
+        (r#"{"error":"invalid_request"}"#, "invalid_request"),
+        (r#"{"error":""}"#, "invalid_response"),
+        ("down", "invalid_response"),
+    ] {
+        let client = serving(Reply {
+            status: 400,
+            content_type: "application/json".to_owned(),
+            challenge: String::new(),
+            body: body.to_owned(),
+        });
+        let app = app_for(definition, 0, client, |metadata| {
+            metadata.userinfo_endpoint = "https://idp.example.test/userinfo".to_owned();
+        });
+        match app.user_info("access", "user-1").await {
+            Err(Error::OAuth(failure)) => {
+                assert_eq!((failure.code.as_str(), failure.status), (code, 400))
+            }
+            other => panic!("{body}: expected {code}, got {other:?}"),
+        }
+    }
+}

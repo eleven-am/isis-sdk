@@ -6,16 +6,18 @@ mod support;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use http::{Request, Response};
 use isis_sdk::{
     ClientAuth, Error, HandleDeletionsError, HttpClient, HttpError, Issuer, IssuerMetadata,
-    IssuerOptions, ServiceClient, ServiceConfig,
+    IssuerOptions, ServiceClient, ServiceConfig, SigningKey,
 };
 use serde::Deserialize;
 use serde_json::Value;
-use support::read_json;
+use support::{payload_of, read_json};
 
 const ISSUER: &str = "https://idp.example.test";
 
@@ -41,6 +43,7 @@ struct Follow {
 struct Answer {
     status: u16,
     challenge: &'static str,
+    content_type: &'static str,
     body: String,
 }
 
@@ -48,6 +51,7 @@ fn ok(body: impl Into<String>) -> Answer {
     Answer {
         status: 200,
         challenge: "",
+        content_type: "application/json",
         body: body.into(),
     }
 }
@@ -56,6 +60,8 @@ struct Feed {
     answer: Box<dyn Fn(u64) -> Answer + Send + Sync>,
     token_requests: AtomicU64,
     feed_requests: Mutex<Vec<(String, String)>>,
+    feed_proofs: Mutex<Vec<String>>,
+    token_type: &'static str,
     token_forms: Mutex<Vec<String>>,
 }
 
@@ -70,9 +76,10 @@ impl HttpClient for Feed {
             Response::builder()
                 .status(200)
                 .header("content-type", "application/json")
-                .body(Bytes::from(
-                    r#"{"access_token":"feed-token","token_type":"Bearer","expires_in":3600}"#,
-                ))
+                .body(Bytes::from(format!(
+                    r#"{{"access_token":"feed-token","token_type":"{}","expires_in":3600}}"#,
+                    self.token_type
+                )))
         } else {
             let query = request.uri().query().unwrap_or("").to_owned();
             let credential = request
@@ -81,6 +88,12 @@ impl HttpClient for Feed {
                 .and_then(|value| value.to_str().ok())
                 .unwrap_or("")
                 .to_owned();
+            if let Some(proof) = request.headers().get("dpop") {
+                self.feed_proofs
+                    .lock()
+                    .expect("the log")
+                    .push(proof.to_str().expect("a proof").to_owned());
+            }
             self.feed_requests
                 .lock()
                 .expect("the log")
@@ -91,7 +104,9 @@ impl HttpClient for Feed {
                 .and_then(|value| value.parse().ok())
                 .expect("an after parameter");
             let answer = (self.answer)(after);
-            let mut response = Response::builder().status(answer.status);
+            let mut response = Response::builder()
+                .status(answer.status)
+                .header("content-type", answer.content_type);
             if !answer.challenge.is_empty() {
                 response = response.header("www-authenticate", answer.challenge);
             }
@@ -104,10 +119,26 @@ impl HttpClient for Feed {
 fn service_over(
     answer: impl Fn(u64) -> Answer + Send + Sync + 'static,
 ) -> (Arc<Feed>, ServiceClient) {
+    service_with(
+        answer,
+        "Bearer",
+        ServiceConfig::new("svc", ClientAuth::Secret("s3cret".to_owned())),
+        IssuerOptions::new(),
+    )
+}
+
+fn service_with(
+    answer: impl Fn(u64) -> Answer + Send + Sync + 'static,
+    token_type: &'static str,
+    config: ServiceConfig,
+    options: IssuerOptions,
+) -> (Arc<Feed>, ServiceClient) {
     let feed = Arc::new(Feed {
         answer: Box::new(answer),
         token_requests: AtomicU64::new(0),
         feed_requests: Mutex::default(),
+        feed_proofs: Mutex::default(),
+        token_type,
         token_forms: Mutex::default(),
     });
     let issuer = Issuer::new(
@@ -117,15 +148,10 @@ fn service_over(
             token_endpoint: format!("{ISSUER}/token"),
             ..IssuerMetadata::default()
         },
-        IssuerOptions::new().http_client(feed.clone()),
+        options.http_client(feed.clone()),
     )
     .expect("an issuer");
-    let service = issuer
-        .service(ServiceConfig::new(
-            "svc",
-            ClientAuth::Secret("s3cret".to_owned()),
-        ))
-        .expect("a service");
+    let service = issuer.service(config).expect("a service");
     (feed, service)
 }
 
@@ -271,10 +297,28 @@ async fn every_break_of_the_contract_is_an_invalid_response() {
             ),
         ),
         (
-            "subject not a UUID",
+            "subject empty",
             format!(
                 r#"{{"deletions":[{}],"next":1}}"#,
-                record("1", "person-1", "2026-12-01T10:00:00Z")
+                record("1", "", "2026-12-01T10:00:00Z")
+            ),
+        ),
+        (
+            "seq above i64::MAX",
+            format!(
+                r#"{{"deletions":[{}],"next":9223372036854775808}}"#,
+                record("9223372036854775808", SUBJECT, "2026-12-01T10:00:00Z")
+            ),
+        ),
+        (
+            "next above i64::MAX on an empty page",
+            r#"{"deletions":[],"next":9223372036854775808}"#.to_owned(),
+        ),
+        (
+            "seq written as a float",
+            format!(
+                r#"{{"deletions":[{}],"next":1}}"#,
+                record("1.0", SUBJECT, "2026-12-01T10:00:00Z")
             ),
         ),
     ];
@@ -300,11 +344,15 @@ async fn a_refusal_carries_the_challenge_code_and_status() {
         ),
         (401, r#"Bearer error="invalid_token""#, "", "invalid_token"),
         (400, "", r#"{"error":"invalid_request"}"#, "invalid_request"),
+        (400, "", r#"{"error":""}"#, "invalid_response"),
+        (401, "", "", "invalid_response"),
+        (500, "", "upstream down", "invalid_response"),
     ];
     for (status, challenge, body, code) in cases {
         let (_, service) = service_over(move |_| Answer {
             status,
             challenge,
+            content_type: "text/plain",
             body: body.to_owned(),
         });
         let error = service.deleted_accounts(0).await.expect_err(code);
@@ -343,6 +391,7 @@ async fn a_failing_page_returns_the_feed_error() {
             Answer {
                 status: 500,
                 challenge: "",
+                content_type: "text/plain",
                 body: String::new(),
             }
         }
@@ -351,4 +400,98 @@ async fn a_failing_page_returns_the_feed_error() {
         .handle_deleted_accounts(0, |_| std::future::ready(Ok::<(), String>(())))
         .await;
     assert!(matches!(outcome, Err(HandleDeletionsError::Feed(_))));
+}
+
+#[tokio::test]
+async fn a_time_with_a_numeric_offset_is_read() {
+    let (_, service) = service_over(|_| {
+        ok(
+            r#"{"deletions":[{"seq":1,"subject":"person-1","deleted_at":"2026-12-01T12:00:00+02:00"}],"next":1}"#,
+        )
+    });
+    let page = service.deleted_accounts(0).await.expect("a page");
+    let seconds = page.deletions[0]
+        .deleted_at
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    assert_eq!(
+        (page.deletions[0].subject.as_str(), seconds),
+        ("person-1", 1_796_119_200)
+    );
+}
+
+#[tokio::test]
+async fn a_200_that_is_not_json_is_an_invalid_response() {
+    let (_, service) = service_over(|_| Answer {
+        content_type: "text/html",
+        ..ok(r#"{"deletions":[],"next":0}"#)
+    });
+    let error = service.deleted_accounts(0).await.expect_err("not JSON");
+    assert_eq!(oauth_code(&error), ("invalid_response", 200));
+}
+
+#[tokio::test]
+async fn a_body_over_the_limit_is_refused_not_decoded() {
+    let padding = "x".repeat(1 << 20);
+    let (_, service) = service_over(move |_| {
+        ok(format!(
+            r#"{{"deletions":[],"next":0,"padding":"{padding}"}}"#
+        ))
+    });
+    let error = service.deleted_accounts(0).await.expect_err("too large");
+    assert!(matches!(error, Error::Http(_)), "{error}");
+}
+
+#[tokio::test]
+async fn a_cursor_above_i64_max_is_refused_before_it_is_sent() {
+    let (feed, service, _) = vector_service();
+    let error = service
+        .deleted_accounts(i64::MAX as u64 + 1)
+        .await
+        .expect_err("a cursor above i64::MAX");
+    assert!(matches!(error, Error::Configuration(_)), "{error}");
+    assert!(feed.feed_requests.lock().expect("the log").is_empty());
+}
+
+#[tokio::test]
+async fn a_bound_token_sends_a_dpop_proof_for_the_feed_request() {
+    let vector: Vector = read_json(&["vectors", "v1", "account_deletions.json"]);
+    let first = vector.pages[0].body.to_string();
+    let (feed, service) = service_with(
+        move |_| ok(first.clone()),
+        "DPoP",
+        ServiceConfig::new("svc", ClientAuth::Secret("s3cret".to_owned()))
+            .dpop_key(SigningKey::generate_es256().expect("a key")),
+        IssuerOptions::new(),
+    );
+    service.deleted_accounts(0).await.expect("a page");
+    let credential = feed.feed_requests.lock().expect("the log")[0].1.clone();
+    assert_eq!(credential, "DPoP feed-token");
+    let proofs = feed.feed_proofs.lock().expect("the log");
+    let proof = payload_of(&proofs[0]);
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, b"feed-token");
+    assert_eq!(proof["htm"], "GET");
+    assert_eq!(proof["htu"], format!("{ISSUER}/api/account-deletions"));
+    assert_eq!(proof["ath"], URL_SAFE_NO_PAD.encode(digest.as_ref()));
+}
+
+#[tokio::test]
+async fn the_token_is_renewed_after_it_expires() {
+    let now = Arc::new(Mutex::new(std::time::SystemTime::now()));
+    let clock = now.clone();
+    let vector: Vector = read_json(&["vectors", "v1", "account_deletions.json"]);
+    let first = vector.pages[0].body.to_string();
+    let (feed, service) = service_with(
+        move |_| ok(first.clone()),
+        "Bearer",
+        ServiceConfig::new("svc", ClientAuth::Secret("s3cret".to_owned())),
+        IssuerOptions::new().clock(Arc::new(move || *clock.lock().expect("the clock"))),
+    );
+    service.deleted_accounts(0).await.expect("a page");
+    service.deleted_accounts(0).await.expect("a page");
+    assert_eq!(feed.token_requests.load(Ordering::SeqCst), 1);
+    *now.lock().expect("the clock") += std::time::Duration::from_secs(2 * 3600);
+    service.deleted_accounts(0).await.expect("a page");
+    assert_eq!(feed.token_requests.load(Ordering::SeqCst), 2);
 }
