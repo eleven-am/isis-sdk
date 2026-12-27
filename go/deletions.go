@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,20 +12,25 @@ import (
 	"time"
 )
 
+var errNegativeCursor = errors.New("isis: the deletions cursor cannot be negative")
+
 const (
 	accountDeletionsPath  = "/api/account-deletions"
 	accountDeletionsScope = "isis.account_deletions"
 	builtInResourcePath   = "/mcp"
 	deletionsPageSize     = 100
-	uuidLength            = 36
 )
 
-// AccountDeletion records that isis deleted a person. Subject is the person's
-// sub claim; every record is delivered at least once, so handlers must be
-// idempotent.
+// AccountDeletion records that isis deleted a person. Every record is
+// delivered at least once, so handlers must be idempotent.
 type AccountDeletion struct {
-	Seq       int64
-	Subject   string
+	// Seq orders deletions in the feed; it is the cursor value after this record.
+	Seq int64
+	// Subject is the sub claim the deleted person had; isis states it as an
+	// opaque non-empty string.
+	Subject string
+	// DeletedAt is when isis deleted the person, as RFC 3339 states it with an
+	// offset or Z.
 	DeletedAt time.Time
 }
 
@@ -41,17 +45,19 @@ type DeletionsPage struct {
 // DeletedAccounts fetches the page of account deletions whose seq is greater
 // than after (0 reads from the start). The service account needs the
 // isis.account_deletions grant in isis. It uses a token for the built-in isis
-// resource that the client keeps and renews; the first call fixes the context
-// the token requests run under, minus its cancellation.
+// resource that the client keeps and renews. The token requests do not run
+// under ctx; the issuer's HTTP client bounds them.
 //
-// A 401 or 403 answer is returned as an *OAuthError carrying the challenge. A
-// response that breaks the feed contract (a missing field, a seq that does not
-// grow past after, a next that disagrees with the last seq, a time that is not
-// RFC 3339, a subject that is not a UUID) is returned as an *OAuthError with
-// the code invalid_response.
+// A refusal is returned as an *OAuthError with the response status: the
+// challenge when there is one, else the OAuth error body, else the code
+// invalid_response. A response that breaks the feed contract (not JSON, a
+// missing field, an empty subject, a seq that does not grow past after, a next
+// that disagrees with the last seq, a time that is not RFC 3339) is returned
+// as an *OAuthError with the code invalid_response. A negative after is an
+// error that is not an *OAuthError.
 func (client *ServiceClient) DeletedAccounts(ctx context.Context, after int64) (DeletionsPage, error) {
 	if after < 0 {
-		return DeletionsPage{}, errors.New("isis: the deletions cursor cannot be negative")
+		return DeletionsPage{}, errNegativeCursor
 	}
 	body, err := client.requestDeletions(ctx, after)
 	if err != nil {
@@ -63,22 +69,24 @@ func (client *ServiceClient) DeletedAccounts(ctx context.Context, after int64) (
 // HandleDeletedAccounts reads the feed from after until an empty page, calling
 // handle once per deletion in seq order, and returns the cursor to store: the
 // seq of the last deletion handled, or after when there was none. On any error,
-// including one from handle, it returns after unchanged with that error, so
-// the caller keeps its stored cursor and every deletion is delivered at least
-// once; handle must be idempotent.
+// including one from handle, it returns 0 and that error: ignore the cursor
+// then and keep the stored one, so every deletion is delivered at least once.
+// handle must be idempotent, and a record it cannot process should be set
+// aside for later rather than failed forever, because one failing record
+// blocks every record after it.
 func (client *ServiceClient) HandleDeletedAccounts(ctx context.Context, after int64, handle func(context.Context, AccountDeletion) error) (int64, error) {
 	cursor := after
 	for {
 		page, err := client.DeletedAccounts(ctx, cursor)
 		if err != nil {
-			return after, err
+			return 0, err
 		}
 		if len(page.Deletions) == 0 {
 			return cursor, nil
 		}
 		for _, deletion := range page.Deletions {
 			if err := handle(ctx, deletion); err != nil {
-				return after, err
+				return 0, err
 			}
 		}
 		cursor = page.Next
@@ -92,36 +100,12 @@ func (client *ServiceClient) requestDeletions(ctx context.Context, after int64) 
 		return nil, err
 	}
 	request.Header.Set("Accept", "application/json")
-	response, err := client.deletionsClient(ctx).Do(request)
+	response, err := client.deletions.Do(request)
 	if err != nil {
 		return nil, err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, deletionsRefusal(response)
-	}
-	return io.ReadAll(io.LimitReader(response.Body, responseLimit))
-}
-
-func (client *ServiceClient) deletionsClient(ctx context.Context) *http.Client {
-	client.deletionsOnce.Do(func() {
-		client.deletions = client.Client(context.WithoutCancel(ctx), client.issuer.url+builtInResourcePath, accountDeletionsScope)
-	})
-	return client.deletions
-}
-
-func deletionsRefusal(response *http.Response) *OAuthError {
-	failure := ParseChallenge(response.Header)
-	if failure == nil {
-		var body errorResponse
-		if json.NewDecoder(io.LimitReader(response.Body, responseLimit)).Decode(&body) == nil && body.Code != "" {
-			failure = &OAuthError{Code: body.Code, Description: body.Description}
-		} else {
-			failure = &OAuthError{Code: "invalid_response", Description: "the account deletions request was refused without a challenge"}
-		}
-	}
-	failure.Status = response.StatusCode
-	return failure
+	return readResourceJSON(response, "account deletions")
 }
 
 type deletionsBody struct {
@@ -165,11 +149,11 @@ func (record deletionRecord) parse(previous int64) (AccountDeletion, error) {
 	if *record.Seq <= previous {
 		return AccountDeletion{}, invalidDeletions("seq does not increase past the cursor")
 	}
-	if !isUUID(*record.Subject) {
-		return AccountDeletion{}, invalidDeletions("subject is not a UUID")
+	if *record.Subject == "" {
+		return AccountDeletion{}, invalidDeletions("subject is empty")
 	}
 	deletedAt, err := time.Parse(time.RFC3339, *record.DeletedAt)
-	if err != nil {
+	if err != nil || strings.Contains(*record.DeletedAt, ",") {
 		return AccountDeletion{}, invalidDeletions("deleted_at is not an RFC 3339 time")
 	}
 	return AccountDeletion{Seq: *record.Seq, Subject: *record.Subject, DeletedAt: deletedAt}, nil
@@ -177,21 +161,4 @@ func (record deletionRecord) parse(previous int64) (AccountDeletion, error) {
 
 func invalidDeletions(problem string) *OAuthError {
 	return &OAuthError{Code: "invalid_response", Description: fmt.Sprintf("the account deletions %s", problem), Status: http.StatusOK}
-}
-
-func isUUID(text string) bool {
-	if len(text) != uuidLength {
-		return false
-	}
-	for position, character := range text {
-		switch {
-		case position == 8 || position == 13 || position == 18 || position == 23:
-			if character != '-' {
-				return false
-			}
-		case !strings.ContainsRune("0123456789abcdefABCDEF", character):
-			return false
-		}
-	}
-	return true
 }

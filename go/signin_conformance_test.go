@@ -286,3 +286,29 @@ func TestUserInfoEndpointMustUseHTTPS(t *testing.T) {
 		t.Fatalf("an insecure userinfo endpoint was accepted: %v", err)
 	}
 }
+
+func TestUserInfoRefusalWithoutAChallengeUsesTheOAuthErrorBody(t *testing.T) {
+	definitions := readProfileVectors[map[string]profileVector](t, "profiles.json")
+	var definition profileVector
+	for _, candidate := range definitions {
+		definition = candidate
+		break
+	}
+	cases := map[string]struct{ body, code string }{
+		"an error body":  {`{"error":"invalid_request","error_description":"bad"}`, "invalid_request"},
+		"an empty error": {`{"error":""}`, "invalid_response"},
+		"no error body":  {`down`, "invalid_response"},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			app := userInfoApp(t, definition, signInExampleIssuer+"/userinfo", func(*http.Request) (*http.Response, error) {
+				return signInReply(http.StatusBadRequest, http.Header{"Content-Type": {"application/json"}}, test.body), nil
+			})
+			_, err := app.UserInfo(context.Background(), "access", "user-1")
+			var failure *OAuthError
+			if !errors.As(err, &failure) || failure.Code != test.code || failure.Status != http.StatusBadRequest {
+				t.Fatalf("got %v, want %s with status 400", err, test.code)
+			}
+		})
+	}
+}
