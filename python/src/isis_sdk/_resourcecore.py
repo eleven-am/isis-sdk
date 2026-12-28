@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from isis_sdk._decode import caller_from, decode_claims, trim_space
+from isis_sdk._decode import caller_from, decode_claims
 from isis_sdk._effects import Steps
-from isis_sdk._target import canonical_address_of
+from isis_sdk._spaces import trim_space
+from isis_sdk._target import canonical_origin, escaped_path, request_path
 from isis_sdk._verify import TYPE_ACCESS_TOKEN, VerifierContext, verify_token
 from isis_sdk.caller import Caller, Credential
 from isis_sdk.errors import (
@@ -16,7 +17,9 @@ from isis_sdk.errors import (
     NoCredentialError,
     SenderConstrainedError,
 )
+from isis_sdk.request import IncomingRequest, first_header
 
+AUTHORIZATION_HEADER = "authorization"
 SCHEME_BEARER = "bearer"
 SCHEME_DPOP = "dpop"
 REASON_UNSUPPORTED_SCHEME = "unsupported_scheme"
@@ -33,13 +36,18 @@ class ResourceCore:
 def build_resource_core(ctx: VerifierContext, uri: str, audience: str | None) -> ResourceCore:
     """Build the core for the resource at ``uri``.
 
-    The audience is ``audience`` when given, otherwise the canonical address of ``uri``. Raises
-    ``ConfigurationError`` when ``uri`` has no scheme or host.
+    The audience is ``audience`` when given, otherwise the lower-cased scheme and host of ``uri``
+    without its default port, followed by its escaped path exactly as written, a trailing slash
+    included. Raises ``ConfigurationError`` when ``uri`` has no scheme or host or an invalid path.
     """
-    address = canonical_address_of(uri)
-    if address == "":
+    origin = canonical_origin(uri)
+    if origin == "":
         raise ConfigurationError("the resource URI must be an absolute URL")
-    return ResourceCore(ctx=ctx, audience=audience or address)
+    try:
+        path = escaped_path(request_path(uri))
+    except ValueError as exc:
+        raise ConfigurationError(f"the resource URI has an invalid path: {exc}") from exc
+    return ResourceCore(ctx=ctx, audience=audience or origin + path)
 
 
 def read_credential(authorization: str | None) -> str:
@@ -56,8 +64,15 @@ def read_credential(authorization: str | None) -> str:
     if folded == SCHEME_BEARER:
         return token
     if folded == SCHEME_DPOP:
-        raise InvalidTokenError(REASON_UNSUPPORTED_SCHEME, "DPoP-bound tokens are not supported")
+        raise InvalidTokenError(
+            "DPoP-bound tokens are not supported", reason=REASON_UNSUPPORTED_SCHEME
+        )
     raise NoCredentialError
+
+
+def resource_verify_request(core: ResourceCore, request: IncomingRequest) -> Steps[Caller]:
+    """Verify the ``Authorization`` header of ``request``; errors are those of `resource_verify`."""
+    return resource_verify(core, first_header(request.headers, AUTHORIZATION_HEADER))
 
 
 def resource_verify(core: ResourceCore, authorization: str | None) -> Steps[Caller]:

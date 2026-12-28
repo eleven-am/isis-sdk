@@ -2,30 +2,30 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from isis_sdk._effects import run_async
-from isis_sdk._resourcecore import ResourceCore, build_resource_core, resource_verify
+from isis_sdk._effects import AsyncVerification, run_async
+from isis_sdk._resourcecore import (
+    ResourceCore,
+    build_resource_core,
+    resource_verify,
+    resource_verify_request,
+)
 from isis_sdk.caller import Caller
-from isis_sdk.request import IncomingRequest, first_header
-
-if TYPE_CHECKING:
-    from isis_sdk._async_issuer import AsyncIssuer
+from isis_sdk.request import IncomingRequest
 
 
 class AsyncResource:
     """The asyncio counterpart of `isis_sdk.Resource`, created by `AsyncIssuer.resource`."""
 
-    _issuer: AsyncIssuer
+    _verification: AsyncVerification
     _core: ResourceCore
 
-    def __init__(self, issuer: AsyncIssuer, uri: str, audience: str | None) -> None:
-        """Bind a resource verifier to ``issuer``.
+    def __init__(self, verification: AsyncVerification, uri: str, audience: str | None) -> None:
+        """Bind a resource verifier to the issuer's ``verification``.
 
         Raises ``ConfigurationError`` as `Issuer.resource` does.
         """
-        self._issuer = issuer
-        self._core = build_resource_core(issuer._context, uri, audience)
+        self._verification = verification
+        self._core = build_resource_core(verification.context, uri, audience)
 
     @property
     def audience(self) -> str:
@@ -34,9 +34,8 @@ class AsyncResource:
 
     async def verify(self, request: IncomingRequest) -> Caller:
         """Return the caller of ``request`` from its ``Authorization`` header."""
-        return await self.verify_authorization(first_header(request.headers, "authorization"))
+        return await run_async(resource_verify_request(self._core, request), self._verification)
 
     async def verify_authorization(self, authorization: str | None) -> Caller:
         """Return the caller of an ``Authorization`` header value; errors as `Resource`."""
-        steps = resource_verify(self._core, authorization)
-        return await run_async(steps, self._issuer._keys, self._issuer._replays)
+        return await run_async(resource_verify(self._core, authorization), self._verification)
