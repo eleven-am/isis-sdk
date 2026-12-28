@@ -189,7 +189,6 @@ def test_options_apply_overrides_after_the_fake_settings() -> None:
     options = fake.options(leeway=timedelta(0))
 
     assert options.leeway == timedelta(0)
-    assert options.fetcher is not None
     assert options.clock is not None
 
 

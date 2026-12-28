@@ -34,7 +34,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "/ok")
             self.end_headers()
         elif self.path == "/big":
-            self.respond(200, b"x" * 2048)
+            self.respond(200, b"x" * (DEFAULT_MAX_BYTES + 1))
+        elif self.path == "/at-limit":
+            self.respond(200, b"x" * DEFAULT_MAX_BYTES)
         elif self.path == "/slow":
             time.sleep(1.0)
             self.respond(200, BODY)
@@ -97,13 +99,18 @@ def test_redirect_is_returned_and_not_followed(base_url: str) -> None:
     assert [path for path, _ in Handler.requests] == ["/redirect"]
 
 
-def test_body_over_the_size_limit_raises(base_url: str) -> None:
-    with pytest.raises(OSError, match="larger"):
-        UrllibFetcher(max_bytes=2047)(base_url + "/big")
+def test_body_over_the_size_limit_is_refused_by_try_fetch(base_url: str) -> None:
+    outcome = try_fetch(UrllibFetcher(), base_url + "/big")
+    assert isinstance(outcome, OSError)
+    assert "larger" in str(outcome)
+
+
+def test_the_fetcher_stops_reading_one_byte_past_the_size_limit(base_url: str) -> None:
+    assert len(UrllibFetcher()(base_url + "/big").body) == DEFAULT_MAX_BYTES + 1
 
 
 def test_body_at_the_size_limit_is_returned(base_url: str) -> None:
-    assert len(UrllibFetcher(max_bytes=2048)(base_url + "/big").body) == 2048
+    assert len(UrllibFetcher()(base_url + "/at-limit").body) == DEFAULT_MAX_BYTES
 
 
 def test_slow_server_times_out(base_url: str) -> None:

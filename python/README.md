@@ -100,7 +100,7 @@ Every error is an `IsisError` with a stable `reason` and a `status`. `status_for
 | `DiscoveryError`, `IssuerMismatchError` | `discovery`, `wrong_iss` | 401 |
 | `ConfigurationError` | `configuration` | 500 |
 
-Everything that refuses a token is an `InvalidTokenError` except `NoCredentialError`. `DiscoveryError` and `ConfigurationError` come from building an issuer, not from verifying a request, except a synchronous issuer given an asynchronous replay store, which raises `ConfigurationError` (status 500) at verify; treat them as a failed start. `IssuerMismatchError` is raised when the discovery document names another issuer.
+Everything that refuses a token is an `InvalidTokenError` except `NoCredentialError`. `DiscoveryError` and `ConfigurationError` come from building an issuer, not from verifying a request, except a synchronous issuer whose replay store has a `remember` that is not `async def` but returns an awaitable, which raises `ConfigurationError` (status 500) at verify; treat them as a failed start. `IssuerMismatchError` is raised when the discovery document names another issuer.
 
 ## Signing keys, outage and leeway
 
@@ -159,7 +159,7 @@ assertion = fake.assertion_bound_to(
 )
 ```
 
-`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller, AccessTokenOptions(...))` mints an `at+jwt`; the options carry its lifetime, `thumbprint`, `auth_time`, `acr` and `amr`. `fail_jwks(status)` makes key downloads answer `status`, `go_offline()` makes them raise `OSError` as an unreachable isis does, and `restore_jwks()` restores them. `auth_time` must be timezone-aware; a naive datetime raises `ValueError`. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
+`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller, AccessTokenOptions(...))` (both from `isis_sdk.testing`) mints an `at+jwt`; the options carry its lifetime, `thumbprint`, `auth_time`, `acr` and `amr`. `fail_jwks(status)` makes key downloads answer `status`, `go_offline()` makes them raise `OSError` as an unreachable isis does, and `restore_jwks()` restores them. `auth_time` must be timezone-aware; a naive datetime raises `ValueError`. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
 
 ## Differences from Go
 
@@ -168,6 +168,12 @@ The rules are the same; these are the places where Python behaves differently on
 - An `exp` or `auth_time` after the year 9999 is refused as malformed. Go accepts times up to 2^62 seconds, but Python's `datetime` cannot hold them, so the SDK fails closed instead of clamping. isis never mints such values.
 - Times are timezone-aware `datetime` objects, UTC. `FakeIssuer` refuses a naive `auth_time`.
 - The gate options of the other SDKs are not available yet (see below).
+- `ConfigurationError` has status 500. Go has no such status; it cannot meet that case while serving a request.
+- Key-set member names are matched exactly; Go also matches them case-insensitively.
+- A key that carries a private member (`d`, or `priv` on an AKP key) refuses the key set. Go accepts a complete, consistent private key.
+- An `x5u` is checked for the failures of Go's `url.Parse` that the SDK knows (control characters, malformed escapes, a missing scheme, a bad port or bracket); a host with other invalid characters is accepted.
+- A key-set document that repeats its top-level `keys` member is read with the last one, as Python's JSON parser does; Go refuses such a document when the earlier copy is invalid. isis never publishes one.
+- An RSA key whose numbers Go holds but `cryptography` rejects (for example an even exponent) and an AKP (ML-DSA) key are held as candidates that never verify; the set is not refused.
 
 ## Not supported yet
 

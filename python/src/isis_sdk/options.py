@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from isis_sdk._json import loads_strict
 from isis_sdk.errors import ConfigurationError, DiscoveryError, IssuerMismatchError
-from isis_sdk.fetch import HTTP_OK, Fetcher, FetchResponse
+from isis_sdk.fetch import HTTP_OK, Fetcher, FetchResponse, UrllibFetcher
 
 if TYPE_CHECKING:
     from isis_sdk.replay import AsyncReplayStore, ReplayStore
@@ -55,15 +55,15 @@ class IssuerOptions:
     """Settings of an issuer; `validate_options` rejects invalid combinations.
 
     ``leeway`` is the clock tolerance, 0 to 30 seconds. ``clock`` returns aware UTC time and
-    defaults to the system clock. ``fetcher`` defaults to `UrllibFetcher`. ``replay_store`` defaults
-    to the process-wide store. Keys are reloaded after ``key_max_age``, an unknown key id triggers
-    at most one reload per ``key_refetch_interval``, and a held key set is used during an outage
-    for at most ``key_expiry`` after its last successful load.
+    defaults to the system clock. ``fetcher`` defaults to a new `UrllibFetcher`. ``replay_store``
+    defaults to the process-wide store. Keys are reloaded after ``key_max_age``, an unknown key
+    id triggers at most one reload per ``key_refetch_interval``, and a held key set is used during
+    an outage for at most ``key_expiry`` after its last successful load.
     """
 
     leeway: timedelta = MAX_LEEWAY
     clock: Callable[[], datetime] | None = None
-    fetcher: Fetcher | None = None
+    fetcher: Fetcher = field(default_factory=UrllibFetcher)
     replay_store: ReplayStore | AsyncReplayStore | None = None
     allow_insecure_requests: bool = False
     key_max_age: timedelta = DEFAULT_KEY_MAX_AGE

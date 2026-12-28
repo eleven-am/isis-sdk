@@ -128,19 +128,18 @@ class UrllibFetcher:
     """The default `Fetcher`, built on the standard library.
 
     Redirects are returned as ordinary responses and never followed. The whole request, from
-    connecting to the last byte of the body, must finish within ``timeout`` seconds. A body larger
-    than ``max_bytes`` raises ``OSError``.
+    connecting to the last byte of the body, must finish within ``timeout`` seconds. It reads at
+    most ``DEFAULT_MAX_BYTES + 1`` bytes of a body, enough for `try_fetch` to refuse one over the
+    limit.
     """
 
     def __init__(
         self,
         *,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
-        max_bytes: int = DEFAULT_MAX_BYTES,
         ssl_context: ssl.SSLContext | None = None,
     ) -> None:
         self._timeout = timeout
-        self._max_bytes = max_bytes
         self._ssl_context = ssl_context
 
     def __call__(self, url: str) -> FetchResponse:
@@ -178,10 +177,8 @@ class UrllibFetcher:
                 return FetchResponse(error.code, self._read_limited(error))
 
     def _read_limited(self, response: Any) -> bytes:
-        body: bytes = response.read(self._max_bytes + 1)
-        if len(body) > self._max_bytes:
-            raise OSError(f"the response is larger than {self._max_bytes} bytes")
-        return body
+        limited: bytes = response.read(DEFAULT_MAX_BYTES + 1)
+        return limited
 
 
 def try_fetch(fetcher: Fetcher, url: str) -> FetchResponse | OSError:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from isis_sdk._decode import caller_from, decode_claims
 from isis_sdk._effects import Steps
 from isis_sdk._spaces import trim_space
-from isis_sdk._target import canonical_origin, check_fragment, escaped_path, request_path
+from isis_sdk._target import canonical_origin, check_url_parses, escaped_path, request_path
 from isis_sdk._verify import TYPE_ACCESS_TOKEN, VerifierContext, verify_token
 from isis_sdk.caller import Caller, Credential
 from isis_sdk.errors import (
@@ -38,15 +38,15 @@ def build_resource_core(ctx: VerifierContext, uri: str, audience: str | None) ->
 
     The audience is ``audience`` when given, otherwise the lower-cased scheme and host of ``uri``
     without its default port, followed by its escaped path exactly as written, a trailing slash
-    included. Raises ``ConfigurationError`` when ``uri`` has no scheme or host, or a malformed
-    escape in its path or fragment.
+    included. Raises ``ConfigurationError`` when ``uri`` has no scheme or host, or is a URI that
+    Go's ``url.Parse`` refuses (see `check_url_parses`).
     """
     origin = canonical_origin(uri)
     if origin == "":
         raise ConfigurationError("the resource URI must be an absolute URL")
     try:
         path = escaped_path(request_path(uri))
-        check_fragment(uri)
+        check_url_parses(uri)
     except ValueError as exc:
         raise ConfigurationError(f"the resource URI is invalid: {exc}") from exc
     return ResourceCore(ctx=ctx, audience=audience or origin + path)

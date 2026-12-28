@@ -44,7 +44,7 @@ class AsyncIssuer:
         Raises ``DiscoveryError``, ``IssuerMismatchError`` or ``ConfigurationError``.
         """
         request = prepare_discovery(issuer_url, options)
-        outcome = await asyncio.to_thread(try_fetch, request.fetcher, request.url)
+        outcome = await asyncio.to_thread(try_fetch, request.options.fetcher, request.url)
         return cls(request.metadata_from(outcome), request.options)
 
     @property

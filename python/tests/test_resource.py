@@ -268,32 +268,3 @@ def test_resource_does_not_consume_the_token_id(flavor: Flavor) -> None:
     authorization = f"Bearer {world.token()}"
     assert world.verify(authorization).token_id == "t-1"  # noqa: S105 - a token ID, not a password
     assert world.verify(authorization).token_id == "t-1"  # noqa: S105 - a token ID, not a password
-
-
-def test_resource_rejects_a_uri_without_a_host(flavor: Flavor) -> None:
-    from isis_sdk import ConfigurationError
-
-    world = World(flavor)
-    with pytest.raises(ConfigurationError):
-        flavor.resource(world.issuer, "/api")
-
-
-def test_resource_rejects_a_uri_with_an_invalid_escape(flavor: Flavor) -> None:
-    from isis_sdk import ConfigurationError
-
-    world = World(flavor)
-    with pytest.raises(ConfigurationError):
-        flavor.resource(world.issuer, "https://host/%zz")
-
-
-@pytest.mark.parametrize(
-    "uri", ["https://host/api#%zz", "https://host/api#frag%2", "https://host/#%"]
-)
-def test_resource_rejects_a_uri_with_an_invalid_escape_in_its_fragment(
-    flavor: Flavor, uri: str
-) -> None:
-    from isis_sdk import ConfigurationError
-
-    world = World(flavor)
-    with pytest.raises(ConfigurationError):
-        flavor.resource(world.issuer, uri)

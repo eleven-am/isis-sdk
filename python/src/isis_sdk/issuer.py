@@ -48,7 +48,7 @@ class Issuer:
         Raises ``DiscoveryError``, ``IssuerMismatchError`` or ``ConfigurationError``.
         """
         request = prepare_discovery(issuer_url, options)
-        metadata = request.metadata_from(try_fetch(request.fetcher, request.url))
+        metadata = request.metadata_from(try_fetch(request.options.fetcher, request.url))
         return cls(metadata, request.options)
 
     @property

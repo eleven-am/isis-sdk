@@ -20,6 +20,7 @@ ALGORITHM_RS256 = "RS256"
 SEGMENT_COUNT = 3
 BASE64_BLOCK = 4
 SEGMENT_PATTERN = re.compile(r"[A-Za-z0-9_-]*")
+LINE_BREAKS = str.maketrans("", "", "\r\n")
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +56,19 @@ def decode_segment(text: str) -> bytes:
         return base64.urlsafe_b64decode(padded)
     except binascii.Error as exc:
         raise MalformedError(detail="a token segment is not base64url") from exc
+
+
+def without_line_breaks(text: str) -> str:
+    """Return ``text`` without CR and LF, which Go's base64 decoders skip."""
+    return text.translate(LINE_BREAKS)
+
+
+def decode_member(text: str) -> bytes:
+    """Decode a base64url member of a JWK as `decode_segment` does, skipping CR and LF as Go does.
+
+    Raises ``MalformedError`` for anything else.
+    """
+    return decode_segment(without_line_breaks(text))
 
 
 def _parse_header(encoded: str) -> dict[str, Any]:

@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from typing import NamedTuple
+from dataclasses import dataclass
 
 from isis_sdk._jws import ALGORITHM_RS256
 from isis_sdk._keys import KeyState
 from isis_sdk._verify import VerifierContext
-from isis_sdk.fetch import Fetcher, FetchResponse, UrllibFetcher
+from isis_sdk.fetch import Fetcher, FetchResponse
 from isis_sdk.options import (
     IssuerMetadata,
     IssuerOptions,
@@ -22,16 +21,10 @@ from isis_sdk.options import (
 from isis_sdk.replay import AsyncReplayStore, ReplayStore, process_replay_store
 
 
-class _Resolved(NamedTuple):
-    options: IssuerOptions
-    fetcher: Fetcher
-
-
-def _resolved(options: IssuerOptions | None) -> _Resolved:
+def _validated(options: IssuerOptions | None) -> IssuerOptions:
     settings = options or IssuerOptions()
     validate_options(settings)
-    fetcher = settings.fetcher or UrllibFetcher()
-    return _Resolved(options=replace(settings, fetcher=fetcher), fetcher=fetcher)
+    return settings
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +42,7 @@ def resolve_settings(metadata: IssuerMetadata, options: IssuerOptions | None) ->
 
     Raises ``ConfigurationError`` for invalid options or metadata.
     """
-    settings, fetcher = _resolved(options)
+    settings = _validated(options)
     validate_metadata(metadata, allow_insecure_requests=settings.allow_insecure_requests)
     clock = settings.clock or system_clock
     return IssuerSettings(
@@ -59,7 +52,7 @@ def resolve_settings(metadata: IssuerMetadata, options: IssuerOptions | None) ->
             leeway=settings.leeway,
             clock=clock,
         ),
-        fetcher=fetcher,
+        fetcher=settings.fetcher,
         keys=KeyState(
             max_age=settings.key_max_age,
             refetch_interval=settings.key_refetch_interval,
@@ -75,7 +68,6 @@ class DiscoveryRequest:
 
     issuer_url: str
     url: str
-    fetcher: Fetcher
     options: IssuerOptions
 
     def metadata_from(self, outcome: FetchResponse | OSError) -> IssuerMetadata:
@@ -95,13 +87,12 @@ def prepare_discovery(issuer_url: str, options: IssuerOptions | None) -> Discove
 
     Raises ``ConfigurationError`` for invalid options or a non-https issuer URL.
     """
-    settings, fetcher = _resolved(options)
+    settings = _validated(options)
     require_https(
         issuer_url, "the issuer URL", allow_insecure_requests=settings.allow_insecure_requests
     )
     return DiscoveryRequest(
         issuer_url=issuer_url,
         url=discovery_url(issuer_url),
-        fetcher=fetcher,
         options=settings,
     )

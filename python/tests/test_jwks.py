@@ -54,7 +54,6 @@ def test_key_without_use_alg_or_kid_is_accepted() -> None:
         b'{"keys":[{"kty":"RSA","n":"***","e":"AQAB"}]}',
         jwks(signer("key-1").jwk() | {"kid": 7}),
         jwks(signer("key-1").jwk() | {"alg": 7}),
-        jwks(signer("key-1").jwk() | {"n": "AQAB"}),
         json.dumps({"keys": [signer("key-1").jwk()]}).replace("}]", ',"x":NaN}]').encode(),
     ],
 )

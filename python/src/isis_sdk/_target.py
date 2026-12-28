@@ -10,6 +10,8 @@ _UNRESERVED = frozenset(b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01
 _PATH_PUNCTUATION = frozenset(b"!$&'()*+,;=:@/")
 _PATH_UNESCAPED = _UNRESERVED | frozenset(b"$&+,/:;=@")
 _PATH_VALID_ENCODED = _PATH_UNESCAPED | frozenset(b"!'()*[]%")
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
+_OPTIONAL_PORT = re.compile(r"(?::[0-9]*)?")
 _QUERY_OR_FRAGMENT = re.compile(r"[?#]")
 _HTTP_DEFAULT_PORT = "80"
 _OTHER_DEFAULT_PORT = "443"
@@ -87,14 +89,48 @@ def canonical_address_of(uri: str) -> str:
         return ""
 
 
-def check_fragment(uri: str) -> None:
-    """Check the fragment of ``uri`` as Go's ``url.Parse`` does; a URI without one passes.
+def check_url_parses(url: str) -> None:
+    """Check that Go's ``url.Parse`` accepts ``url``, for the failures it can report.
 
-    Raises ``ValueError`` for a malformed percent escape or a string that cannot be encoded.
+    Refused: a control character before the fragment, no scheme before a leading colon, a colon in
+    the first segment of a path without a scheme, a host with an unclosed bracket, a non-numeric
+    port or a malformed percent escape in the host, path or fragment. A query is never decoded. A
+    host with other invalid characters is not checked. Raises ``ValueError``.
     """
-    _, separator, fragment = uri.partition("#")
+    rest, separator, fragment = url.partition("#")
+    if any(ord(char) < _SPACE or ord(char) == _DELETE for char in rest):
+        raise ValueError("a control character in the URL")
     if separator:
         _decoded_bytes(fragment.encode("utf-8"))
+    if rest.startswith(":"):
+        raise ValueError("the URL has no scheme before its colon")
+    scheme = _SCHEME.match(rest)
+    remainder = rest[scheme.end() :] if scheme else rest
+    if scheme and not remainder.startswith("/"):
+        return
+    location = remainder.partition("?")[0]
+    if location.startswith("//"):
+        authority, slash, path = location[len("//") :].partition("/")
+        _check_host(authority.rpartition("@")[2])
+        escaped_path(slash + path)
+        return
+    if not scheme and ":" in location.partition("/")[0]:
+        raise ValueError("a colon in the first segment of a path")
+    escaped_path(location)
+
+
+def _check_host(host: str) -> None:
+    if host.startswith("["):
+        closing = host.find("]")
+        if closing < 0:
+            raise ValueError("a host with an unclosed bracket")
+        port = host[closing + 1 :]
+    else:
+        colon = host.rfind(":")
+        port = host[colon:] if colon >= 0 else ""
+    if not _OPTIONAL_PORT.fullmatch(port):
+        raise ValueError("a port that is not numeric")
+    _decoded_bytes(host.encode("utf-8"))
 
 
 def has_userinfo(uri: str) -> bool:
