@@ -27,6 +27,18 @@ Go, TypeScript and Rust: a service account with the `isis.account_deletions` gra
 - Go: the token requests of the feed client do not run under the call's context; only a `Timeout` on the issuer's HTTP client bounds them.
 - New conformance vector `spec/vectors/v1/account_deletions.json`: pages keyed by `after` and the result of following them.
 
+### Optional mode
+
+For a hosted resource that isis flags `anonymous_reads`, the gate sends no assertion to an anonymous request. Each language now has an optional gate that serves both callers:
+
+- Go: `Gate.VerifyOptional` returns `(Caller, bool, error)` and `Gate.OptionalMiddleware` leaves the context without a caller for an anonymous request.
+- Rust: `Gate::verify_request_optional` returns `Result<Option<Caller>, Error>` and `tower::GateLayer::optional` inserts a `Caller` only when there is one.
+- TypeScript: `Gate.verifyOptional` resolves to `Caller | undefined`, `Gate.protectOptional` passes `caller | undefined` to the handler, and `optionalGateMiddleware` (from `@eleven-am/isis-sdk/node`) leaves `callerOf` undefined for an anonymous request.
+
+An absent or empty assertion header is anonymous. A present assertion is verified exactly as in the required mode, so an invalid, expired, replayed or mis-bound one is refused and never downgraded to anonymous. A non-empty `x-isis-*` identity header without an assertion is refused as malformed. The trusted-proxy check runs first, so an untrusted peer is refused even when anonymous. The optional middleware, layer and handler add `Vary: Cookie, Authorization` to every response.
+
+New conformance vector `spec/vectors/v1/anonymous.json` lists the identity headers and the cases an optional gate must accept or refuse. `callers.json` and `assertion_positive.json` now match the isis contract vectors (`service_socket`).
+
 ## 0.7.0
 
 ### Changed
