@@ -96,7 +96,7 @@ describe('protectOptional Vary', () => {
     expect([response.status, response.headers.get('vary')]).toEqual([302, 'Cookie, Authorization']);
   });
 
-  test('a response from fetch keeps status, headers and body, but not url or redirected', async () => {
+  test('a response from fetch keeps status, headers and body, and loses url and redirected only when rebuilt', async () => {
     const { gate } = await world();
     const upstream = createServer((request, response) => {
       if (request.url === '/old') {
@@ -110,6 +110,7 @@ describe('protectOptional Vary', () => {
     const origin = `http://127.0.0.1:${String((upstream.address() as AddressInfo).port)}`;
     const fetched = await fetch(`${origin}/old`);
     expect([fetched.url, fetched.redirected]).toEqual([`${origin}/new`, true]);
+    const rebuilt = headersAreImmutable(fetched);
     const response = await gate.protectOptional(() => fetched)(gateRequest(''));
     expect([
       response.status,
@@ -117,7 +118,9 @@ describe('protectOptional Vary', () => {
       response.headers.get('x-other'),
       await response.text(),
     ]).toEqual([200, 'Origin, Cookie, Authorization', 'kept', 'upstream body']);
-    expect([response.url, response.redirected]).toEqual(['', false]);
+    expect([response.url, response.redirected]).toEqual(
+      rebuilt ? ['', false] : [`${origin}/new`, true],
+    );
   });
 
   test('passes through a response the runtime cannot rebuild', async () => {
@@ -157,6 +160,20 @@ interface Outcome {
   vary: string | null;
   other: string | null;
   body: string;
+}
+
+/**
+ * Whether the runtime refuses changes to the response's headers: Node's fetch does, Bun's does
+ * not, and only such a response is rebuilt by the gate.
+ */
+function headersAreImmutable(response: Response): boolean {
+  try {
+    response.headers.append('x-probe', 'probe');
+    response.headers.delete('x-probe');
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /** What a client sees from the application's response, served without and with the gate. */
