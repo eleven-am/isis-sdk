@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 )
 
@@ -64,20 +62,5 @@ func (app *App) requestUserInfo(ctx context.Context, accessToken string) ([]byte
 		return nil, err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, userInfoRefusal(response)
-	}
-	if mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		return nil, &OAuthError{Code: "invalid_response", Description: "the UserInfo response is not JSON", Status: response.StatusCode}
-	}
-	return io.ReadAll(io.LimitReader(response.Body, responseLimit))
-}
-
-func userInfoRefusal(response *http.Response) *OAuthError {
-	failure := ParseChallenge(response.Header)
-	if failure == nil {
-		failure = &OAuthError{Code: "invalid_response", Description: "the UserInfo request was refused without a challenge"}
-	}
-	failure.Status = response.StatusCode
-	return failure
+	return readResourceJSON(response, "UserInfo")
 }

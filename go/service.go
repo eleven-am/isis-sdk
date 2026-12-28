@@ -46,6 +46,8 @@ type ServiceClient struct {
 	endpoint *endpoint
 	prover   *dpopProver
 	shape    grantShape
+
+	deletions *http.Client
 }
 
 type grantShape struct {
@@ -106,7 +108,9 @@ func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ServiceClient{issuer: issuer, endpoint: tokenEndpoint, prover: prover, shape: shape}, nil
+	client := &ServiceClient{issuer: issuer, endpoint: tokenEndpoint, prover: prover, shape: shape}
+	client.deletions = client.Client(context.Background(), issuer.url+builtInResourcePath, accountDeletionsScope)
+	return client, nil
 }
 
 type clientCredentialsSource struct {

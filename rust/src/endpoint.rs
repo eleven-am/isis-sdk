@@ -38,11 +38,11 @@ pub(crate) struct EndpointResponse {
 
 /// The members of an OAuth error response.
 #[derive(Deserialize)]
-struct ErrorBody {
+pub(crate) struct ErrorBody {
     #[serde(default)]
-    error: String,
+    pub(crate) error: String,
     #[serde(default)]
-    error_description: String,
+    pub(crate) error_description: String,
 }
 
 impl EndpointResponse {

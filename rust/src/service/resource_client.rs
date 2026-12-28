@@ -9,6 +9,7 @@ use crate::challenge::{CODE_USE_DPOP_NONCE, parse_challenge};
 use crate::dpop::Prover;
 use crate::endpoint::DPOP_NONCE;
 use crate::error::Error;
+use crate::http_client::send_limited;
 use crate::issuer::Issuer;
 use crate::target::origin_of;
 use crate::token_endpoint::{TokenType, Tokens};
@@ -50,7 +51,8 @@ impl ResourceClient {
     /// Returns [`Error::TargetOutsideResource`] for a request to another origin or an insecure
     /// scheme, [`Error::OAuth`] when no token can be obtained, [`Error::Configuration`] when the
     /// token is DPoP-bound but the service has no DPoP key, and [`Error::Http`] when no response
-    /// arrives. Any response, including a refusal by the resource, is returned as it came.
+    /// arrives or the body is over 1 MiB. Any other response, including a refusal by the resource,
+    /// is returned as it came.
     pub async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, Error> {
         self.admit(&request.uri().to_string())?;
         let tokens = self.source.token().await?;
@@ -109,7 +111,7 @@ impl ResourceClient {
                 .map_err(|_| Error::configuration("the DPoP proof is not a header value"))?;
             authorized.headers_mut().insert(DPOP, proof);
         }
-        let response = self.issuer.http().send(authorized).await?;
+        let response = send_limited(self.issuer.http(), authorized).await?;
         if let Some(prover) = &self.prover {
             let nonce = response
                 .headers()

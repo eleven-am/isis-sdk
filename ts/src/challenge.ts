@@ -49,6 +49,20 @@ export function parseChallenge(headers: HeaderSource): OAuthError | undefined {
   return undefined;
 }
 
+/** The step-up fields of a parsed challenge, for an `OAuthError` that adds its own status. */
+export function challengeFields(challenge: OAuthError | undefined): {
+  maxAgeSeconds?: number;
+  acrValues?: readonly string[];
+} {
+  if (challenge === undefined) {
+    return {};
+  }
+  return {
+    ...(challenge.maxAgeSeconds === undefined ? {} : { maxAgeSeconds: challenge.maxAgeSeconds }),
+    acrValues: challenge.acrValues,
+  };
+}
+
 function maxAgeOf(value: string | undefined): number | undefined {
   return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
 }

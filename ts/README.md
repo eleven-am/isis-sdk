@@ -269,7 +269,7 @@ The RFC 8707 `resource` parameter is sent with client credentials and exchange r
 - A token response whose `token_type` is not `Bearer` or `DPoP` (compared case-insensitively) is an `OAuthError` with code `invalid_response` (RFC 6749 section 7.1).
 - A token response without `expires_in` is never cached or shared; the next request fetches a new token.
 - Redirects are not followed: the `3xx` response is returned to the caller, so credentials never go to another host.
-- Calls use the `fetch` you passed to `discover` and its `timeoutMs` (10 seconds by default); pass an `AbortSignal` in `init` to set a timeout of your own.
+- Calls use the `fetch` you passed to `discover` as it is, with no timeout and no limit on the response size, because your own resource may answer with a large or streamed body; pass an `AbortSignal` in `init` to set a timeout. The account deletions feed, whose answer is small, goes through the issuer's transport instead, with its `timeoutMs` and a 1 MiB cap.
 
 A protected resource verifies bearer tokens locally, or by introspection when configured (an opaque token is checked by introspection alone), and answers with RFC 6750 and RFC 9728 challenges. An `insufficient_scope` challenge lists every scope of the first requirement that fails. `audience` is the audience tokens must carry; it defaults to `uri`, which still drives the metadata URL and the DPoP `htu`.
 
@@ -285,6 +285,22 @@ const handler = resource.protect(
   requireScope('things.read'),
 );
 ```
+
+### Account deletions feed
+
+When isis deletes a person, it records the person's `sub` in a feed. A service that holds the `isis.account_deletions` grant in isis reads it, for example to remove the person's data:
+
+```ts
+const cursor = await service.handleDeletedAccounts(await loadCursor(), async (deletion) => {
+  await removePerson(deletion.subject);
+});
+await storeCursor(cursor);
+```
+
+- `service.deletedAccounts(after)` resolves to one page (`{ deletions, next }`), 100 deletions at most, with `seq` greater than `after`. `service.handleDeletedAccounts(after, handler)` pages until an empty page and awaits the handler for each `AccountDeletion` (`seq`, `subject`, `deletedAt`) in order. Both check `after` with `Number.isSafeInteger`. JSON numbers are read as integers whatever their spelling, so `1.0` is the integer 1, and `deletedAt` is a `Date`, which keeps milliseconds.
+- Delivery is at least once. On any error, including one thrown by the handler, `handleDeletedAccounts` rejects and returns no cursor: keep your stored cursor and make the handler idempotent. If one record can never be handled, set it aside (a dead-letter table or log) and carry on: a handler that fails on a record forever blocks every record after it. A 401 `invalid_token` means the cached token was refused; fix the credential or the grant, the client does not drop the token itself.
+- The token is for the built-in isis resource (`{issuer}/mcp`) with that scope, kept and renewed by the service. With a `dpopKey` the request is DPoP-bound.
+- A refusal is an `OAuthError` with the response status and the challenge's code (`insufficient_scope` when the grant is missing), else the code of the OAuth error body, else `invalid_response`. A response that breaks the contract (a missing field, a `seq` that is not a safe integer greater than the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, an empty subject) is an `OAuthError` with code `invalid_response`.
 
 ### DPoP-bound tokens
 

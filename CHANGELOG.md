@@ -12,6 +12,21 @@ Trusted proxies that remove a fixed path prefix can use `WithPublicPathPrefix` i
 
 The default replay store still holds 65,536 live entries across gate and DPoP. The language guides explain the 503 response at capacity and how to size a shared store.
 
+### Account deletions feed
+
+Go, TypeScript and Rust: a service account with the `isis.account_deletions` grant in isis reads the feed of deleted people at `GET {issuer}/api/account-deletions`, with a client-credentials token for the built-in isis resource (`{issuer}/mcp`) that the service client keeps and renews, DPoP-bound when the service has a DPoP key.
+
+- Go: `ServiceClient.DeletedAccounts(ctx, after)` and `HandleDeletedAccounts(ctx, after, handle)`, with `AccountDeletion` and `DeletionsPage`.
+- TypeScript: `service.deletedAccounts(after)` and `service.handleDeletedAccounts(after, handler)`, with the types `AccountDeletion`, `DeletionsPage` and `DeletionHandler`.
+- Rust: `ServiceClient::deleted_accounts(after)` and `handle_deleted_accounts(after, handler)`, with `AccountDeletion`, `DeletionsPage` and `HandleDeletionsError`.
+- The handle functions page until an empty page and call the handler per deletion in order. Delivery is at least once: on any error, including the handler's, no cursor is returned (Go returns 0 with the error), so keep your stored cursor, store the cursor only after success and make the handler idempotent.
+- A response that breaks the contract (a missing field, a `seq` that does not grow past the cursor, a `next` that is not the last `seq`, a time that is not RFC 3339, an empty subject, a `seq` or `next` above `i64::MAX` in Rust) is an `invalid_response` OAuth error; a refusal carries the challenge's code, such as `insufficient_scope`, else the code of its OAuth error body, else `invalid_response`, with the HTTP status. The subject is an opaque non-empty string, as in UserInfo.
+- UserInfo and the feed now share one reading of a resource response. UserInfo's only change: a non-200 answer without a challenge now reports the `error` code of its OAuth error body (when non-empty) instead of always `invalid_response`; the status is unchanged.
+- `deleted_at` is read as RFC 3339 with an uppercase `T` and `Z` in Go (its standard parser rejects lowercase) and with either case in Rust and TypeScript; isis sends uppercase. All three reject a leap second (`:60`), and Rust rejects any separator but `T` or `t`.
+- The TypeScript feed goes through the issuer's transport, so it has the 10 second timeout (`timeoutMs`) and a 1 MiB response cap. `service.fetch` still sends through the issuer's `fetch` as it is. In Rust, a response body over 1 MiB is now an `Error::Http` for every `ResourceClient::send` call, not only the feed. An oversized feed body is `Error::Http` in Rust, and `invalid_response` in Go and TypeScript, which read the capped body and fail to decode it.
+- Go: the token requests of the feed client do not run under the call's context; only a `Timeout` on the issuer's HTTP client bounds them.
+- New conformance vector `spec/vectors/v1/account_deletions.json`: pages keyed by `after` and the result of following them.
+
 ## 0.7.0
 
 ### Changed

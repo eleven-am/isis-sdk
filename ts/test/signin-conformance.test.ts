@@ -204,3 +204,23 @@ describe('userinfo vectors', () => {
     });
   }
 });
+
+describe('userinfo refusals without a challenge', () => {
+  test.each([
+    ['an OAuth error body', '{"error":"invalid_request"}', 'invalid_request'],
+    ['an empty error code', '{"error":""}', 'invalid_response'],
+    ['no OAuth error body', 'down', 'invalid_response'],
+  ])('reports %s as %s', async (_name, body, code) => {
+    const spec = Object.values(specs)[0] as ProfileSpec;
+    const fetch: FetchLike = () => Promise.resolve(new Response(body, { status: 400 }));
+    const app = appFor(
+      spec.issuer,
+      profileOf(spec),
+      { authorizationEndpoint: `${ISSUER}/authorize`, userInfoEndpoint: USERINFO_ENDPOINT },
+      fetch,
+    );
+    const failure = await app.userInfo(ACCESS_TOKEN, 'user-1').catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(OAuthError);
+    expect(failure).toMatchObject({ code, status: 400 });
+  });
+});

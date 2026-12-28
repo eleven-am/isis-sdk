@@ -1,12 +1,17 @@
 import * as oauth from 'oauth4webapi';
 import type { CryptoKeyPair } from 'oauth4webapi';
 import { parseAddress } from './address.js';
+import { ACCOUNT_DELETIONS_SCOPE, BUILT_IN_RESOURCE_PATH, readDeletions } from './deletions.js';
+import type { DeletionHandler, DeletionsPage } from './deletions.js';
 import { isConfidential } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
 import { IsisError, TargetOutsideResourceError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
 import { TokenEndpoint } from './tokenendpoint.js';
+import { outgoingOf } from './outgoing.js';
+import type { Outgoing } from './outgoing.js';
+import type { FetchLike, ResourceFetch } from './transport.js';
 import type { Tokens } from './tokenendpoint.js';
 
 export const TOKEN_RENEWAL_MARGIN_MS = 60_000;
@@ -37,11 +42,6 @@ export interface ServiceConfig {
   readonly omitResource?: boolean;
   readonly tokenParameters?: Readonly<Record<string, string>>;
 }
-
-export type ResourceFetch = (
-  input: string | URL | Request,
-  init?: RequestInit,
-) => Promise<Response>;
 
 export class TokenSource {
   readonly #issuer: Issuer;
@@ -107,15 +107,6 @@ class GrantShape {
   }
 }
 
-interface Outgoing {
-  readonly url: URL;
-  readonly method: string;
-  readonly headers: Headers;
-  readonly body: oauth.ProtectedResourceRequestBody;
-  readonly signal: AbortSignal | undefined;
-  readonly replayable: boolean;
-}
-
 interface Delivery {
   readonly response: Response;
   readonly demandsNonce: boolean;
@@ -126,6 +117,7 @@ export class ServiceClient {
   readonly #endpoint: TokenEndpoint;
   readonly #dpop: oauth.DPoPHandle | undefined;
   readonly #shape: GrantShape;
+  readonly #deletions: ResourceFetch;
 
   constructor(issuer: Issuer, config: ServiceConfig) {
     if (config.clientId === '') {
@@ -148,6 +140,9 @@ export class ServiceClient {
             },
           });
     this.#endpoint = new TokenEndpoint(issuer, config.clientId, config.auth, this.#dpop);
+    this.#deletions = this.#authorizedFetch(issuer.transport, issuer.url + BUILT_IN_RESOURCE_PATH, [
+      ACCOUNT_DELETIONS_SCOPE,
+    ]);
   }
 
   tokenSource(resource: string, ...scopes: string[]): TokenSource {
@@ -157,23 +152,70 @@ export class ServiceClient {
     );
   }
 
+  /**
+   * A `fetch` for calls to `resource` that carries a token for `scopes`. It sends through the
+   * `fetch` given to the issuer as it is, with no timeout and no response cap, since the
+   * resource may answer with a large or streamed body; only `deletedAccounts` goes through the
+   * issuer's bounded transport.
+   */
   fetch(resource: string, ...scopes: string[]): ResourceFetch {
+    return this.#authorizedFetch(this.#issuer.fetch, resource, scopes);
+  }
+
+  #authorizedFetch(transport: FetchLike, resource: string, scopes: string[]): ResourceFetch {
     const source = this.tokenSource(resource, ...scopes);
     return async (input, init) => {
       const outgoing = await outgoingOf(input, init);
       this.#requireTargetWithin(resource, outgoing.url);
       const tokens = await source.token();
-      const first = await this.#deliver(outgoing, tokens);
+      const first = await this.#deliver(transport, outgoing, tokens);
       if (!first.demandsNonce || !outgoing.replayable) {
         return first.response;
       }
       await first.response.body?.cancel();
-      return (await this.#deliver(outgoing, tokens)).response;
+      return (await this.#deliver(transport, outgoing, tokens)).response;
     };
   }
 
   exchange(subjectToken: string, targetUri: string, ...scopes: string[]): Promise<Tokens> {
     return this.#endpoint.exchange(subjectToken, this.#shape.parametersFor(targetUri), scopes);
+  }
+
+  /**
+   * Reads the page of account deletions whose `seq` is greater than `after` (0 reads from the
+   * start). The service needs the `isis.account_deletions` grant in isis; the token is for the
+   * built-in isis resource, kept and renewed by the client.
+   *
+   * Rejects with an `OAuthError` for a refusal (the challenge's code for a 401 or 403 answer,
+   * such as `insufficient_scope` when the grant is missing) and with the code `invalid_response`
+   * for a response that breaks the feed contract. A cursor that is not a non-negative safe
+   * integer rejects with an `IsisError`. Seqs above `Number.MAX_SAFE_INTEGER` are refused as
+   * `invalid_response`.
+   */
+  deletedAccounts(after: number): Promise<DeletionsPage> {
+    return readDeletions(this.#deletions, this.#issuer.url, after);
+  }
+
+  /**
+   * Reads the feed from `after` until an empty page, awaiting `handler` for each deletion in
+   * `seq` order, and resolves to the cursor to store: the `seq` of the last deletion handled, or
+   * `after` when there was none.
+   *
+   * Delivery is at least once. On any error, including one thrown by `handler`, it rejects and
+   * returns no cursor, so the caller keeps its stored cursor; `handler` must be idempotent.
+   */
+  async handleDeletedAccounts(after: number, handler: DeletionHandler): Promise<number> {
+    let cursor = after;
+    for (;;) {
+      const page = await this.deletedAccounts(cursor);
+      if (page.deletions.length === 0) {
+        return cursor;
+      }
+      for (const deletion of page.deletions) {
+        await handler(deletion);
+      }
+      cursor = page.next;
+    }
   }
 
   #requireTargetWithin(resource: string, target: URL): void {
@@ -183,14 +225,14 @@ export class ServiceClient {
     }
   }
 
-  async #deliver(outgoing: Outgoing, tokens: Tokens): Promise<Delivery> {
+  async #deliver(transport: FetchLike, outgoing: Outgoing, tokens: Tokens): Promise<Delivery> {
     const bound = tokens.tokenType === 'DPoP';
     if (bound && this.#dpop === undefined) {
       throw new IsisError('isis: the access token is DPoP-bound but no dpopKey is configured');
     }
     const options = {
       ...requestOptions({
-        transport: this.#issuer.fetch,
+        transport,
         allowInsecureRequests: this.#issuer.allowInsecureRequests,
       }),
       ...(bound ? { DPoP: this.#dpop } : {}),
@@ -219,60 +261,4 @@ export class ServiceClient {
       throw failure;
     }
   }
-}
-
-async function outgoingOf(input: string | URL | Request, init?: RequestInit): Promise<Outgoing> {
-  const request = input instanceof Request ? input : undefined;
-  const headers = new Headers(init?.headers ?? request?.headers);
-  const body = await bodyOf(init?.body, request, headers);
-  return {
-    url: new URL(targetOf(input)),
-    method: (init?.method ?? request?.method ?? 'GET').toUpperCase(),
-    headers,
-    body: body.value,
-    signal: init?.signal ?? request?.signal,
-    replayable: body.replayable,
-  };
-}
-
-function targetOf(input: string | URL | Request): string {
-  if (input instanceof Request) {
-    return input.url;
-  }
-  return input instanceof URL ? input.href : input;
-}
-
-interface Body {
-  readonly value: oauth.ProtectedResourceRequestBody;
-  readonly replayable: boolean;
-}
-
-async function bodyOf(
-  supplied: RequestInit['body'],
-  request: Request | undefined,
-  headers: Headers,
-): Promise<Body> {
-  if (supplied === undefined && request !== undefined) {
-    return request.body === null
-      ? { value: null, replayable: true }
-      : { value: await request.clone().arrayBuffer(), replayable: true };
-  }
-  if (supplied === undefined || supplied === null) {
-    return { value: null, replayable: true };
-  }
-  if (typeof supplied === 'string' || supplied instanceof URLSearchParams) {
-    return { value: supplied, replayable: true };
-  }
-  if (supplied instanceof ArrayBuffer || supplied instanceof Uint8Array) {
-    return { value: supplied, replayable: true };
-  }
-  if (supplied instanceof ReadableStream) {
-    return { value: supplied, replayable: false };
-  }
-  const serialised = new Response(supplied);
-  const contentType = serialised.headers.get('content-type');
-  if (contentType !== null && !headers.has('content-type')) {
-    headers.set('content-type', contentType);
-  }
-  return { value: await serialised.arrayBuffer(), replayable: true };
 }

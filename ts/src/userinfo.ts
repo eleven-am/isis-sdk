@@ -1,12 +1,11 @@
 import * as oauth from 'oauth4webapi';
 import { frozenCopy, groupsOf, personOf } from './caller.js';
 import type { Claims, Person } from './caller.js';
-import { IsisError, OAuthError, SubjectMismatchError, UserInfoUnavailableError } from './errors.js';
+import { IsisError, SubjectMismatchError, UserInfoUnavailableError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
+import { requireResourceJson } from './refusal.js';
 import { tokenFailure } from './tokenendpoint.js';
-
-const USERINFO_MEDIA_TYPE = 'application/json';
 
 export interface UserInfo {
   readonly subject: string;
@@ -51,22 +50,12 @@ async function requestClaims(
     accessToken,
     requestOptions(issuer),
   );
-  if (response.status === 200 && mediaTypeOf(response) !== USERINFO_MEDIA_TYPE) {
-    await response.body?.cancel();
-    throw new OAuthError('invalid_response', {
-      description: `the UserInfo response is not ${USERINFO_MEDIA_TYPE}`,
-      status: response.status,
-    });
-  }
+  await requireResourceJson(response, 'UserInfo');
   try {
     return await oauth.processUserInfoResponse(issuer.metadata, client, expectedSubject, response);
   } catch (failure) {
     throw userInfoFailure(failure);
   }
-}
-
-function mediaTypeOf(response: Response): string | undefined {
-  return response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
 }
 
 function userInfoFailure(failure: unknown): unknown {
