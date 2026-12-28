@@ -10,11 +10,14 @@ import inspect
 from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeVar
 
 from isis_sdk._keys import KeySnapshot
-from isis_sdk.errors import ReplayUnavailableError
+from isis_sdk.errors import ConfigurationError, ReplayUnavailableError
 from isis_sdk.replay import AsyncReplayStore, ReplayStore
+
+if TYPE_CHECKING:
+    from isis_sdk._verify import VerifierContext
 
 T = TypeVar("T")
 
@@ -67,16 +70,35 @@ class AsyncKeySource(Protocol):
         ...
 
 
-def run(steps: Steps[T], keys: KeySource, replays: ReplayStore) -> T:
-    """Drive ``steps`` to completion, answering each effect from ``keys`` and ``replays``.
+@dataclass(frozen=True, slots=True)
+class Verification:
+    """Everything a synchronous verifier needs from its issuer."""
+
+    context: VerifierContext
+    keys: KeySource
+    replays: ReplayStore
+
+
+@dataclass(frozen=True, slots=True)
+class AsyncVerification:
+    """Everything an asynchronous verifier needs from its issuer."""
+
+    context: VerifierContext
+    keys: AsyncKeySource
+    replays: ReplayStore | AsyncReplayStore
+
+
+def run(steps: Steps[T], verification: Verification) -> T:
+    """Drive ``steps`` to completion, answering each effect from ``verification``.
 
     Returns the generator's result. Verification errors propagate; a failing replay store is
-    raised as ``ReplayUnavailableError``.
+    raised as ``ReplayUnavailableError``, and a replay store whose ``remember`` returns an
+    awaitable as ``ConfigurationError``.
     """
     try:
         effect = next(steps)
         while True:
-            effect = steps.send(_answer(effect, keys, replays))
+            effect = steps.send(_answer(effect, verification))
     except StopIteration as finished:
         result: T = finished.value
         return result
@@ -84,23 +106,32 @@ def run(steps: Steps[T], keys: KeySource, replays: ReplayStore) -> T:
         steps.close()
 
 
-def _answer(effect: Effect, keys: KeySource, replays: ReplayStore) -> Any:
+def _answer(effect: Effect, verification: Verification) -> Any:
     match effect:
         case HeldKeys():
-            return keys.held()
+            return verification.keys.held()
         case RefetchKeys(observed_version):
-            return keys.refetch(observed_version)
+            return verification.keys.refetch(observed_version)
         case Remember(key, expires_at):
-            try:
-                return replays.remember(key, expires_at)
-            except Exception as exc:
-                raise replay_unavailable(exc) from exc
+            return _remember(verification.replays, key, expires_at)
     raise TypeError(f"unknown effect {effect!r}")
 
 
-async def run_async(
-    steps: Steps[T], keys: AsyncKeySource, replays: ReplayStore | AsyncReplayStore
-) -> T:
+def _remember(replays: ReplayStore, key: str, expires_at: datetime) -> Any:
+    try:
+        outcome = replays.remember(key, expires_at)
+    except Exception as exc:
+        raise replay_unavailable(exc) from exc
+    if inspect.isawaitable(outcome):
+        if inspect.iscoroutine(outcome):
+            outcome.close()
+        raise ConfigurationError(
+            detail="the replay store is asynchronous; use AsyncIssuer or a synchronous store"
+        )
+    return outcome
+
+
+async def run_async(steps: Steps[T], verification: AsyncVerification) -> T:
     """Drive ``steps`` to completion, awaiting the key source and an asynchronous replay store.
 
     A synchronous replay store is called directly. Errors behave as in `run`.
@@ -108,7 +139,7 @@ async def run_async(
     try:
         effect = next(steps)
         while True:
-            effect = steps.send(await _answer_async(effect, keys, replays))
+            effect = steps.send(await _answer_async(effect, verification))
     except StopIteration as finished:
         result: T = finished.value
         return result
@@ -116,17 +147,15 @@ async def run_async(
         steps.close()
 
 
-async def _answer_async(
-    effect: Effect, keys: AsyncKeySource, replays: ReplayStore | AsyncReplayStore
-) -> Any:
+async def _answer_async(effect: Effect, verification: AsyncVerification) -> Any:
     match effect:
         case HeldKeys():
-            return await keys.held()
+            return await verification.keys.held()
         case RefetchKeys(observed_version):
-            return await keys.refetch(observed_version)
+            return await verification.keys.refetch(observed_version)
         case Remember(key, expires_at):
             try:
-                outcome = replays.remember(key, expires_at)
+                outcome = verification.replays.remember(key, expires_at)
                 return await outcome if inspect.isawaitable(outcome) else outcome
             except Exception as exc:
                 raise replay_unavailable(exc) from exc

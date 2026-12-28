@@ -8,8 +8,10 @@ from typing import Any
 import pytest
 
 from isis_sdk._registered import (
+    Expectation,
     RegisteredClaims,
     check_registered,
+    numeric_date,
     parse_payload,
     refused_from,
     registered_claims,
@@ -42,7 +44,7 @@ def claims(**changes: Any) -> RegisteredClaims:
 
 
 def check(registered: RegisteredClaims, *, now: datetime = NOW, leeway: timedelta = LEEWAY) -> None:
-    check_registered(registered, issuer_url=ISSUER, audience=AUDIENCE, now=now, leeway=leeway)
+    check_registered(registered, Expectation(ISSUER, AUDIENCE, leeway), now)
 
 
 def test_object_payload_is_parsed() -> None:
@@ -109,10 +111,9 @@ def test_null_not_before_means_none() -> None:
     assert claims(nbf=None).not_before is None
 
 
-@pytest.mark.parametrize("name", ["iss", "sub", "jti"])
-def test_non_string_identifier_claims_are_malformed(name: str) -> None:
+def test_a_non_string_issuer_is_malformed() -> None:
     with pytest.raises(MalformedError):
-        claims(**{name: 7})
+        claims(iss=7)
 
 
 def test_null_issuer_is_not_an_error_but_never_matches() -> None:
@@ -186,3 +187,19 @@ def test_refused_from_is_expiry_plus_leeway_plus_a_microsecond() -> None:
 def test_refused_from_clamps_to_the_representable_range() -> None:
     assert refused_from(2**62 - 1, LEEWAY) == datetime.max.replace(tzinfo=UTC)
     assert refused_from(-(2**62) + 1, LEEWAY) == datetime.min.replace(tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(5, 5), (5.9, 5), (-5.9, -5), (0, 0), (2**62 - 1, 2**62 - 1)]
+)
+def test_numeric_date_truncates_toward_zero(value: float, expected: int) -> None:
+    assert numeric_date(value, "exp") == expected
+
+
+@pytest.mark.parametrize(
+    "value", [True, "5", None, [1], float("nan"), float("inf"), 2**62, -(2**62), 1e300]
+)
+def test_numeric_date_refuses_what_is_not_a_finite_number(value: object) -> None:
+    with pytest.raises(MalformedError) as caught:
+        numeric_date(value, "exp")
+    assert caught.value.reason == "malformed"

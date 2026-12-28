@@ -38,10 +38,19 @@ class ParsedJWS:
     payload: bytes
 
 
-def _decode_segment(segment: str) -> bytes:
-    if not SEGMENT_PATTERN.fullmatch(segment) or len(segment) % BASE64_BLOCK == 1:
+def encode_segment(raw: bytes) -> str:
+    """Encode ``raw`` as unpadded base64url."""
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def decode_segment(text: str) -> bytes:
+    """Decode strict unpadded base64url: only the URL-safe alphabet, no padding.
+
+    Raises ``MalformedError`` for anything else.
+    """
+    if not SEGMENT_PATTERN.fullmatch(text) or len(text) % BASE64_BLOCK == 1:
         raise MalformedError(detail="a token segment is not unpadded base64url")
-    padded = segment + "=" * (-len(segment) % BASE64_BLOCK)
+    padded = text + "=" * (-len(text) % BASE64_BLOCK)
     try:
         return base64.urlsafe_b64decode(padded)
     except binascii.Error as exc:
@@ -50,7 +59,7 @@ def _decode_segment(segment: str) -> bytes:
 
 def _parse_header(encoded: str) -> dict[str, Any]:
     try:
-        header = loads_strict(_decode_segment(encoded))
+        header = loads_strict(decode_segment(encoded))
     except ValueError as exc:
         raise MalformedError(detail=f"the token header is unreadable: {exc}") from exc
     if not isinstance(header, dict):
@@ -80,8 +89,8 @@ def parse_compact(raw: str, algorithms: tuple[str, ...]) -> ParsedJWS:
         raise MalformedError(detail="a compact token has three segments")
     encoded_header, encoded_payload, encoded_signature = segments
     header = _parse_header(encoded_header)
-    payload = _decode_segment(encoded_payload)
-    signature = _decode_segment(encoded_signature)
+    payload = decode_segment(encoded_payload)
+    signature = decode_segment(encoded_signature)
     key_id = _optional_string(header, "kid") or None
     declared_type = header.get("typ")
     token_type = declared_type if isinstance(declared_type, str) else None

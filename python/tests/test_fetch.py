@@ -14,6 +14,10 @@ from isis_sdk import FetchResponse, UrllibFetcher
 from isis_sdk.fetch import try_fetch
 
 BODY = b'{"ok":true}'
+DRIP_BYTES = 60
+DRIP_INTERVAL = 0.1
+DEADLINE = 0.5
+DEADLINE_SLACK = 2.0
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -34,6 +38,14 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/slow":
             time.sleep(1.0)
             self.respond(200, BODY)
+        elif self.path == "/drip":
+            self.drip()
+        elif self.path == "/cut-error":
+            self.send_response(500)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"zz\r\nnot a chunk\r\n")
+            self.close_connection = True
         else:
             self.respond(500, b"")
 
@@ -42,6 +54,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def drip(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Length", str(DRIP_BYTES))
+        self.end_headers()
+        try:
+            for _ in range(DRIP_BYTES):
+                self.wfile.write(b"x")
+                self.wfile.flush()
+                time.sleep(DRIP_INTERVAL)
+        except OSError:
+            return
 
     def log_message(self, format: str, *args: Any) -> None:
         """Keep the test output quiet."""
@@ -85,6 +109,23 @@ def test_body_at_the_size_limit_is_returned(base_url: str) -> None:
 def test_slow_server_times_out(base_url: str) -> None:
     with pytest.raises(OSError, match="timed out"):
         UrllibFetcher(timeout=0.2)(base_url + "/slow")
+
+
+def test_the_timeout_is_one_deadline_for_the_whole_request(base_url: str) -> None:
+    started = time.monotonic()
+    with pytest.raises(OSError, match="timed out"):
+        UrllibFetcher(timeout=DEADLINE)(base_url + "/drip")
+    assert time.monotonic() - started < DEADLINE + DEADLINE_SLACK
+
+
+def test_a_failure_while_reading_an_error_body_is_an_oserror(base_url: str) -> None:
+    with pytest.raises(OSError, match="malformed"):
+        UrllibFetcher()(base_url + "/cut-error")
+
+
+def test_a_url_the_transport_cannot_encode_is_an_oserror() -> None:
+    with pytest.raises(OSError, match="malformed"):
+        UrllibFetcher()("http://\u0100.test/")
 
 
 def test_unreachable_server_raises_oserror() -> None:

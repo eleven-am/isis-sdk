@@ -54,11 +54,11 @@ def parse_payload(payload: bytes) -> dict[str, Any]:
     return parsed
 
 
-def _string_or_null(payload: dict[str, Any], name: str) -> str | None:
-    value = payload.get(name)
+def _issuer_claim(payload: dict[str, Any]) -> str | None:
+    value = payload.get("iss")
     if value is None or isinstance(value, str):
         return value
-    raise MalformedError(detail=f"{name} is not a string")
+    raise MalformedError(detail="iss is not a string")
 
 
 def _audience(payload: dict[str, Any]) -> tuple[str, ...]:
@@ -72,10 +72,12 @@ def _audience(payload: dict[str, Any]) -> tuple[str, ...]:
     raise MalformedError(detail="aud is not a string or a list of strings")
 
 
-def _numeric_date(payload: dict[str, Any], name: str) -> int | None:
-    value = payload.get(name)
-    if value is None:
-        return None
+def numeric_date(value: object, name: str) -> int:
+    """Return the NumericDate ``value`` of claim ``name`` truncated toward zero.
+
+    Raises ``MalformedError`` for a bool, a non-number, NaN or infinity, or a magnitude of 2^62 or
+    more.
+    """
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise MalformedError(detail=f"{name} is not a number")
     if isinstance(value, float) and not math.isfinite(value):
@@ -85,45 +87,50 @@ def _numeric_date(payload: dict[str, Any], name: str) -> int | None:
     return int(value)
 
 
+def _optional_date(payload: dict[str, Any], name: str) -> int | None:
+    value = payload.get(name)
+    return None if value is None else numeric_date(value, name)
+
+
 def registered_claims(payload: dict[str, Any]) -> RegisteredClaims:
     """Extract and type-check the registered claims of ``payload``.
 
     Raises ``MalformedError`` for a wrongly typed claim, a null ``aud``, or a missing or null
-    ``exp`` or ``iat``. ``sub`` and ``jti`` are type-checked here and read by the caller decoder.
+    ``exp`` or ``iat``.
     """
-    _string_or_null(payload, "sub")
-    _string_or_null(payload, "jti")
-    expires_at = _numeric_date(payload, "exp")
-    issued_at = _numeric_date(payload, "iat")
+    expires_at = _optional_date(payload, "exp")
+    issued_at = _optional_date(payload, "iat")
     if expires_at is None or issued_at is None:
         raise MalformedError(detail="exp and iat are required")
     return RegisteredClaims(
-        issuer=_string_or_null(payload, "iss"),
+        issuer=_issuer_claim(payload),
         audience=_audience(payload),
         expires_at=expires_at,
-        not_before=_numeric_date(payload, "nbf"),
+        not_before=_optional_date(payload, "nbf"),
         issued_at=issued_at,
     )
 
 
-def check_registered(
-    claims: RegisteredClaims,
-    *,
-    issuer_url: str,
-    audience: str,
-    now: datetime,
-    leeway: timedelta,
-) -> None:
+@dataclass(frozen=True, slots=True)
+class Expectation:
+    """What a token must say: its issuer, its audience and the clock tolerance."""
+
+    issuer_url: str
+    audience: str
+    leeway: timedelta
+
+
+def check_registered(claims: RegisteredClaims, expected: Expectation, now: datetime) -> None:
     """Check issuer, audience, not-before, expiry and issued-at, in that order.
 
     Raises ``TokenIssuerError``, ``AudienceError``, ``ExpiredError`` or ``NotYetValidError``.
     """
-    if claims.issuer != issuer_url:
+    if claims.issuer != expected.issuer_url:
         raise TokenIssuerError(detail=f"the token was issued by {claims.issuer!r}")
-    if audience not in claims.audience:
-        raise AudienceError(detail=f"the token is not for {audience}")
+    if expected.audience not in claims.audience:
+        raise AudienceError(detail=f"the token is not for {expected.audience}")
     now_micros = (now - EPOCH) // MICROSECOND
-    leeway_micros = leeway // MICROSECOND
+    leeway_micros = expected.leeway // MICROSECOND
     if claims.not_before is not None and (
         now_micros + leeway_micros < claims.not_before * MICROSECONDS_PER_SECOND
     ):

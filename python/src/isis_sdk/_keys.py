@@ -1,24 +1,15 @@
-"""Signing keys: JWKS parsing, immutable key snapshots and the cache state machine."""
+"""Signing keys: immutable key snapshots and the cache state machine."""
 
 from __future__ import annotations
 
-import base64
-import binascii
 import time
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
 
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey, RSAPublicNumbers
-
-from isis_sdk._json import loads_strict
+from isis_sdk._jwks import SigningKey
 from isis_sdk._jws import ParsedJWS, signature_matches
 from isis_sdk.errors import KeysUnavailableError, SignatureError
-from isis_sdk.fetch import DEFAULT_MAX_BYTES, FetchResponse
 
-HTTP_OK = 200
-KEY_TYPE_RSA = "RSA"
-USE_SIGNATURE = "sig"
 UNKNOWN_KID = "unknown_kid"
 BAD_SIGNATURE = "bad_signature"
 
@@ -26,15 +17,6 @@ BAD_SIGNATURE = "bad_signature"
 def monotonic_seconds() -> float:
     """Return a monotonic clock reading in seconds; the one time source of the key cache."""
     return time.monotonic()
-
-
-@dataclass(frozen=True, slots=True)
-class SigningKey:
-    """One usable key of a JWKS: its id, its optional ``alg`` and the RSA public key."""
-
-    key_id: str | None
-    algorithm: str | None
-    public_key: RSAPublicKey
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,73 +39,22 @@ class KeySnapshot:
         """
         candidates = self._candidates(parsed.key_id)
         if not candidates:
-            raise SignatureError(UNKNOWN_KID, f"no published key matches kid {parsed.key_id!r}")
+            raise SignatureError(
+                detail=f"no published key matches kid {parsed.key_id!r}", reason=UNKNOWN_KID
+            )
         for key in candidates:
-            if key.algorithm not in (None, parsed.algorithm):
+            if key.public_key is None or key.algorithm not in (None, parsed.algorithm):
                 continue
             if signature_matches(key.public_key, parsed):
                 return parsed.payload
-        raise SignatureError(BAD_SIGNATURE, "no published key verifies the signature")
-
-
-def _decode_integer(encoded: Any) -> int:
-    if not isinstance(encoded, str):
-        raise ValueError("a key number is not a string")
-    padded = encoded + "=" * (-len(encoded) % 4)
-    try:
-        return int.from_bytes(base64.urlsafe_b64decode(padded), "big")
-    except binascii.Error as exc:
-        raise ValueError("a key number is not base64url") from exc
-
-
-def _optional_text(member: dict[str, Any], name: str) -> str | None:
-    value = member.get(name)
-    if value is None or isinstance(value, str):
-        return value
-    raise ValueError(f"{name} is not a string")
-
-
-def _parse_key(member: Any) -> SigningKey | None:
-    if not isinstance(member, dict):
-        raise ValueError("a key is not a JSON object")
-    if "use" in member and member["use"] != USE_SIGNATURE:
-        return None
-    if member.get("kty") != KEY_TYPE_RSA:
-        return None
-    numbers = RSAPublicNumbers(_decode_integer(member.get("e")), _decode_integer(member.get("n")))
-    return SigningKey(
-        key_id=_optional_text(member, "kid"),
-        algorithm=_optional_text(member, "alg"),
-        public_key=numbers.public_key(),
-    )
-
-
-def parse_jwks(body: bytes) -> tuple[SigningKey, ...]:
-    """Parse a JWKS document into its signature keys.
-
-    A key whose ``use`` is present and not "sig", or whose type is not RSA, is skipped. Raises
-    ``KeysUnavailableError`` for bad JSON, an empty set, no usable key, or any RSA key that cannot
-    be parsed.
-    """
-    try:
-        document = loads_strict(body)
-        members = document.get("keys") if isinstance(document, dict) else None
-        if not isinstance(members, list):
-            raise ValueError("the key set has no keys member")
-        parsed = [_parse_key(member) for member in members]
-    except ValueError as exc:
-        raise KeysUnavailableError(detail=f"key set unreadable: {exc}") from exc
-    keys = tuple(key for key in parsed if key is not None)
-    if not keys:
-        raise KeysUnavailableError(detail="key set holds no usable signature key")
-    return keys
+        raise SignatureError(detail="no published key verifies the signature", reason=BAD_SIGNATURE)
 
 
 class KeyState:
     """Decides when held keys are fresh, usable or must be reloaded.
 
     Time is a monotonic reading in seconds, passed in by the caller, so the state machine is pure.
-    The caller serialises access.
+    The caller serialises access, and never holds its lock across a download.
     """
 
     def __init__(
@@ -161,13 +92,9 @@ class KeyState:
             )
         return self._snapshot
 
-    def may_refetch(self, observed_version: int, now: float) -> bool:
-        """Report whether a reload after a verification failure on ``observed_version`` is allowed.
-
-        False when a newer version is already held, or the last attempt was less than
-        ``refetch_interval`` ago.
-        """
-        return self._current_version() == observed_version and self.may_attempt(now)
+    def is_current(self, observed_version: int) -> bool:
+        """Report whether ``observed_version`` is still the held version, so a reload could help."""
+        return self._current_version() == observed_version
 
     def refetched(self, observed_version: int) -> KeySnapshot:
         """Return the snapshot to retry verification with after a reload was or was not allowed.
@@ -185,31 +112,25 @@ class KeyState:
         """Store a successful load and return the new snapshot."""
         self._snapshot = KeySnapshot(version=self._current_version() + 1, keys=keys)
         self._fetched_at = now
-        self._attempted_at = now
         self._last_error = None
         return self._snapshot
 
-    def record_failure(self, now: float, error: KeysUnavailableError) -> None:
-        """Note that a load attempt at ``now`` failed with ``error``."""
+    def begin_attempt(self, now: float) -> None:
+        """Note that a download starts at ``now``; this is what rate-limits the next one."""
         self._attempted_at = now
+
+    def record_failure(self, error: KeysUnavailableError) -> None:
+        """Note that the last download failed with ``error``."""
         self._last_error = error
 
-    def record_response(self, outcome: FetchResponse | OSError, now: float) -> None:
-        """Record the outcome of downloading the key set at ``now``, as a success or a failure."""
-        try:
-            self.record_success(_keys_from_outcome(outcome), now)
-        except KeysUnavailableError as error:
-            self.record_failure(now, error)
+    def record_load(
+        self, loaded: tuple[SigningKey, ...] | KeysUnavailableError, now: float
+    ) -> None:
+        """Record the result of a download that finished at ``now``, as a success or a failure."""
+        if isinstance(loaded, KeysUnavailableError):
+            self.record_failure(loaded)
+        else:
+            self.record_success(loaded, now)
 
     def _current_version(self) -> int:
         return self._snapshot.version if self._snapshot else 0
-
-
-def _keys_from_outcome(outcome: FetchResponse | OSError) -> tuple[SigningKey, ...]:
-    if isinstance(outcome, OSError):
-        raise KeysUnavailableError(detail=f"key set unreachable: {outcome}")
-    if outcome.status != HTTP_OK:
-        raise KeysUnavailableError(detail=f"key set endpoint answered {outcome.status}")
-    if len(outcome.body) > DEFAULT_MAX_BYTES:
-        raise KeysUnavailableError(detail="key set is larger than the size limit")
-    return parse_jwks(outcome.body)

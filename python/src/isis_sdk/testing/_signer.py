@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 from collections.abc import Mapping
 from typing import Any
 
@@ -10,14 +9,14 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 
+from isis_sdk._jws import ALGORITHM_RS256, encode_segment
+
 KEY_SIZE_BITS = 2048
 PUBLIC_EXPONENT = 65537
-ALGORITHM = "RS256"
 
 
 def _encode_integer(number: int) -> str:
-    raw = number.to_bytes((number.bit_length() + 7) // 8, "big")
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+    return encode_segment(number.to_bytes((number.bit_length() + 7) // 8, "big"))
 
 
 class Signer:
@@ -37,7 +36,7 @@ class Signer:
         return {
             "kty": "RSA",
             "use": "sig",
-            "alg": ALGORITHM,
+            "alg": ALGORITHM_RS256,
             "kid": self.key_id,
             "n": _encode_integer(numbers.n),
             "e": _encode_integer(numbers.e),
@@ -52,4 +51,6 @@ class Signer:
         header; the default is this signer's own.
         """
         headers: dict[str, Any] = {"kid": key_id or self.key_id, "typ": token_type}
-        return jwt.encode(dict(claims), self.private_key, algorithm=ALGORITHM, headers=headers)
+        return jwt.encode(
+            dict(claims), self.private_key, algorithm=ALGORITHM_RS256, headers=headers
+        )

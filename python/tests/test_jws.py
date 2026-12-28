@@ -7,8 +7,15 @@ from typing import Any
 
 import pytest
 
-from _tokens import b64url, compact, signer
-from isis_sdk._jws import ALGORITHM_RS256, ParsedJWS, parse_compact, require_type, signature_matches
+from _tokens import compact, signer
+from isis_sdk._jws import (
+    ALGORITHM_RS256,
+    ParsedJWS,
+    encode_segment,
+    parse_compact,
+    require_type,
+    signature_matches,
+)
 from isis_sdk.errors import DisallowedAlgorithmError, MalformedError, WrongTypeError
 
 ALGORITHMS = (ALGORITHM_RS256,)
@@ -22,7 +29,7 @@ def token(header: dict[str, Any] | None = None, *, signed: bool = True) -> str:
 
 def with_header(raw_header: bytes) -> str:
     _, payload, signature = token().split(".")
-    return f"{b64url(raw_header)}.{payload}.{signature}"
+    return f"{encode_segment(raw_header)}.{payload}.{signature}"
 
 
 def parsed(header: dict[str, Any] | None = None) -> ParsedJWS:
@@ -111,7 +118,7 @@ def test_signature_by_another_key_does_not_verify() -> None:
 
 def test_tampered_payload_does_not_verify() -> None:
     head, _, signature = token().split(".")
-    other_payload = b64url(b'{"sub":"y"}')
+    other_payload = encode_segment(b'{"sub":"y"}')
     tampered = parse_compact(f"{head}.{other_payload}.{signature}", ALGORITHMS)
     assert not signature_matches(signer("key-1").private_key.public_key(), tampered)
 
