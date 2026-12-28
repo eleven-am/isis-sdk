@@ -5,12 +5,18 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use futures_util::future::BoxFuture;
-use http::{Extensions, Request, Response};
+use http::header::VARY;
+use http::{Extensions, HeaderValue, Request, Response};
 use tower::{Layer, Service};
 
 use crate::gate::Gate;
 
 /// A layer that verifies the gate assertion of every request.
+///
+/// [`GateLayer::new`] requires an assertion. [`GateLayer::optional`] also lets a request with no
+/// assertion through, without a [`Caller`](crate::Caller) in its extensions, and adds
+/// `Vary: Cookie, Authorization` to every response. A present assertion is verified the same way in
+/// both, so an invalid one is never anonymous.
 ///
 /// A refused request is answered with [`Gate::refusal`] and never reaches the inner service. The
 /// response body type of the inner service must be buildable from a `String`.
@@ -31,6 +37,14 @@ use crate::gate::Gate;
 pub struct GateLayer {
     gate: Arc<Gate>,
     peer_of: PeerExtractor,
+    presence: Presence,
+}
+
+/// Whether a request without an assertion is refused or passed on anonymously.
+#[derive(Clone, Copy)]
+enum Presence {
+    Required,
+    Optional,
 }
 
 /// Reads the address of the connecting peer from the extensions of a request.
@@ -46,6 +60,15 @@ impl GateLayer {
         Self {
             gate: Arc::new(gate),
             peer_of: bare_socket_address,
+            presence: Presence::Required,
+        }
+    }
+
+    /// Wraps `gate` in a layer for a path where signing in is optional; see [`GateLayer`].
+    pub fn optional(gate: Gate) -> Self {
+        Self {
+            presence: Presence::Optional,
+            ..Self::new(gate)
         }
     }
 
@@ -61,6 +84,7 @@ impl GateLayer {
 pub struct GateService<S> {
     gate: Arc<Gate>,
     peer_of: PeerExtractor,
+    presence: Presence,
     inner: S,
 }
 
@@ -71,6 +95,7 @@ impl<S> Layer<S> for GateLayer {
         GateService {
             gate: self.gate.clone(),
             peer_of: self.peer_of,
+            presence: self.presence,
             inner,
         }
     }
@@ -96,17 +121,30 @@ where
         let mut inner = std::mem::replace(&mut self.inner, ready);
         let gate = self.gate.clone();
         let peer_of = self.peer_of;
+        let presence = self.presence;
         Box::pin(async move {
             let peer = peer_of(request.extensions());
             let (parts, body) = request.into_parts();
-            match gate.verify_request(&parts, peer).await {
+            let verified = match presence {
+                Presence::Required => gate.verify_request(&parts, peer).await.map(Some),
+                Presence::Optional => gate.verify_request_optional(&parts, peer).await,
+            };
+            let mut response = match verified {
                 Ok(caller) => {
                     let mut request = Request::from_parts(parts, body);
-                    request.extensions_mut().insert(caller);
-                    inner.call(request).await
+                    if let Some(caller) = caller {
+                        request.extensions_mut().insert(caller);
+                    }
+                    inner.call(request).await?
                 }
-                Err(error) => Ok(gate.refusal(&error).into_response().map(ResponseBody::from)),
+                Err(error) => gate.refusal(&error).into_response().map(ResponseBody::from),
+            };
+            if matches!(presence, Presence::Optional) {
+                response
+                    .headers_mut()
+                    .append(VARY, HeaderValue::from_static("Cookie, Authorization"));
             }
+            Ok(response)
         })
     }
 }

@@ -19,6 +19,9 @@ use crate::issuer::Issuer;
 use crate::refusal::Refusal;
 use crate::token::TypedVerifier;
 
+/// Prefix of every header the gate owns.
+const IDENTITY_HEADER_PREFIX: &str = "x-isis-";
+
 /// Verifies the identity assertions an application receives from the proxy in front of it.
 pub struct Gate {
     issuer: Issuer,
@@ -187,6 +190,40 @@ impl Gate {
             .await
     }
 
+    /// Like [`Gate::verify_request`] for a path where signing in is optional. A request whose
+    /// assertion header is absent or empty is anonymous and returns `Ok(None)`. A request with an
+    /// assertion returns exactly what [`Gate::verify_request`] returns, so an invalid, expired,
+    /// replayed or mis-bound assertion is an error and never anonymous.
+    ///
+    /// # Errors
+    ///
+    /// As [`Gate::verify_request`], except that a missing assertion is not an error. A request with
+    /// no assertion but a non-empty `x-isis-*` identity header is refused as
+    /// [`TokenFailure::Malformed`](crate::TokenFailure::Malformed), because the gate would have
+    /// sent the assertion with them. The peer is checked first, so an untrusted peer gets
+    /// [`Error::UntrustedSource`] even when the request is anonymous.
+    pub async fn verify_request_optional(
+        &self,
+        request: &Parts,
+        peer: Option<IpAddr>,
+    ) -> Result<Option<Caller>, Error> {
+        self.checks.check_peer(peer)?;
+        if !self.assertion_in(&request.headers).is_empty() {
+            return self
+                .verify_assertion(
+                    self.assertion_in(&request.headers),
+                    &request.headers,
+                    Some(request),
+                )
+                .await
+                .map(Some);
+        }
+        match identity_header_without_assertion(&request.headers) {
+            Some(name) => Err(Error::malformed(format!("{name} without an assertion"))),
+            None => Ok(None),
+        }
+    }
+
     async fn verify_presented(
         &self,
         headers: &HeaderMap,
@@ -194,13 +231,26 @@ impl Gate {
         peer: Option<IpAddr>,
     ) -> Result<Caller, Error> {
         self.checks.check_peer(peer)?;
-        let assertion = headers
-            .get(&self.header)
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or("");
+        let assertion = self.assertion_in(headers);
         if assertion.is_empty() {
             return Err(Error::NoCredential);
         }
+        self.verify_assertion(assertion, headers, request).await
+    }
+
+    fn assertion_in<'a>(&self, headers: &'a HeaderMap) -> &'a str {
+        headers
+            .get(&self.header)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+    }
+
+    async fn verify_assertion(
+        &self,
+        assertion: &str,
+        headers: &HeaderMap,
+        request: Option<&Parts>,
+    ) -> Result<Caller, Error> {
         let profile = self.issuer.profile();
         let payload = self.verifier.verify(assertion).await?;
         if !profile.is_standard() {
@@ -236,4 +286,14 @@ impl Gate {
         };
         Refusal::new(status, Vec::new())
     }
+}
+
+/// The name of a non-empty `x-isis-*` header. Header names compare in lower case with underscores
+/// read as hyphens, because proxies and servers commonly normalise them to the same name.
+fn identity_header_without_assertion(headers: &HeaderMap) -> Option<String> {
+    headers
+        .iter()
+        .map(|(name, value)| (name.as_str().replace('_', "-"), value))
+        .find(|(name, value)| name.starts_with(IDENTITY_HEADER_PREFIX) && !value.is_empty())
+        .map(|(name, _)| name)
 }

@@ -114,3 +114,66 @@ async fn nested_axum_gate_restores_the_mount_path() {
         assert_eq!(response.status(), expected);
     }
 }
+
+async fn optionally_layered(
+    fake: &FakeIssuer,
+) -> impl Service<Request<()>, Response = Response<String>, Error = Infallible> {
+    let gate = fake
+        .issuer(IssuerOptions::new())
+        .await
+        .expect("discovery")
+        .gate(AUDIENCE)
+        .expect("a gate");
+    GateLayer::optional(gate).layer(Echo)
+}
+
+#[tokio::test]
+async fn an_optional_layer_lets_an_anonymous_request_through_with_vary() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut service = optionally_layered(&fake).await;
+    let response = service
+        .call(Request::builder().body(()).expect("a request"))
+        .await
+        .expect("a response");
+    assert_eq!(
+        (response.status(), response.body().as_str()),
+        (StatusCode::OK, "")
+    );
+    assert_eq!(
+        response.headers().get("vary").map(|value| value.as_bytes()),
+        Some(b"Cookie, Authorization".as_slice())
+    );
+}
+
+#[tokio::test]
+async fn an_optional_layer_gives_the_service_the_caller_of_a_valid_assertion() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut service = optionally_layered(&fake).await;
+    let assertion = fake
+        .assertion_for(
+            AUDIENCE,
+            &Caller::new("user-7", SubjectKind::User, Credential::Session),
+        )
+        .expect("an assertion");
+    let request = Request::builder()
+        .header("x-isis-assertion", assertion)
+        .body(())
+        .expect("a request");
+    let response = service.call(request).await.expect("a response");
+    assert_eq!(response.body().as_str(), "user-7");
+    assert!(response.headers().contains_key("vary"));
+}
+
+#[tokio::test]
+async fn an_optional_layer_refuses_what_the_required_layer_refuses() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut service = optionally_layered(&fake).await;
+    for (name, value) in [("x-isis-assertion", "not-a-jwt"), ("x-isis-user-id", "u")] {
+        let request = Request::builder()
+            .header(name, value)
+            .body(())
+            .expect("a request");
+        let response = service.call(request).await.expect("a response");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{name}");
+    }
+}
