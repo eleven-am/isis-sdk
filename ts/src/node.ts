@@ -130,19 +130,20 @@ function varyOnWriteHead(response: ServerResponse): void {
 
 /**
  * The `Vary` lines of a `writeHead` headers argument (an object or a flat name, value array), and
- * the rest of it. An undefined `Vary` value is ignored.
+ * the rest of it. A `Vary` value that is undefined or null stays in the rest exactly as given, so
+ * Node treats it as it would without the gate.
  */
 function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
   const listed: string[] = [];
   const isVary = (name: unknown) => String(name).toLowerCase() === 'vary';
+  const isListable = (value: unknown): value is string | number | string[] =>
+    value !== undefined && value !== null;
   if (Array.isArray(headers)) {
     const pairs = headers as unknown[];
     const kept: unknown[] = [];
     for (let at = 0; at < pairs.length; at += 2) {
-      if (isVary(pairs[at])) {
-        if (pairs[at + 1] !== undefined) {
-          listed.push(String(pairs[at + 1]));
-        }
+      if (isVary(pairs[at]) && isListable(pairs[at + 1])) {
+        listed.push(String(pairs[at + 1]));
       } else {
         kept.push(pairs[at], pairs[at + 1]);
       }
@@ -152,10 +153,8 @@ function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
   if (typeof headers === 'object' && headers !== null) {
     const kept: Record<string, unknown> = {};
     for (const [name, value] of Object.entries(headers)) {
-      if (isVary(name)) {
-        if (value !== undefined) {
-          listed.push(String(value));
-        }
+      if (isVary(name) && isListable(value)) {
+        listed.push(String(value));
       } else {
         kept[name] = value;
       }

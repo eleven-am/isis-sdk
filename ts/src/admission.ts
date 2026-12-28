@@ -3,7 +3,10 @@ import { IsisError } from './errors.js';
 import { refusalResponse } from './http.js';
 import type { Refusal } from './http.js';
 
-/** What admits a request: verifies it into `Verified` (a caller, or one that may be absent) or refuses it. */
+/**
+ * What admits a request: verifies it into `Verified` (a caller, or one that may be absent) or
+ * refuses it.
+ */
 export interface Admitting<Source, Verified = Caller> {
   verify(source: Source): Promise<Verified>;
   refusal(failure: unknown, source: Source): Refusal;

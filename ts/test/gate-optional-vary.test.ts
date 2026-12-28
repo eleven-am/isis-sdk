@@ -184,14 +184,39 @@ describe('optionalGateMiddleware Vary', () => {
     ]);
   });
 
-  test('ignores an undefined Vary value instead of listing it', async () => {
-    const { base } = await serveOptional((_request, response) => {
-      response.setHeader('vary', 'Accept-Language');
-      response.writeHead(200, { Vary: undefined } as unknown as Record<string, string>);
-      response.end('ok');
-    });
-    expect((await fetch(base)).headers.get('vary')).toBe('Accept-Language, Cookie, Authorization');
-  });
+  test.each([undefined, null])(
+    'leaves a %s Vary value to Node, as without the gate',
+    async (value) => {
+      const attempt = (response: ServerResponse) => {
+        try {
+          response.writeHead(200, { Vary: value } as unknown as Record<string, string>);
+          response.end('ok');
+        } catch (error) {
+          response.statusCode = 500;
+          response.end((error as NodeJS.ErrnoException).code);
+        }
+      };
+      const plain = createServer((_request, response) => {
+        attempt(response);
+      });
+      servers.push(plain);
+      await new Promise<void>((resolve) => plain.listen(0, '127.0.0.1', resolve));
+      const { base } = await serveOptional((_request, response) => {
+        attempt(response);
+      });
+      const outcomeOf = async (url: string) => {
+        const reply = await fetch(url);
+        return [reply.status, reply.headers.get('vary'), await reply.text()];
+      };
+      const withoutGate = await outcomeOf(
+        `http://127.0.0.1:${String((plain.address() as AddressInfo).port)}`,
+      );
+      const withGate = await outcomeOf(base);
+      expect(withGate.slice(0, 1).concat(withGate.slice(2))).toEqual(
+        withoutGate.slice(0, 1).concat(withoutGate.slice(2)),
+      );
+    },
+  );
 
   test('still exposes the caller to the application', async () => {
     const { fake, base } = await serveOptional((request, response) => {

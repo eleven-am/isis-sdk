@@ -66,7 +66,8 @@ func (gate *Gate) VerifyOptional(request *http.Request) (Caller, bool, error) {
 // included, carries Vary: Cookie, Authorization, merged with any Vary the handler sets or adds.
 func (gate *Gate) OptionalMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		response, varying := newVaryingWriter(response)
+		varying := newVaryingWriter(response)
+		response = varying
 		defer varying.mergeVary()
 		caller, present, err := gate.VerifyOptional(request)
 		if err != nil {

@@ -108,10 +108,11 @@ export class Gate {
    * `verify` for a path where signing in is optional. A request whose assertion header is absent
    * or empty is anonymous and resolves to `undefined`. A request with an assertion resolves or
    * rejects exactly as `verify` does, so an invalid, expired, replayed or mis-bound assertion is
-   * never anonymous. A request with no assertion but a non-empty identity header (the closed list in
-   * the `anonymous.json` vector; the `x-isis-vary` hint is not one) is refused with
-   * `InvalidTokenError` (`malformed`), because the gate would have sent the assertion with them. `trustedProxies` is checked first, so
-   * an untrusted `peer` gets `UntrustedSourceError` even when the request is anonymous.
+   * never anonymous. A request with no assertion but a non-empty identity header (the closed list
+   * in the `anonymous.json` vector; the `x-isis-vary` hint is not one) is refused with
+   * `InvalidTokenError` (`malformed`), because the gate would have sent the assertion with them.
+   * `trustedProxies` is checked first, so an untrusted `peer` gets `UntrustedSourceError` even when
+   * the request is anonymous.
    */
   async verifyOptional(
     source: HeaderSource | ResourceRequest,
@@ -250,7 +251,7 @@ export class Gate {
   }
 }
 
-/** The response with `Vary` merged: in place when its headers are mutable, else in a rebuilt copy. */
+/** The response with `Vary` merged: in place if its headers are mutable, else in a rebuilt copy. */
 function varyingResponse(response: Response): Response {
   try {
     response.headers.set('vary', varyOnCredentials([response.headers.get('vary') ?? '']));

@@ -31,11 +31,6 @@ func (writer *hijackingWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return nil, nil, nil
 }
 
-// pushingWriter is a bareWriter that can also push.
-type pushingWriter struct{ bareWriter }
-
-func (writer *pushingWriter) Push(string, *http.PushOptions) error { return nil }
-
 func TestOptionalMiddlewareLetsAnAnonymousRequestHijackTheConnection(t *testing.T) {
 	w := newWorld(t)
 	underlying := &hijackingWriter{bareWriter: bareWriter{header: http.Header{}}}
@@ -48,25 +43,11 @@ func TestOptionalMiddlewareLetsAnAnonymousRequestHijackTheConnection(t *testing.
 		if _, _, err := hijacker.Hijack(); err != nil {
 			t.Errorf("Hijack: %v", err)
 		}
-		if _, ok := response.(http.Pusher); ok {
-			t.Error("the writer implements http.Pusher though the server's does not")
-		}
 	}))
 	handler.ServeHTTP(underlying, gateRequest(""))
 	if !underlying.hijacked {
 		t.Fatal("the underlying writer was not hijacked")
 	}
-}
-
-func TestOptionalMiddlewareForwardsPushOnlyWhenTheServerCan(t *testing.T) {
-	w := newWorld(t)
-	underlying := &pushingWriter{bareWriter{header: http.Header{}}}
-	handler := gateOf(t, w.issuer, origin).OptionalMiddleware(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
-		if _, ok := response.(http.Pusher); !ok {
-			t.Error("the writer does not implement http.Pusher, want it forwarded")
-		}
-	}))
-	handler.ServeHTTP(underlying, gateRequest(""))
 }
 
 func TestOptionalMiddlewareDoesNotClaimToFlushWhenTheServerCannot(t *testing.T) {
@@ -92,22 +73,50 @@ func TestOptionalMiddlewareFlushesAndStillMergesVary(t *testing.T) {
 		}
 	}))
 	handler.ServeHTTP(recorder, gateRequest(""))
-	if got := strings.Join(recorder.Header().Values("Vary"), "|"); got != "Accept-Language, Cookie, Authorization" || !recorder.Flushed {
+	if got := strings.Join(recorder.Result().Header.Values("Vary"), "|"); got != "Accept-Language, Cookie, Authorization" || !recorder.Flushed {
 		t.Fatalf("Vary %q flushed %v, want the merged Vary and a flush", got, recorder.Flushed)
 	}
 }
 
 func TestOptionalMiddlewareMergesVaryAgainAfterAnInformationalStatus(t *testing.T) {
 	w := newWorld(t)
-	recorder := httptest.NewRecorder()
 	handler := gateOf(t, w.issuer, origin).OptionalMiddleware(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		response.Header().Set("Link", "</a.css>; rel=preload")
 		response.WriteHeader(http.StatusEarlyHints)
 		response.Header().Set("Vary", "Accept-Language")
 		response.WriteHeader(http.StatusOK)
 	}))
-	handler.ServeHTTP(recorder, gateRequest(""))
-	if got := strings.Join(recorder.Header().Values("Vary"), "|"); got != "Accept-Language, Cookie, Authorization" {
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	reply, err := http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reply.Body.Close()
+	if got := strings.Join(reply.Header.Values("Vary"), "|"); got != "Accept-Language, Cookie, Authorization" {
 		t.Fatalf("final Vary %q, want Accept-Language, Cookie, Authorization", got)
+	}
+}
+
+// unwrapOnly is an outer middleware's writer that exposes only Unwrap, as in the Go 1.20 idiom.
+type unwrapOnly struct{ inner http.ResponseWriter }
+
+func (writer unwrapOnly) Header() http.Header            { return writer.inner.Header() }
+func (writer unwrapOnly) Write(body []byte) (int, error) { return writer.inner.Write(body) }
+func (writer unwrapOnly) WriteHeader(status int)         { writer.inner.WriteHeader(status) }
+func (writer unwrapOnly) Unwrap() http.ResponseWriter    { return writer.inner }
+
+func TestOptionalMiddlewareMergesVaryBeforeAFlushThroughAnUnwrapOnlyWriter(t *testing.T) {
+	w := newWorld(t)
+	recorder := httptest.NewRecorder()
+	handler := gateOf(t, w.issuer, origin).OptionalMiddleware(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.Header().Set("Vary", "Accept-Language")
+		if err := http.NewResponseController(response).Flush(); err != nil {
+			t.Errorf("Flush: %v", err)
+		}
+	}))
+	handler.ServeHTTP(unwrapOnly{recorder}, gateRequest(""))
+	if got := strings.Join(recorder.Result().Header.Values("Vary"), "|"); got != "Accept-Language, Cookie, Authorization" {
+		t.Fatalf("sent Vary %q, want Accept-Language, Cookie, Authorization", got)
 	}
 }
