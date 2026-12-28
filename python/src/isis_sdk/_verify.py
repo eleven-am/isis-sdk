@@ -10,7 +10,7 @@ from typing import Any
 from isis_sdk._effects import HeldKeys, RefetchKeys, Steps
 from isis_sdk._jws import ParsedJWS, parse_compact, require_type
 from isis_sdk._keys import KeySnapshot
-from isis_sdk._registered import check_registered, parse_payload, registered_claims
+from isis_sdk._registered import Expectation, check_registered, parse_payload, registered_claims
 from isis_sdk._registered import refused_from as registered_refused_from
 from isis_sdk.errors import SignatureError
 
@@ -44,13 +44,8 @@ def verify_token(
     parsed = parse_compact(raw, ctx.algorithms)
     require_type(parsed, token_type)
     payload = parse_payload((yield from _verified_payload(parsed)))
-    check_registered(
-        registered_claims(payload),
-        issuer_url=ctx.issuer_url,
-        audience=audience,
-        now=ctx.clock(),
-        leeway=ctx.leeway,
-    )
+    expected = Expectation(issuer_url=ctx.issuer_url, audience=audience, leeway=ctx.leeway)
+    check_registered(registered_claims(payload), expected, ctx.clock())
     return payload
 
 

@@ -4,21 +4,22 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from isis_sdk._json import loads_strict
 from isis_sdk.errors import ConfigurationError, DiscoveryError, IssuerMismatchError
-from isis_sdk.fetch import Fetcher, FetchResponse
-from isis_sdk.replay import AsyncReplayStore, ReplayStore
+from isis_sdk.fetch import HTTP_OK, Fetcher, FetchResponse
+
+if TYPE_CHECKING:
+    from isis_sdk.replay import AsyncReplayStore, ReplayStore
 
 MAX_LEEWAY = timedelta(seconds=30)
 DEFAULT_KEY_MAX_AGE = timedelta(minutes=5)
 DEFAULT_KEY_REFETCH_INTERVAL = timedelta(seconds=30)
 DEFAULT_KEY_EXPIRY = timedelta(minutes=10)
 DISCOVERY_PATH = "/.well-known/openid-configuration"
-HTTP_OK = 200
 ENDPOINT_FIELDS = (
     "token_endpoint",
     "introspection_endpoint",
@@ -26,6 +27,11 @@ ENDPOINT_FIELDS = (
     "end_session_endpoint",
     "userinfo_endpoint",
 )
+
+
+def system_clock() -> datetime:
+    """Return the current time as an aware UTC ``datetime``; the SDK's default clock."""
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

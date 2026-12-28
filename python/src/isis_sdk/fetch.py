@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.client
+import socket
 import ssl
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+HTTP_OK = 200
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_BYTES = 1 << 20
 ALLOWED_SCHEMES = ("http", "https")
@@ -40,11 +44,92 @@ class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class _Deadline:
+    """Cuts every connection of one request when its overall time runs out."""
+
+    def __init__(self, seconds: float) -> None:
+        self._sockets: list[socket.socket] = []
+        self._lock = threading.Lock()
+        self._timer = threading.Timer(seconds, self._expire)
+        self.expired = False
+
+    def start(self) -> None:
+        """Start counting."""
+        self._timer.start()
+
+    def cancel(self) -> None:
+        """Stop counting; the request is over."""
+        self._timer.cancel()
+
+    def watch(self, connection: socket.socket) -> None:
+        """Cut ``connection`` when the time runs out."""
+        with self._lock:
+            self._sockets.append(connection)
+            if self.expired:
+                _cut(connection)
+
+    def _expire(self) -> None:
+        with self._lock:
+            self.expired = True
+            for connection in self._sockets:
+                _cut(connection)
+
+
+def _cut(connection: socket.socket) -> None:
+    with contextlib.suppress(OSError):
+        connection.shutdown(socket.SHUT_RDWR)
+
+
+class _HTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args: Any, deadline: _Deadline, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._deadline = deadline
+
+    def connect(self) -> None:
+        super().connect()
+        self._deadline.watch(self.sock)
+
+
+class _HTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args: Any, deadline: _Deadline, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._deadline = deadline
+
+    def connect(self) -> None:
+        super().connect()
+        self._deadline.watch(self.sock)
+
+
+class _HTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, deadline: _Deadline) -> None:
+        super().__init__()
+        self._deadline = deadline
+
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_HTTPConnection, req, deadline=self._deadline)  # type: ignore[arg-type]
+
+
+class _HTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, deadline: _Deadline, context: ssl.SSLContext | None) -> None:
+        super().__init__(context=context)
+        self._deadline = deadline
+        self._context_for_connection = context
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(
+            _HTTPSConnection,  # type: ignore[arg-type]
+            req,
+            deadline=self._deadline,
+            context=self._context_for_connection,
+        )
+
+
 class UrllibFetcher:
     """The default `Fetcher`, built on the standard library.
 
-    Redirects are returned as ordinary responses and never followed. The request times out after
-    ``timeout`` seconds, and a body larger than ``max_bytes`` raises ``OSError``.
+    Redirects are returned as ordinary responses and never followed. The whole request, from
+    connecting to the last byte of the body, must finish within ``timeout`` seconds. A body larger
+    than ``max_bytes`` raises ``OSError``.
     """
 
     def __init__(
@@ -62,9 +147,28 @@ class UrllibFetcher:
         """Fetch ``url`` as `Fetcher` requires; only http and https URLs are accepted."""
         if not url.lower().startswith(tuple(f"{scheme}://" for scheme in ALLOWED_SCHEMES)):
             raise OSError(f"unsupported URL scheme in {url!r}")
-        request = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310
+        deadline = _Deadline(self._timeout)
+        deadline.start()
+        try:
+            response = self._exchange(url, deadline)
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            if deadline.expired:
+                raise OSError(f"the request timed out after {self._timeout}s") from error
+            if isinstance(error, OSError):
+                raise
+            raise OSError(f"malformed HTTP exchange: {error}") from error
+        finally:
+            deadline.cancel()
+        if deadline.expired:
+            raise OSError(f"the request timed out after {self._timeout}s")
+        return response
+
+    def _exchange(self, url: str, deadline: _Deadline) -> FetchResponse:
+        request = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310 - the scheme is checked above
         opener = urllib.request.build_opener(
-            _RefuseRedirects(), urllib.request.HTTPSHandler(context=self._ssl_context)
+            _RefuseRedirects(),
+            _HTTPHandler(deadline),
+            _HTTPSHandler(deadline, self._ssl_context),
         )
         try:
             with opener.open(request, timeout=self._timeout) as response:
@@ -72,8 +176,6 @@ class UrllibFetcher:
         except urllib.error.HTTPError as error:
             with error:
                 return FetchResponse(error.code, self._read_limited(error))
-        except http.client.HTTPException as error:
-            raise OSError(f"malformed HTTP response: {error}") from error
 
     def _read_limited(self, response: Any) -> bytes:
         body: bytes = response.read(self._max_bytes + 1)

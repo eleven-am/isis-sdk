@@ -258,8 +258,8 @@ def test_keys_that_cannot_be_loaded_at_first_fail_closed_and_are_retried_later(
 
 
 def attempt_unknown(issuer: Any, raw: str) -> Any:
-    steps = verify_token(issuer._context, raw, AUDIENCE, TYPE_ASSERTION)
-    return run_async(steps, issuer._keys, issuer._replays)
+    steps = verify_token(issuer._verification.context, raw, AUDIENCE, TYPE_ASSERTION)
+    return run_async(steps, issuer._verification)
 
 
 def test_concurrent_threads_with_an_unknown_kid_cause_one_reload(timeline: Timeline) -> None:
