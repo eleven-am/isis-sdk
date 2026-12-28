@@ -24,6 +24,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.urls]
+Repository = "https://github.com/eleven-am/isis-sdk"
+Changelog = "https://github.com/eleven-am/isis-sdk/blob/main/CHANGELOG.md"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/isis_sdk"]
 

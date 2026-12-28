@@ -6,12 +6,12 @@ import json
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from isis_sdk.caller import Caller, Person, Service
-from isis_sdk.fetch import Fetcher, FetchResponse
-from isis_sdk.options import IssuerMetadata, IssuerOptions
+from isis_sdk.fetch import HTTP_OK, Fetcher, FetchResponse
+from isis_sdk.options import IssuerMetadata, IssuerOptions, discovery_url, system_clock
 from isis_sdk.testing._signer import Signer
 
 DEFAULT_URL = "https://isis.test"
@@ -19,7 +19,6 @@ ASSERTION_LIFETIME = timedelta(seconds=60)
 ACCESS_TOKEN_LIFETIME = timedelta(hours=1)
 ASSERTION_TYPE = "isis-assertion+jwt"
 ACCESS_TOKEN_TYPE = "at+jwt"  # noqa: S105
-HTTP_OK = 200
 HTTP_NOT_FOUND = 404
 
 
@@ -27,23 +26,34 @@ class FakeIssuer:
     """An in-memory isis issuer that apps can point their verifiers at in tests.
 
     ``jwks_fetches`` counts the requests its fetcher answered for the key set, failed ones
-    included. Claim shapes follow the Go ``isistest`` package: assertions live 60 seconds with
-    scopes sorted and joined by spaces, and access tokens carry ``groups`` but not ``credential``.
+    included. While ``jwks_body`` is set, the key-set request answers those bytes instead of the
+    issuer's keys, for tests of malformed key sets. Claim shapes follow the Go ``isistest``
+    package: assertions live 60 seconds with scopes sorted and joined by spaces, and access
+    tokens carry ``groups`` but not ``credential``.
     """
 
     url: str
     jwks_uri: str
     jwks_fetches: int
+    jwks_body: bytes | None
 
     def __init__(
-        self, *, url: str = DEFAULT_URL, clock: Callable[[], datetime] | None = None
+        self,
+        *,
+        url: str = DEFAULT_URL,
+        clock: Callable[[], datetime] | None = None,
+        signers: Sequence[Signer] | None = None,
     ) -> None:
-        """Create an issuer at ``url`` with a fresh key; ``clock`` defaults to the system clock."""
+        """Create an issuer at ``url``; ``clock`` defaults to the system clock.
+
+        It signs with ``signers`` (the last one signs tokens) or, by default, with one fresh key.
+        """
         self.url = url
         self.jwks_uri = url.rstrip("/") + "/.well-known/jwks.json"
         self.jwks_fetches = 0
-        self._clock = clock or _system_clock
-        self._keys = [_new_signer()]
+        self.jwks_body = None
+        self._clock = clock or system_clock
+        self._keys = list(signers) if signers else [_new_signer()]
         self._jwks_status: int | None = HTTP_OK
 
     def metadata(self) -> IssuerMetadata:
@@ -72,7 +82,7 @@ class FakeIssuer:
 
     def fetcher(self) -> Fetcher:
         """Return a `Fetcher` answering discovery and JWKS requests in memory and 404 otherwise."""
-        discovery_uri = self.url.rstrip("/") + "/.well-known/openid-configuration"
+        discovery_uri = discovery_url(self.url)
 
         def fetch(url: str) -> FetchResponse:
             if url == discovery_uri:
@@ -102,7 +112,7 @@ class FakeIssuer:
         return replace(IssuerOptions(fetcher=self.fetcher(), clock=self._clock), **overrides)
 
     def standard_claims(self, audience: str, lifetime: timedelta) -> dict[str, Any]:
-        """Return ``iss``, ``aud``, ``iat``, ``exp`` and ``jti`` claims valid for ``lifetime``."""
+        """Return the registered claims (iss, aud, iat, nbf, exp, jti) valid for ``lifetime``."""
         issued_at = self._clock()
         return {
             "iss": self.url,
@@ -145,7 +155,8 @@ class FakeIssuer:
     ) -> str:
         """Mint an ``at+jwt`` access token for ``caller`` and ``resource``.
 
-        A non-empty ``thumbprint`` adds a ``cnf.jkt`` binding.
+        A non-empty ``thumbprint`` adds a ``cnf.jkt`` binding. ``auth_time`` must be timezone-aware;
+        a naive value raises ``ValueError``.
         """
         claims = self.standard_claims(resource, lifetime)
         claims.update(_caller_claims(caller))
@@ -154,7 +165,7 @@ class FakeIssuer:
         claims["scope"] = _scope_claim(caller)
         claims["groups"] = list(caller.groups)
         if auth_time is not None:
-            claims["auth_time"] = int(auth_time.timestamp())
+            claims["auth_time"] = int(_aware(auth_time).timestamp())
         _set_unless_empty(claims, "acr", acr)
         if amr:
             claims["amr"] = list(amr)
@@ -168,11 +179,15 @@ class FakeIssuer:
             raise OSError("the fake issuer is offline")
         if self._jwks_status != HTTP_OK:
             return FetchResponse(self._jwks_status, b"")
+        if self.jwks_body is not None:
+            return FetchResponse(HTTP_OK, self.jwks_body)
         return FetchResponse(HTTP_OK, _json_bytes(self.jwks()))
 
 
-def _system_clock() -> datetime:
-    return datetime.now(UTC)
+def _aware(moment: datetime) -> datetime:
+    if moment.tzinfo is None:
+        raise ValueError("auth_time must be timezone-aware")
+    return moment
 
 
 def _new_signer() -> Signer:

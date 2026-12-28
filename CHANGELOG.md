@@ -9,7 +9,7 @@ New package `isis-sdk` for Python 3.11 to 3.15 (`python/`, tag `python/v0.1.0`, 
 - Both roles return one `Caller`, with the scopes kept verbatim. A sync API and an asyncio API (`isis_sdk.aio`) pass the same tests.
 - Signing keys are cached, reloaded on an unknown key id (rate limited), and used for ten minutes during an outage. The replay store is in memory by default; pass a `ReplayStore` shared by all workers (a Redis recipe is in the README).
 - `isis_sdk.testing.FakeIssuer` mints assertions and access tokens for tests, and `python/examples/litellm_auth.py` is a LiteLLM `custom_auth` hook built on the gate.
-- Not in this release: the gate options `public_path_prefix`, `trusted_proxies` and `session_origins`, the application and calling roles, DPoP verification, introspection, logout, the account-deletions feed and Standard profiles. The conformance suite runs the assertion, access-token, binding, caller and anonymous vectors; the other vector files are marked out of scope.
+- Not in this release: the gate options `public_path_prefix`, `trusted_proxies` and `session_origins`, the application and calling roles, DPoP verification, introspection, logout, the account-deletions feed and Standard profiles. The conformance suite runs the assertion, access-token, binding, caller, anonymous, JWKS and negative vectors; the other vector files are marked out of scope. One deliberate difference from Go: an `exp` or `auth_time` after the year 9999 is refused as malformed.
 
 ## 0.9.0 (2026-12-28)
 

@@ -9,12 +9,13 @@ import pytest
 
 from _flavors import AsyncFlavor, Flavor, SyncFlavor
 from _tokens import KeyServer, Timeline
+from _vectors import SPEC_DIR
 
 
 @pytest.fixture(scope="session")
 def spec_dir() -> Path:
     """The repository's ``spec`` directory, which holds the conformance vectors."""
-    return Path(__file__).resolve().parents[2] / "spec"
+    return SPEC_DIR
 
 
 @pytest.fixture(params=["sync", "async"])

@@ -36,7 +36,7 @@ issuer = await AsyncIssuer.discover("https://auth.example.com")
 caller = await issuer.gate("https://app.example.com").verify(request)
 ```
 
-The async classes run only the rare key download in a worker thread. Verification itself is CPU-bound and cheap, and one lock per issuer stops a burst of unknown key ids from causing a stampede of downloads.
+The async classes run only the rare key download in a worker thread. Verification itself is CPU-bound and cheap, and concurrent requests that need keys share one download, so a burst of unknown key ids causes no stampede.
 
 `IncomingRequest` has three fields: the exact `method`, the request `target` as received (percent-encoded and never decoded; a path with an optional query, or an absolute URL whose scheme and authority are ignored) and `headers`, a mapping or an iterable of `(name, value)` pairs. Names are case-insensitive and the first value wins.
 
@@ -84,20 +84,22 @@ It checks the signature, the type `at+jwt`, the issuer, the audience (the resour
 
 ## Errors
 
-Every error is an `IsisError` with a stable `reason` and a `status`. `status_for(error)` returns 503 for `KeysUnavailableError` and `ReplayUnavailableError` and 401 for everything else.
+Every error is an `IsisError` with a stable `reason` and a `status`. `status_for(error)` returns the error's status: 503 for `KeysUnavailableError` and `ReplayUnavailableError`, 401 for every other error. You catch them; you never construct them.
 
-| Error | Reason |
-| --- | --- |
-| `NoCredentialError` | `no_credential` |
-| `InvalidTokenError` | `invalid_token`, `replayed`, `wrong_htm`, `wrong_htu`, `unsupported_scheme` |
-| `MalformedError`, `DisallowedAlgorithmError` | `malformed`, `disallowed_alg` |
-| `WrongTypeError`, `ExpiredError`, `NotYetValidError`, `AudienceError` | `wrong_typ`, `expired`, `not_yet_valid`, `wrong_aud` |
-| `SignatureError` | `unknown_kid`, `bad_signature` |
-| `SenderConstrainedError` | `sender_constrained` |
-| `KeysUnavailableError`, `ReplayUnavailableError` | 503 |
-| `ConfigurationError`, `DiscoveryError`, `IssuerMismatchError` | construction and discovery |
+| Error | Reason | Status |
+| --- | --- | --- |
+| `NoCredentialError` | `no_credential` | 401 |
+| `InvalidTokenError` | `invalid_token`, `replayed`, `wrong_htm`, `wrong_htu`, `unsupported_scheme` | 401 |
+| `MalformedError`, `DisallowedAlgorithmError` | `malformed`, `disallowed_alg` | 401 |
+| `WrongTypeError`, `ExpiredError`, `NotYetValidError`, `AudienceError` | `wrong_typ`, `expired`, `not_yet_valid`, `wrong_aud` | 401 |
+| `TokenIssuerError` | `wrong_iss` | 401 |
+| `SignatureError` | `unknown_kid`, `bad_signature` | 401 |
+| `SenderConstrainedError` | `sender_constrained` | 401 |
+| `KeysUnavailableError` | `keys_unavailable` | 503 |
+| `ReplayUnavailableError` | `replay_unavailable` | 503 |
+| `DiscoveryError`, `ConfigurationError`, `IssuerMismatchError` | `discovery`, `configuration`, `wrong_iss` | 401 |
 
-Everything that refuses a token is an `InvalidTokenError` (401) except `NoCredentialError`, also 401, and the two 503 errors.
+Everything that refuses a token is an `InvalidTokenError` except `NoCredentialError`. `DiscoveryError` and `ConfigurationError` come from building an issuer, not from verifying a request; treat them as a failed start. `IssuerMismatchError` is raised when the discovery document names another issuer.
 
 ## Signing keys, outage and leeway
 
@@ -114,7 +116,7 @@ class ReplayStore(Protocol):
     def remember(self, key: str, expires_at: datetime) -> bool: ...
 ```
 
-`AsyncReplayStore` is the same with `async def`. The sync `Issuer` refuses an async store and `AsyncIssuer` accepts either. A Redis store is one command, `SET key 1 NX PXAT <milliseconds>`:
+`AsyncReplayStore` is the same with `async def`. The sync `Issuer` raises `ConfigurationError` for a store whose `remember` returns an awaitable, and `AsyncIssuer` accepts either. A Redis store is one command, `SET key 1 NX PXAT <milliseconds>`:
 
 ```python
 class RedisReplayStore:
@@ -130,7 +132,7 @@ Size the store for peak traffic: with a 60-second assertion and 30 seconds of le
 
 ## LiteLLM
 
-`examples/litellm_auth.py` is a `custom_auth` hook for LiteLLM behind the isis gate. It builds an `AsyncGate` from `ISIS_ISSUER` and `ISIS_PUBLIC_ORIGIN`, verifies the request, and returns `UserAPIKeyAuth` with `user_id` set to the subject and the scopes, groups, kind, credential and owner id in `metadata`. A verification error becomes a `ProxyException` with the code from `status_for`. The request maps to the SDK as:
+`examples/litellm_auth.py` is a `custom_auth` hook for LiteLLM behind the isis gate. It builds an `AsyncGate` from `ISIS_ISSUER` and `ISIS_PUBLIC_ORIGIN`, verifies the request, and returns `UserAPIKeyAuth` with `user_id` set to the subject and the scopes, groups, kind, credential and owner id in `metadata`. A verification error becomes a `ProxyException` with the code from `status_for`. The first request discovers the issuer once, under a lock; a discovery failure or a missing variable answers 503 (never 401) and the next request tries again. **With several LiteLLM workers, give the hook a shared replay store** (the Redis recipe under Replay, passed in `IssuerOptions(replay_store=...)` to `AsyncIssuer.discover` in the example), or one assertion can be replayed once against each worker. The request maps to the SDK as:
 
 ```python
 IncomingRequest(
@@ -156,7 +158,15 @@ assertion = fake.assertion_bound_to(
 )
 ```
 
-`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller)` mints an `at+jwt`. `fail_jwks(status)` makes key downloads answer `status`, or raise `OSError` for `None`, and `fail_jwks(200)` restores them. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
+`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller)` mints an `at+jwt`. `fail_jwks(status)` makes key downloads answer `status`, or raise `OSError` for `None`, and `fail_jwks(200)` restores them. `auth_time` must be timezone-aware; a naive datetime raises `ValueError`. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
+
+## Differences from Go
+
+The rules are the same; these are the places where Python behaves differently on purpose.
+
+- An `exp` or `auth_time` after the year 9999 is refused as malformed. Go accepts times up to 2^62 seconds, but Python's `datetime` cannot hold them, so the SDK fails closed instead of clamping. isis never mints such values.
+- Times are timezone-aware `datetime` objects, UTC. `FakeIssuer` refuses a naive `auth_time`.
+- The gate options of the other SDKs are not available yet (see below).
 
 ## Not supported yet
 
