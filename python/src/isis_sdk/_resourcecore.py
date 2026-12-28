@@ -4,9 +4,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from isis_sdk._decode import caller_from, decode_claims, trim_space
 from isis_sdk._effects import Steps
-from isis_sdk._verify import VerifierContext
-from isis_sdk.caller import Caller
+from isis_sdk._target import canonical_address_of
+from isis_sdk._verify import TYPE_ACCESS_TOKEN, VerifierContext, verify_token
+from isis_sdk.caller import Caller, Credential
+from isis_sdk.errors import (
+    ConfigurationError,
+    InvalidTokenError,
+    MalformedError,
+    NoCredentialError,
+    SenderConstrainedError,
+)
+
+SCHEME_BEARER = "bearer"
+SCHEME_DPOP = "dpop"
+REASON_UNSUPPORTED_SCHEME = "unsupported_scheme"
 
 
 @dataclass(frozen=True)
@@ -23,7 +36,10 @@ def build_resource_core(ctx: VerifierContext, uri: str, audience: str | None) ->
     The audience is ``audience`` when given, otherwise the canonical address of ``uri``. Raises
     ``ConfigurationError`` when ``uri`` has no scheme or host.
     """
-    raise NotImplementedError
+    address = canonical_address_of(uri)
+    if address == "":
+        raise ConfigurationError("the resource URI must be an absolute URL")
+    return ResourceCore(ctx=ctx, audience=audience or address)
 
 
 def read_credential(authorization: str | None) -> str:
@@ -32,7 +48,16 @@ def read_credential(authorization: str | None) -> str:
     Raises ``NoCredentialError`` for an absent, empty or unrecognised scheme, and
     ``InvalidTokenError`` with reason "unsupported_scheme" for a DPoP token.
     """
-    raise NotImplementedError
+    scheme, _, rest = trim_space(authorization or "").partition(" ")
+    token = trim_space(rest)
+    if token == "":
+        raise NoCredentialError
+    folded = scheme.lower() if scheme.isascii() else ""
+    if folded == SCHEME_BEARER:
+        return token
+    if folded == SCHEME_DPOP:
+        raise InvalidTokenError(REASON_UNSUPPORTED_SCHEME, "DPoP-bound tokens are not supported")
+    raise NoCredentialError
 
 
 def resource_verify(core: ResourceCore, authorization: str | None) -> Steps[Caller]:
@@ -41,4 +66,11 @@ def resource_verify(core: ResourceCore, authorization: str | None) -> Steps[Call
     Raises the errors of `read_credential`, any token error, ``MalformedError`` for invalid claims
     or ID-token members, and ``SenderConstrainedError`` for a DPoP-bound token.
     """
-    raise NotImplementedError
+    token = read_credential(authorization)
+    payload = yield from verify_token(core.ctx, token, core.audience, TYPE_ACCESS_TOKEN)
+    decoded = decode_claims(payload)
+    if decoded.carries_id_token_claims:
+        raise MalformedError("an identity token cannot be used as an access token")
+    if decoded.thumbprint:
+        raise SenderConstrainedError("the token is bound to a DPoP key")
+    return caller_from(decoded, Credential.OAUTH)
