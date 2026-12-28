@@ -84,6 +84,15 @@ Two opt-in checks:
 - `with_trusted_proxies(prefixes)` takes `IpPrefix` values (`"10.0.0.0/8".parse()`) and accepts a request only when its peer address is inside one; any other fails with `Error::UntrustedSource` (403 from `refusal`). An IPv4-mapped IPv6 peer is read as IPv4. Behind a load balancer the peer is the balancer, so list it too. Pass the peer with `gate.verify_request(&parts, peer)`; `GateLayer` reads it from a bare `SocketAddr` in the request extensions, which your server or an earlier layer must insert; with axum, serve with `into_make_service_with_connect_info::<SocketAddr>()` and call `GateLayer::new(gate).with_peer_extractor(|extensions| extensions.get::<axum::extract::ConnectInfo<SocketAddr>>().map(|connection| connection.0.ip()))`, and `gate.verify(&headers)` has none, so it refuses everything once proxies are set. An empty list, or an IPv4-mapped IPv6 prefix (list IPv4 prefixes as IPv4), is `Error::Configuration`.
 - `with_session_origins(origins)` refuses a request whose credential is a session when it carries an `Origin` header that is not one of `origins`, with `Error::CrossOrigin` (403). Each origin must be an absolute `http` or `https` origin without path, query or fragment (one trailing slash is allowed), or `null`; anything else is `Error::Configuration`. Origins are compared after `canonical_origin`, which is exported and returns `scheme://host[:port]` lower-cased with the default port dropped. `null` is refused. Bearer-token and key callers are not checked, because the gate reads those only from `Authorization`. An empty list is `Error::Configuration`.
 
+### Anonymous access
+
+For a resource that isis serves to anyone (an anonymous-access resource), the gate sends no assertion to a visitor who is not signed in. `GateLayer::optional(gate)` serves both: the inner service finds a `Caller` in the request extensions only for a signed-in request. `gate.verify_request_optional(&parts, peer)` returns `Result<Option<Caller>, Error>` for the same decision without the layer.
+
+- An absent or empty assertion is anonymous (`Ok(None)`). A present assertion is verified exactly as `verify_request` does, so an invalid, expired, replayed or mis-bound one is an error (401) and never downgraded to anonymous.
+- A request with no assertion but a non-empty identity header (the closed list in `spec/vectors/v1/anonymous.json`; the `x-isis-vary` hint is not one) is refused as `TokenFailure::Malformed`, because the gate would have sent the assertion with them. The peer check runs first.
+- Every response, refusals included, lists `Cookie` and `Authorization` in `Vary`, merged with any `Vary` the inner service sets.
+- The application still owes the rest: mark responses that differ by caller `Cache-Control: private`, and refuse anonymous writes yourself.
+
 ## Role 1: an application that signs users in
 
 `examples/app.rs`.

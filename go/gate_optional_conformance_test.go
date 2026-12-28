@@ -2,11 +2,14 @@ package isis_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	isis "github.com/eleven-am/isis-sdk/go"
 )
 
 type anonymousCase struct {
@@ -37,6 +40,9 @@ func TestConformanceOptionalGateFollowsTheAnonymousVectors(t *testing.T) {
 			clock = entry.Verify.At
 		}
 	}
+	if clock.IsZero() {
+		t.Fatal("negative.json has no bad_signature case to take the clock from")
+	}
 	for _, entry := range vectors.OptionalCases {
 		t.Run(entry.Name, func(t *testing.T) {
 			request := httptest.NewRequest(entry.Method, entry.URL, nil)
@@ -51,8 +57,8 @@ func TestConformanceOptionalGateFollowsTheAnonymousVectors(t *testing.T) {
 					t.Fatalf("caller %+v present %v err %v, want anonymous", caller, present, err)
 				}
 			case "reject":
-				if err == nil || present {
-					t.Fatalf("caller %+v present %v err %v, want a refusal", caller, present, err)
+				if !errors.Is(err, isis.ErrInvalidToken) && !errors.Is(err, isis.ErrMalformed) || present {
+					t.Fatalf("caller %+v present %v err %v, want ErrInvalidToken or ErrMalformed", caller, present, err)
 				}
 			default:
 				t.Fatalf("unknown expectation %q", entry.Expect)
@@ -80,8 +86,8 @@ func TestConformanceOptionalGateRejectsEachIdentityHeaderWithoutAnAssertion(t *t
 		request := httptest.NewRequest("GET", "https://immich.example.test:8443/library", nil)
 		request.Header.Set(name, "value")
 		gate := gateOf(t, vectorIssuerAt(t, time.Now()), "https://immich.example.test:8443")
-		if _, present, err := gate.VerifyOptional(request); err == nil || present {
-			t.Errorf("%s: present %v err %v, want a refusal", name, present, err)
+		if _, present, err := gate.VerifyOptional(request); !errors.Is(err, isis.ErrMalformed) || present {
+			t.Errorf("%s: present %v err %v, want ErrMalformed", name, present, err)
 		}
 	}
 }

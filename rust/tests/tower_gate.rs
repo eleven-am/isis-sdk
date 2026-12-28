@@ -177,3 +177,76 @@ async fn an_optional_layer_refuses_what_the_required_layer_refuses() {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{name}");
     }
 }
+
+fn vary_values(response: &Response<String>) -> Vec<String> {
+    response
+        .headers()
+        .get_all("vary")
+        .iter()
+        .map(|value| value.to_str().expect("text").to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn an_optional_layer_varies_a_refusal_on_the_credentials() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let mut service = optionally_layered(&fake).await;
+    let request = Request::builder()
+        .header("x-isis-assertion", "not-a-jwt")
+        .body(())
+        .expect("a request");
+    let response = service.call(request).await.expect("a response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(vary_values(&response), ["Cookie, Authorization"]);
+}
+
+#[derive(Clone)]
+struct VaryingEcho(&'static str);
+
+impl Service<Request<()>> for VaryingEcho {
+    type Response = Response<String>;
+    type Error = Infallible;
+    type Future = Ready<Result<Self::Response, Self::Error>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: Request<()>) -> Self::Future {
+        let mut response = Response::new(String::new());
+        response
+            .headers_mut()
+            .insert("vary", self.0.parse().expect("a header value"));
+        ready(Ok(response))
+    }
+}
+
+#[tokio::test]
+async fn an_optional_layer_merges_with_the_vary_the_service_sets() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    for (set, want) in [
+        (
+            "Accept-Language",
+            vec!["Accept-Language, Cookie, Authorization"],
+        ),
+        (
+            "accept-language, cookie",
+            vec!["accept-language, cookie, Authorization"],
+        ),
+        ("Cookie, Authorization", vec!["Cookie, Authorization"]),
+        ("*", vec!["*"]),
+    ] {
+        let gate = fake
+            .issuer(IssuerOptions::new())
+            .await
+            .expect("discovery")
+            .gate(AUDIENCE)
+            .expect("a gate");
+        let mut service = GateLayer::optional(gate).layer(VaryingEcho(set));
+        let response = service
+            .call(Request::builder().body(()).expect("a request"))
+            .await
+            .expect("a response");
+        assert_eq!(vary_values(&response), want, "service set {set:?}");
+    }
+}

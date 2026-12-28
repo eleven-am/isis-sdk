@@ -6,9 +6,12 @@ use std::task::{Context, Poll};
 
 use futures_util::future::BoxFuture;
 use http::header::VARY;
-use http::{Extensions, HeaderValue, Request, Response};
+use http::request::Parts;
+use http::{Extensions, HeaderMap, HeaderValue, Request, Response};
 use tower::{Layer, Service};
 
+use crate::Caller;
+use crate::error::Error;
 use crate::gate::Gate;
 
 /// A layer that verifies the gate assertion of every request.
@@ -40,11 +43,76 @@ pub struct GateLayer {
     presence: Presence,
 }
 
-/// Whether a request without an assertion is refused or passed on anonymously.
+/// Credential headers every optional response varies on, because the same URL answers a member and
+/// an anonymous visitor differently.
+const VARY_ON_CREDENTIALS: [&str; 2] = ["Cookie", "Authorization"];
+
+/// How a request is verified and which headers its response varies on.
 #[derive(Clone, Copy)]
-enum Presence {
-    Required,
-    Optional,
+struct Presence {
+    verify: Verification,
+    varies: &'static [&'static str],
+}
+
+impl Presence {
+    /// A request without an assertion is refused, and the response varies on nothing.
+    const REQUIRED: Self = Self {
+        verify: verify_required,
+        varies: &[],
+    };
+
+    /// A request without an assertion is anonymous, and the response varies on the credentials.
+    const OPTIONAL: Self = Self {
+        verify: verify_optional,
+        varies: &VARY_ON_CREDENTIALS,
+    };
+}
+
+type Verification =
+    for<'a> fn(&'a Gate, &'a Parts, Option<IpAddr>) -> BoxFuture<'a, Result<Option<Caller>, Error>>;
+
+fn verify_required<'a>(
+    gate: &'a Gate,
+    parts: &'a Parts,
+    peer: Option<IpAddr>,
+) -> BoxFuture<'a, Result<Option<Caller>, Error>> {
+    Box::pin(async move { gate.verify_request(parts, peer).await.map(Some) })
+}
+
+fn verify_optional<'a>(
+    gate: &'a Gate,
+    parts: &'a Parts,
+    peer: Option<IpAddr>,
+) -> BoxFuture<'a, Result<Option<Caller>, Error>> {
+    Box::pin(gate.verify_request_optional(parts, peer))
+}
+
+/// Makes `Vary` list each of `names`, as one header value that keeps what the inner service
+/// already listed. Nothing changes when every name is listed or a `*` already varies on everything.
+fn merge_vary(headers: &mut HeaderMap, names: &[&str]) {
+    let mut listed: Vec<String> = headers
+        .get_all(VARY)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(|token| token.trim().to_owned())
+        .filter(|token| !token.is_empty())
+        .collect();
+    if listed.iter().any(|token| token == "*") {
+        return;
+    }
+    let before = listed.len();
+    for name in names {
+        if !listed.iter().any(|token| token.eq_ignore_ascii_case(name)) {
+            listed.push((*name).to_owned());
+        }
+    }
+    if listed.len() == before {
+        return;
+    }
+    if let Ok(value) = HeaderValue::from_str(&listed.join(", ")) {
+        headers.insert(VARY, value);
+    }
 }
 
 /// Reads the address of the connecting peer from the extensions of a request.
@@ -60,14 +128,14 @@ impl GateLayer {
         Self {
             gate: Arc::new(gate),
             peer_of: bare_socket_address,
-            presence: Presence::Required,
+            presence: Presence::REQUIRED,
         }
     }
 
     /// Wraps `gate` in a layer for a path where signing in is optional; see [`GateLayer`].
     pub fn optional(gate: Gate) -> Self {
         Self {
-            presence: Presence::Optional,
+            presence: Presence::OPTIONAL,
             ..Self::new(gate)
         }
     }
@@ -125,10 +193,7 @@ where
         Box::pin(async move {
             let peer = peer_of(request.extensions());
             let (parts, body) = request.into_parts();
-            let verified = match presence {
-                Presence::Required => gate.verify_request(&parts, peer).await.map(Some),
-                Presence::Optional => gate.verify_request_optional(&parts, peer).await,
-            };
+            let verified = (presence.verify)(&gate, &parts, peer).await;
             let mut response = match verified {
                 Ok(caller) => {
                     let mut request = Request::from_parts(parts, body);
@@ -139,11 +204,7 @@ where
                 }
                 Err(error) => gate.refusal(&error).into_response().map(ResponseBody::from),
             };
-            if matches!(presence, Presence::Optional) {
-                response
-                    .headers_mut()
-                    .append(VARY, HeaderValue::from_static("Cookie, Authorization"));
-            }
+            merge_vary(response.headers_mut(), presence.varies);
             Ok(response)
         })
     }

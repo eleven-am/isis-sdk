@@ -5,8 +5,7 @@ import type { Caller } from './caller.js';
 import { admit } from './admission.js';
 import type { Admitting, Authorize } from './admission.js';
 import type { Gate } from './gate.js';
-import { IsisError } from './errors.js';
-import { VARY_ON_CREDENTIALS } from './http.js';
+import { varyOnCredentials } from './http.js';
 import type { Refusal, ResourceRequest } from './http.js';
 import type { Requirement, Resource } from './resource.js';
 
@@ -39,26 +38,17 @@ export function gateMiddleware(gate: Gate): NodeMiddleware {
 /**
  * `gateMiddleware` for a path where signing in is optional (see `Gate.verifyOptional`). An
  * anonymous request reaches `next` with no caller, so `callerOf` returns `undefined`. Every
- * response carries `Vary: Cookie, Authorization`.
+ * response, refusals included, carries `Vary: Cookie, Authorization`, merged at `writeHead` with
+ * any `Vary` the application sets.
  */
 export function optionalGateMiddleware(gate: Gate): NodeMiddleware {
+  const admit = middleware(
+    gate.admittingOptional(resourceRequest, (request) => request.socket.remoteAddress),
+    (request) => request,
+  );
   return (request, response, next) => {
-    response.appendHeader('vary', VARY_ON_CREDENTIALS);
-    gate.verifyOptional(resourceRequest(request), request.socket.remoteAddress).then(
-      (caller) => {
-        if (caller !== undefined) {
-          callers.set(request, caller);
-        }
-        next();
-      },
-      (failure: unknown) => {
-        if (failure instanceof IsisError) {
-          writeRefusal(response, gate.refusal(failure));
-          return;
-        }
-        next(failure);
-      },
-    );
+    varyOnWriteHead(response);
+    admit(request, response, next);
   };
 }
 
@@ -83,10 +73,10 @@ export function toNodeHandler(handler: WebHandler, options: NodeHandlerOptions =
   };
 }
 
-function middleware<Source>(
-  subject: Admitting<Source>,
+function middleware<Source, Verified extends Caller | undefined>(
+  subject: Admitting<Source, Verified>,
   sourceOf: (request: IncomingMessage) => Source,
-  authorize?: Authorize<Source>,
+  authorize?: Authorize<Source, Verified>,
 ): NodeMiddleware {
   return (request, response, next) => {
     void admitNode(subject, sourceOf(request), authorize, request, response).then(
@@ -102,10 +92,10 @@ function middleware<Source>(
   };
 }
 
-async function admitNode<Source>(
-  subject: Admitting<Source>,
+async function admitNode<Source, Verified extends Caller | undefined>(
+  subject: Admitting<Source, Verified>,
   source: Source,
-  authorize: Authorize<Source> | undefined,
+  authorize: Authorize<Source, Verified> | undefined,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<boolean> {
@@ -114,8 +104,58 @@ async function admitNode<Source>(
     writeRefusal(response, admission.refusal);
     return false;
   }
-  callers.set(request, admission.caller);
+  if (admission.caller !== undefined) {
+    callers.set(request, admission.caller);
+  }
   return true;
+}
+
+/**
+ * Makes the response list the credential headers in `Vary` when its header is written, whether the
+ * application used `setHeader` or passed `Vary` to `writeHead`, and for a response it never wrote.
+ */
+function varyOnWriteHead(response: ServerResponse): void {
+  const writeHead = response.writeHead.bind(response) as unknown as (
+    ...args: unknown[]
+  ) => ServerResponse;
+  response.writeHead = (status: number, ...rest: unknown[]) => {
+    const { listed, kept } = takeVary(rest.at(-1));
+    response.setHeader(
+      'vary',
+      varyOnCredentials([String(response.getHeader('vary') ?? ''), ...listed]),
+    );
+    return writeHead(status, ...(kept === rest.at(-1) ? rest : [...rest.slice(0, -1), kept]));
+  };
+}
+
+/** The `Vary` lines of a `writeHead` headers argument (an object or a flat name, value array), and the rest of it. */
+function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
+  const listed: string[] = [];
+  const isVary = (name: unknown) => String(name).toLowerCase() === 'vary';
+  if (Array.isArray(headers)) {
+    const pairs = headers as unknown[];
+    const kept: unknown[] = [];
+    for (let at = 0; at < pairs.length; at += 2) {
+      if (isVary(pairs[at])) {
+        listed.push(String(pairs[at + 1]));
+      } else {
+        kept.push(pairs[at], pairs[at + 1]);
+      }
+    }
+    return { listed, kept };
+  }
+  if (typeof headers === 'object' && headers !== null) {
+    const kept: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(headers)) {
+      if (isVary(name)) {
+        listed.push(String(value));
+      } else {
+        kept[name] = value;
+      }
+    }
+    return { listed, kept };
+  }
+  return { listed, kept: headers };
 }
 
 function writeRefusal(response: ServerResponse, refusal: Refusal): void {

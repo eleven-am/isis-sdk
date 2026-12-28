@@ -19,8 +19,27 @@ use crate::issuer::Issuer;
 use crate::refusal::Refusal;
 use crate::token::TypedVerifier;
 
-/// Prefix of every header the gate owns.
-const IDENTITY_HEADER_PREFIX: &str = "x-isis-";
+/// The closed list of headers the gate sends with a verified caller (the `identity_header_names` of
+/// the `anonymous.json` vector). Other `x-isis-*` headers, such as the `x-isis-vary` hint, are not
+/// identity.
+const IDENTITY_HEADERS: [&str; 16] = [
+    "x-isis-subject-type",
+    "x-isis-user-id",
+    "x-isis-user-email",
+    "x-isis-user-name",
+    "x-isis-user-given-name",
+    "x-isis-user-family-name",
+    "x-isis-groups",
+    "x-isis-service-id",
+    "x-isis-service-name",
+    "x-isis-service-slug",
+    "x-isis-service-owner-id",
+    "x-isis-credential",
+    "x-isis-client-id",
+    "x-isis-scopes",
+    "x-isis-credential-expires",
+    "x-isis-assertion",
+];
 
 /// Verifies the identity assertions an application receives from the proxy in front of it.
 pub struct Gate {
@@ -198,7 +217,8 @@ impl Gate {
     /// # Errors
     ///
     /// As [`Gate::verify_request`], except that a missing assertion is not an error. A request with
-    /// no assertion but a non-empty `x-isis-*` identity header is refused as
+    /// no assertion but a non-empty identity header (the closed list in the `anonymous.json` vector;
+    /// the `x-isis-vary` hint is not one) is refused as
     /// [`TokenFailure::Malformed`](crate::TokenFailure::Malformed), because the gate would have
     /// sent the assertion with them. The peer is checked first, so an untrusted peer gets
     /// [`Error::UntrustedSource`] even when the request is anonymous.
@@ -208,13 +228,10 @@ impl Gate {
         peer: Option<IpAddr>,
     ) -> Result<Option<Caller>, Error> {
         self.checks.check_peer(peer)?;
-        if !self.assertion_in(&request.headers).is_empty() {
+        let assertion = self.assertion_in(&request.headers);
+        if !assertion.is_empty() {
             return self
-                .verify_assertion(
-                    self.assertion_in(&request.headers),
-                    &request.headers,
-                    Some(request),
-                )
+                .verify_assertion(assertion, &request.headers, Some(request))
                 .await
                 .map(Some);
         }
@@ -288,12 +305,12 @@ impl Gate {
     }
 }
 
-/// The name of a non-empty `x-isis-*` header. Header names compare in lower case with underscores
+/// The name of a non-empty identity header. Header names compare in lower case with underscores
 /// read as hyphens, because proxies and servers commonly normalise them to the same name.
 fn identity_header_without_assertion(headers: &HeaderMap) -> Option<String> {
     headers
         .iter()
         .map(|(name, value)| (name.as_str().replace('_', "-"), value))
-        .find(|(name, value)| name.starts_with(IDENTITY_HEADER_PREFIX) && !value.is_empty())
+        .find(|(name, value)| IDENTITY_HEADERS.contains(&name.as_str()) && !value.is_empty())
         .map(|(name, _)| name)
 }

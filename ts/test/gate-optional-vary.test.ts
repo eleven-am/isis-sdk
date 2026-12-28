@@ -1,0 +1,175 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, test } from 'vitest';
+import { InvalidTokenError } from '../src/index.js';
+import { callerOf, optionalGateMiddleware } from '../src/node.js';
+import { FakeIssuer } from '../src/testing/index.js';
+import { gateRequest, ORIGIN, userCaller } from './helpers.js';
+
+async function world() {
+  const fake = await FakeIssuer.create();
+  const issuer = await fake.connect();
+  return { fake, gate: issuer.gate(ORIGIN) };
+}
+
+function withHeaders(request: Request, headers: [string, string][]): Request {
+  const merged = new Headers(request.headers);
+  for (const [name, value] of headers) {
+    merged.append(name, value);
+  }
+  return new Request(request.url, { headers: merged });
+}
+
+describe('optional gate identity headers', () => {
+  test('the vary hint and other non-identity headers are not identity', async () => {
+    const { gate } = await world();
+    const request = withHeaders(gateRequest(''), [
+      ['x-isis-vary', 'Cookie, Authorization'],
+      ['x-isis-user-id', ''],
+      ['x-isis-other', 'anything'],
+    ]);
+    expect(await gate.verifyOptional(request)).toBeUndefined();
+  });
+
+  test('an identity header sent twice with only the first empty is refused', async () => {
+    const { gate } = await world();
+    const request = withHeaders(gateRequest(''), [
+      ['x-isis-user-id', ''],
+      ['x-isis-user-id', 'user-1'],
+    ]);
+    await expect(gate.verifyOptional(request)).rejects.toMatchObject({ reason: 'malformed' });
+  });
+
+  test('an expired assertion is refused, not anonymous', async () => {
+    const { fake, gate } = await world();
+    const assertion = await fake.sign('isis-assertion+jwt', {
+      ...fake.standardClaims(ORIGIN, -3600),
+      sub: 'user-1',
+    });
+    await expect(gate.verifyOptional(gateRequest(assertion))).rejects.toMatchObject({
+      reason: 'expired',
+    });
+  });
+
+  test('an assertion bound to another URL is refused, not anonymous', async () => {
+    const { fake, gate } = await world();
+    const assertion = await fake.assertionBoundTo(ORIGIN, userCaller(), {
+      method: 'GET',
+      url: `${ORIGIN}/admin`,
+    });
+    const request = new Request(`${ORIGIN}/library`, {
+      headers: { 'x-isis-assertion': assertion },
+    });
+    const refused: unknown = await gate
+      .verifyOptional(request)
+      .catch((failure: unknown) => failure);
+    expect(refused).toBeInstanceOf(InvalidTokenError);
+    expect(refused).toMatchObject({ reason: 'wrong_htu' });
+  });
+});
+
+describe('protectOptional Vary', () => {
+  test('a refusal carries Vary', async () => {
+    const { gate } = await world();
+    const response = await gate.protectOptional(() => new Response(null))(gateRequest('not-a-jwt'));
+    expect([response.status, response.headers.get('vary')]).toEqual([401, 'Cookie, Authorization']);
+  });
+
+  test('merges with the Vary the handler sets, without duplicates', async () => {
+    const { gate } = await world();
+    const varied = (vary: string) =>
+      gate.protectOptional(() => new Response(null, { headers: { vary } }))(gateRequest(''));
+    expect((await varied('Accept-Language')).headers.get('vary')).toBe(
+      'Accept-Language, Cookie, Authorization',
+    );
+    expect((await varied('accept-language, cookie')).headers.get('vary')).toBe(
+      'accept-language, cookie, Authorization',
+    );
+    expect((await varied('*')).headers.get('vary')).toBe('*');
+  });
+
+  test('merges into a response whose headers are immutable', async () => {
+    const { gate } = await world();
+    const redirect = Response.redirect(`${ORIGIN}/elsewhere`, 302);
+    const response = await gate.protectOptional(() => redirect)(gateRequest(''));
+    expect([response.status, response.headers.get('vary')]).toEqual([302, 'Cookie, Authorization']);
+  });
+
+  test('passes through a response the runtime cannot rebuild', async () => {
+    const { gate } = await world();
+    const upgrade = Response.error();
+    Object.defineProperty(upgrade, 'status', { value: 101 });
+    const response = await gate.protectOptional(() => upgrade)(gateRequest(''));
+    expect(response).toBe(upgrade);
+  });
+});
+
+const servers: Server[] = [];
+
+afterEach(() => {
+  for (const server of servers.splice(0)) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+async function serveOptional(
+  application: (request: IncomingMessage, response: ServerResponse) => void,
+) {
+  const { fake, gate } = await world();
+  const server = createServer((request, response) => {
+    optionalGateMiddleware(gate)(request, response, () => {
+      application(request, response);
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { fake, base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` };
+}
+
+describe('optionalGateMiddleware Vary', () => {
+  test('a refusal carries Vary', async () => {
+    const { base } = await serveOptional((_request, response) => response.end());
+    const response = await fetch(base, { headers: { 'x-isis-assertion': 'not-a-jwt' } });
+    expect([response.status, response.headers.get('vary')]).toEqual([401, 'Cookie, Authorization']);
+  });
+
+  test('merges with a Vary the application sets before writing', async () => {
+    const { base } = await serveOptional((_request, response) => {
+      response.setHeader('vary', 'Accept-Language');
+      response.end('ok');
+    });
+    expect((await fetch(base)).headers.get('vary')).toBe('Accept-Language, Cookie, Authorization');
+  });
+
+  test('merges with a Vary passed to writeHead', async () => {
+    const { base } = await serveOptional((_request, response) => {
+      response.writeHead(200, { Vary: 'Origin' });
+      response.end('ok');
+    });
+    expect((await fetch(base)).headers.get('vary')).toBe('Origin, Cookie, Authorization');
+  });
+
+  test('merges with a Vary in a flat writeHead array', async () => {
+    const { base } = await serveOptional((_request, response) => {
+      response.writeHead(200, ['Vary', 'Origin', 'X-Other', 'kept']);
+      response.end('ok');
+    });
+    const response = await fetch(base);
+    expect([response.headers.get('vary'), response.headers.get('x-other')]).toEqual([
+      'Origin, Cookie, Authorization',
+      'kept',
+    ]);
+  });
+
+  test('still exposes the caller to the application', async () => {
+    const { fake, base } = await serveOptional((request, response) => {
+      response.end(callerOf(request)?.subject ?? 'anonymous');
+    });
+    const response = await fetch(base, {
+      headers: { 'x-isis-assertion': await fake.assertionFor(ORIGIN, userCaller()) },
+    });
+    expect(await response.text()).toBe('user-1');
+  });
+});

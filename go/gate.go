@@ -107,12 +107,17 @@ func (gate *Gate) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		caller, err := gate.Verify(request)
 		if err != nil {
-			status := refusalStatus(err, http.StatusUnauthorized)
-			http.Error(response, http.StatusText(status), status)
+			refuse(response, err)
 			return
 		}
 		next.ServeHTTP(response, request.WithContext(ContextWithCaller(request.Context(), caller)))
 	})
+}
+
+// refuse answers a failed verification with the status refusalStatus gives it.
+func refuse(response http.ResponseWriter, err error) {
+	status := refusalStatus(err, http.StatusUnauthorized)
+	http.Error(response, http.StatusText(status), status)
 }
 
 func refusalStatus(err error, rejected int) int {

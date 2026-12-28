@@ -5,21 +5,13 @@ import type { Admitting, CallerHandler } from './admission.js';
 import {
   CrossOriginError,
   InvalidTokenError,
-  IsisError,
   KeysUnavailableError,
   NoCredentialError,
   ReplayUnavailableError,
   UntrustedSourceError,
 } from './errors.js';
 import type { GateChecks } from './gatechecks.js';
-import {
-  headerWithPrefix,
-  readHeader,
-  refusalResponse,
-  requestPath,
-  statusRefusal,
-  VARY_ON_CREDENTIALS,
-} from './http.js';
+import { headerNamed, readHeader, requestPath, statusRefusal, varyOnCredentials } from './http.js';
 import type { HeaderSource, Refusal, ResourceRequest } from './http.js';
 import type { TypedVerifier } from './jwt.js';
 import type { Profile } from './profile.js';
@@ -35,8 +27,29 @@ export type OptionalGateHandler = (
   caller: Caller | undefined,
 ) => Response | Promise<Response>;
 
-/** Prefix of every header the gate owns. */
-const IDENTITY_HEADER_PREFIX = 'x-isis-';
+/**
+ * The closed list of headers the gate sends with a verified caller (the `identity_header_names` of
+ * the `anonymous.json` vector). Other `x-isis-*` headers, such as the `x-isis-vary` hint, are not
+ * identity.
+ */
+const IDENTITY_HEADERS: ReadonlySet<string> = new Set([
+  'x-isis-subject-type',
+  'x-isis-user-id',
+  'x-isis-user-email',
+  'x-isis-user-name',
+  'x-isis-user-given-name',
+  'x-isis-user-family-name',
+  'x-isis-groups',
+  'x-isis-service-id',
+  'x-isis-service-name',
+  'x-isis-service-slug',
+  'x-isis-service-owner-id',
+  'x-isis-credential',
+  'x-isis-client-id',
+  'x-isis-scopes',
+  'x-isis-credential-expires',
+  'x-isis-assertion',
+]);
 
 /** What a gate needs, besides the assertion verifier, to bind and remember assertions. */
 export interface GateBinding {
@@ -95,9 +108,9 @@ export class Gate {
    * `verify` for a path where signing in is optional. A request whose assertion header is absent
    * or empty is anonymous and resolves to `undefined`. A request with an assertion resolves or
    * rejects exactly as `verify` does, so an invalid, expired, replayed or mis-bound assertion is
-   * never anonymous. A request with no assertion but a non-empty `x-isis-*` identity header is
-   * refused with `InvalidTokenError` (`malformed`), because the gate would have sent the
-   * assertion with them. `trustedProxies` is checked first, so an untrusted `peer` gets
+   * never anonymous. A request with no assertion but a non-empty identity header (the closed list in
+   * the `anonymous.json` vector; the `x-isis-vary` hint is not one) is refused with
+   * `InvalidTokenError` (`malformed`), because the gate would have sent the assertion with them. `trustedProxies` is checked first, so an untrusted `peer` gets
    * `UntrustedSourceError` even when the request is anonymous.
    */
   async verifyOptional(
@@ -110,7 +123,7 @@ export class Gate {
     if (assertion !== undefined && assertion !== '') {
       return this.#verifyAssertion(assertion, source);
     }
-    const identity = headerWithPrefix(headers, IDENTITY_HEADER_PREFIX);
+    const identity = headerNamed(headers, IDENTITY_HEADERS);
     if (identity !== undefined) {
       throw new InvalidTokenError('malformed', `${identity} without an assertion`);
     }
@@ -191,26 +204,35 @@ export class Gate {
   }
 
   /**
+   * `admitting` for a path where signing in is optional: an anonymous request verifies to
+   * `undefined` (see `verifyOptional`).
+   */
+  admittingOptional<Source>(
+    requestOf: (source: Source) => HeaderSource | ResourceRequest,
+    peerOf: (source: Source) => string | undefined,
+  ): Admitting<Source, Caller | undefined> {
+    return {
+      verify: (source) => this.verifyOptional(requestOf(source), peerOf(source)),
+      refusal: (failure) => this.refusal(failure),
+    };
+  }
+
+  /**
    * Wraps handler for a path where signing in is optional. The handler gets the caller of a valid
    * assertion, or `undefined` for an anonymous request (see `verifyOptional`); a failure is
-   * answered as `protect` answers it. Every response carries `Vary: Cookie, Authorization`.
+   * answered as `protect` answers it. Every response, refusals included, carries
+   * `Vary: Cookie, Authorization`, merged with any `Vary` the handler sets. A response the
+   * runtime cannot rebuild (such as a 101 upgrade) passes through unchanged.
    */
   protectOptional(
     handler: OptionalGateHandler,
     peerOf: (request: Request) => string | undefined = () => undefined,
   ): (request: Request) => Promise<Response> {
-    return async (request) => {
-      let caller: Caller | undefined;
-      try {
-        caller = await this.verifyOptional(request, peerOf(request));
-      } catch (failure) {
-        if (failure instanceof IsisError) {
-          return varyOnCredentials(refusalResponse(this.refusal(failure)));
-        }
-        throw failure;
-      }
-      return varyOnCredentials(await handler(request, caller));
-    };
+    const serve = protectRequests(
+      this.admittingOptional((request: Request) => request, peerOf),
+      handler,
+    );
+    return async (request) => varyingResponse(await serve(request));
   }
 
   /**
@@ -228,9 +250,21 @@ export class Gate {
   }
 }
 
-function varyOnCredentials(response: Response): Response {
+/** The response with `Vary` merged: in place when its headers are mutable, else in a rebuilt copy. */
+function varyingResponse(response: Response): Response {
+  try {
+    response.headers.set('vary', varyOnCredentials([response.headers.get('vary') ?? '']));
+    return response;
+  } catch (failure) {
+    if (!(failure instanceof TypeError)) {
+      throw failure;
+    }
+  }
+  if (response.status < 200 || response.status > 599) {
+    return response;
+  }
   const headers = new Headers(response.headers);
-  headers.append('vary', VARY_ON_CREDENTIALS);
+  headers.set('vary', varyOnCredentials([headers.get('vary') ?? '']));
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

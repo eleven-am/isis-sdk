@@ -1,6 +1,6 @@
 import { decodeJwt } from 'jose';
 import { describe, expect, test } from 'vitest';
-import { clientSecret, discover } from '../src/index.js';
+import { InvalidTokenError, clientSecret, discover } from '../src/index.js';
 import type { LogoutNotice } from '../src/index.js';
 import type { Caller, Credential, Issuer } from '../src/index.js';
 import {
@@ -219,7 +219,7 @@ describe('conformance', () => {
         if (entry.expect === 'anonymous') {
           expect(await outcome).toBeUndefined();
         } else {
-          await expect(outcome).rejects.toBeInstanceOf(Error);
+          await expect(outcome).rejects.toBeInstanceOf(InvalidTokenError);
         }
       });
     }

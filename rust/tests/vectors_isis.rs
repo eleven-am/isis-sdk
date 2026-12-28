@@ -215,7 +215,11 @@ async fn the_optional_gate_follows_the_anonymous_vectors() {
         let outcome = gate.verify_request_optional(&parts, None).await;
         match entry.expect.as_str() {
             "anonymous" => assert!(matches!(outcome, Ok(None)), "{}: {outcome:?}", entry.name),
-            "reject" => assert!(outcome.is_err(), "{}: {outcome:?}", entry.name),
+            "reject" => assert!(
+                matches!(&outcome, Err(error) if error.is_invalid_token()),
+                "{}: {outcome:?}",
+                entry.name
+            ),
             other => panic!("{}: unknown expectation {other}", entry.name),
         }
     }
@@ -237,7 +241,10 @@ async fn the_optional_gate_refuses_each_identity_header_without_an_assertion() {
         let headers = HashMap::from([(name.clone(), "value".to_owned())]);
         let parts = optional_parts("GET", &format!("{VECTOR_AUDIENCE}/library"), &headers);
         let outcome = gate.verify_request_optional(&parts, None).await;
-        assert!(outcome.is_err(), "{name}: {outcome:?}");
+        assert!(
+            matches!(&outcome, Err(error) if error.is_invalid_token()),
+            "{name}: {outcome:?}"
+        );
     }
 }
 

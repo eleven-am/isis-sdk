@@ -3,9 +3,10 @@
 use std::net::IpAddr;
 
 use http::request::Parts;
-use http::{HeaderValue, Request};
-use isis_sdk::testing::FakeIssuer;
-use isis_sdk::{Caller, Credential, Error, Gate, IssuerOptions, SubjectKind};
+use http::{HeaderValue, Method, Request};
+use isis_sdk::testing::{FakeIssuer, TYPE_ASSERTION};
+use isis_sdk::{Caller, Credential, Error, Gate, IssuerOptions, SubjectKind, TokenFailure};
+use serde_json::json;
 
 const AUDIENCE: &str = "https://app.sdk.test";
 
@@ -109,7 +110,12 @@ async fn a_replayed_assertion_is_refused() {
 async fn identity_headers_without_an_assertion_are_refused() {
     let fake = FakeIssuer::new().expect("a fake issuer");
     let gate = gate_of(&fake).await;
-    for name in ["x-isis-user-id", "x-isis-scopes", "x-isis-credential"] {
+    for name in [
+        "x-isis-user-id",
+        "x-isis-scopes",
+        "x-isis-credential",
+        "x_isis_user_id",
+    ] {
         let outcome = gate
             .verify_request_optional(&parts_with(&[(name, "user-1")]), None)
             .await;
@@ -141,4 +147,86 @@ async fn an_untrusted_peer_is_refused_first() {
             "{headers:?}: {outcome:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_vary_hint_and_other_non_identity_headers_are_not_identity() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_of(&fake).await;
+    let outcome = gate
+        .verify_request_optional(
+            &parts_with(&[
+                ("x-isis-vary", "Cookie, Authorization"),
+                ("x-isis-user-id", ""),
+                ("x-isis-other", "anything"),
+            ]),
+            None,
+        )
+        .await;
+    assert!(matches!(outcome, Ok(None)), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn an_identity_header_sent_twice_with_only_the_first_empty_is_refused() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_of(&fake).await;
+    let mut parts = parts_with(&[]);
+    parts
+        .headers
+        .append("x-isis-user-id", HeaderValue::from_static(""));
+    parts
+        .headers
+        .append("x-isis-user-id", HeaderValue::from_static("user-1"));
+    let outcome = gate.verify_request_optional(&parts, None).await;
+    assert!(
+        matches!(&outcome, Err(error) if error.is_invalid_token()),
+        "{outcome:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_expired_assertion_is_refused_not_anonymous() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_of(&fake).await;
+    let mut claims = fake.standard_claims(AUDIENCE, std::time::Duration::from_secs(60));
+    claims.insert("sub".to_owned(), json!("user-1"));
+    claims.insert("exp".to_owned(), json!(1));
+    let token = fake.sign(TYPE_ASSERTION, claims).expect("an assertion");
+    let outcome = gate
+        .verify_request_optional(&parts_with(&[("x-isis-assertion", &token)]), None)
+        .await;
+    assert!(
+        matches!(&outcome, Err(error) if error.token_failure() == Some(TokenFailure::Expired)),
+        "{outcome:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_assertion_bound_to_another_url_is_refused_not_anonymous() {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = gate_of(&fake).await;
+    let token = fake
+        .assertion_bound_to(
+            AUDIENCE,
+            &Caller::new("user-1", SubjectKind::User, Credential::Session),
+            "GET",
+            &format!("{AUDIENCE}/admin"),
+        )
+        .expect("an assertion");
+    let mut parts = Request::builder()
+        .method(Method::GET)
+        .uri(format!("{AUDIENCE}/library"))
+        .body(())
+        .expect("a request")
+        .into_parts()
+        .0;
+    parts.headers.insert(
+        "x-isis-assertion",
+        HeaderValue::from_str(&token).expect("a header value"),
+    );
+    let outcome = gate.verify_request_optional(&parts, None).await;
+    assert!(
+        matches!(&outcome, Err(error) if error.token_failure() == Some(TokenFailure::WrongTarget)),
+        "{outcome:?}"
+    );
 }
