@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from isis_sdk._resourcecore import ResourceCore
+from isis_sdk._effects import run_async
+from isis_sdk._resourcecore import ResourceCore, build_resource_core, resource_verify
 from isis_sdk.caller import Caller
-from isis_sdk.request import IncomingRequest
+from isis_sdk.request import IncomingRequest, first_header
 
 if TYPE_CHECKING:
     from isis_sdk._async_issuer import AsyncIssuer
@@ -23,17 +24,19 @@ class AsyncResource:
 
         Raises ``ConfigurationError`` as `Issuer.resource` does.
         """
-        raise NotImplementedError
+        self._issuer = issuer
+        self._core = build_resource_core(issuer._context, uri, audience)
 
     @property
     def audience(self) -> str:
         """The audience access tokens must carry."""
-        raise NotImplementedError
+        return self._core.audience
 
     async def verify(self, request: IncomingRequest) -> Caller:
         """Return the caller of ``request`` from its ``Authorization`` header."""
-        raise NotImplementedError
+        return await self.verify_authorization(first_header(request.headers, "authorization"))
 
     async def verify_authorization(self, authorization: str | None) -> Caller:
         """Return the caller of an ``Authorization`` header value; errors as `Resource`."""
-        raise NotImplementedError
+        steps = resource_verify(self._core, authorization)
+        return await run_async(steps, self._issuer._keys, self._issuer._replays)
