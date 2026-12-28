@@ -56,7 +56,7 @@ jobs:
         id: published
         run: |
           version="${GITHUB_REF_NAME#rust/v}"
-          status="$(curl -s -o /dev/null -w '%{http_code}' "https://crates.io/api/v1/crates/isis-sdk/$version")"
+          status="$(curl -s -o /dev/null -w '%{http_code}' -A 'eleven-am/isis-sdk publish workflow' "https://crates.io/api/v1/crates/isis-sdk/$version")"
           case "$status" in
             200) echo "isis-sdk $version already published, skipping"; echo "exists=true" >> "$GITHUB_OUTPUT" ;;
             404) echo "exists=false" >> "$GITHUB_OUTPUT" ;;

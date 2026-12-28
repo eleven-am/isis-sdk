@@ -31,7 +31,7 @@ New conformance vector `spec/vectors/v1/anonymous.json` lists the identity heade
 
 ### Publishing
 
-The crate and the npm package are published from GitHub Actions with trusted publishing, after approval in the `release` environment. No crates.io token is stored any more.
+The crate and the npm package are published from GitHub Actions with trusted publishing, after approval in the `release` environment. Publishing no longer uses a stored crates.io token.
 
 ## 0.8.0 (2026-12-26)
 

@@ -29,7 +29,7 @@ Supported contract version: see `spec/VERSION`. The conformance vectors in `spec
 
 ## Releasing
 
-Each package is released by its own tag, `<directory>/vX.Y.Z`: `go/v…` for the Go module, `rust/v…` for the crate and `ts/v…` for the npm package. The tag must match the manifest version. Go needs nothing more. A `rust/` or `ts/` tag starts `publish-rust.yml` or `publish-ts.yml`, which checks the version, runs the package's full checks, builds, and waits in the `release` environment for the maintainer's approval before it publishes. Publishing uses trusted publishing (OpenID Connect) on crates.io and npm: no registry token is stored, and npm adds provenance.
+Each package is released by its own tag, `<directory>/vX.Y.Z`: `go/v…` for the Go module, `rust/v…` for the crate and `ts/v…` for the npm package. The tag must match the manifest version. Go needs nothing more. A `rust/` or `ts/` tag starts `publish-rust.yml` or `publish-ts.yml`, which checks the version, runs the package's full checks, builds, and waits in the `release` environment for the maintainer's approval before it publishes. Publishing uses trusted publishing (OpenID Connect) on crates.io and npm, so it needs no stored registry token, and npm adds provenance. The `release` environment must exist with a required reviewer before the first tag: GitHub creates a missing environment without protection.
 
 ## Standards followed
 
