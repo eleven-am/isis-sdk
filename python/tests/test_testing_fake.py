@@ -7,12 +7,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from _flavors import Flavor
+from _tokens import Timeline
 from _vectors import payload_of
 from isis_sdk import (
     Caller,
     Credential,
     ExpiredError,
     IncomingRequest,
+    IssuerOptions,
     KeysUnavailableError,
     Person,
     Service,
@@ -21,6 +23,8 @@ from isis_sdk import (
     WrongTypeError,
 )
 from isis_sdk.testing import FakeIssuer
+
+KEY_REFETCH_INTERVAL = IssuerOptions().key_refetch_interval
 
 ORIGIN = "https://app.example.test"
 RESOURCE = "https://api.example.test/mcp"
@@ -146,7 +150,9 @@ def test_an_unpublished_key_id_is_an_unknown_kid(flavor: Flavor) -> None:
     assert refusal.value.reason == "unknown_kid"
 
 
-def test_jwks_outage_fails_closed_then_recovers(flavor: Flavor) -> None:
+def test_jwks_outage_fails_closed_then_recovers_after_the_refetch_interval(
+    flavor: Flavor, timeline: Timeline
+) -> None:
     fake = FakeIssuer()
     gate = flavor.gate(flavor.issuer(fake.metadata(), fake.options()), ORIGIN)
     fake.fail_jwks(None)
@@ -154,6 +160,7 @@ def test_jwks_outage_fails_closed_then_recovers(flavor: Flavor) -> None:
     with pytest.raises(KeysUnavailableError):
         flavor.verify(gate, request_with(fake.assertion_for(ORIGIN, PERSON)))
     fake.fail_jwks(200)
+    timeline.advance(KEY_REFETCH_INTERVAL)
 
     assert flavor.verify(gate, request_with(fake.assertion_for(ORIGIN, PERSON))).subject == "user-1"
 
