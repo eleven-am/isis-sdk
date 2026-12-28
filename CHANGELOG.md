@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-28)
+
+Applies to the Go module (`go/v0.9.0`), the TypeScript package (`ts/v0.9.0`) and the Rust crate (`rust/v0.9.0`). Use with isis v0.0.33 or newer: it serves the account deletions feed and anonymous access.
 
 ### Account deletions feed
 
