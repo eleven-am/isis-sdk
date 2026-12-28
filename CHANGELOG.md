@@ -1,5 +1,16 @@
 # Changelog
 
+## Python 0.1.0 (unreleased)
+
+New package `isis-sdk` for Python 3.11 to 3.15 (`python/`, tag `python/v0.1.0`, PyPI trusted publishing from `publish-python.yml`). Use with isis v0.0.33 or newer.
+
+- Gate role: `Issuer.gate(audience).verify` and `verify_optional` check the isis assertion with the same rules as Go, Rust and TypeScript: signature, type, issuer, audience, expiry and leeway, `htm` and `htu` binding, and one-time `jti`.
+- Resource role: `Issuer.resource(uri).verify` checks isis `at+jwt` access tokens sent as `Authorization: Bearer`. A DPoP header or a `cnf.jkt` token is refused.
+- Both roles return one `Caller`, with the scopes kept verbatim. A sync API and an asyncio API (`isis_sdk.aio`) pass the same tests.
+- Signing keys are cached, reloaded on an unknown key id (rate limited), and used for ten minutes during an outage. The replay store is in memory by default; pass a `ReplayStore` shared by all workers (a Redis recipe is in the README).
+- `isis_sdk.testing.FakeIssuer` mints assertions and access tokens for tests, and `python/examples/litellm_auth.py` is a LiteLLM `custom_auth` hook built on the gate.
+- Not in this release: the gate options `public_path_prefix`, `trusted_proxies` and `session_origins`, the application and calling roles, DPoP verification, introspection, logout, the account-deletions feed and Standard profiles. The conformance suite runs the assertion, access-token, binding, caller, anonymous, JWKS and negative vectors; the other vector files are marked out of scope. One deliberate difference from Go: an `exp` or `auth_time` after the year 9999 is refused as malformed.
+
 ## 0.9.0 (2026-12-28)
 
 Applies to the Go module (`go/v0.9.0`), the TypeScript package (`ts/v0.9.0`) and the Rust crate (`rust/v0.9.0`). Use with isis v0.0.33 or newer: it serves the account deletions feed and anonymous access.
