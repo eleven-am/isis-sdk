@@ -1,4 +1,5 @@
 {
+  "receiver_rule": "Without an assertion, a receiver rejects the request only when a header named in identity_header_names has a non-empty value. It ignores every other x-isis-* header, such as x-isis-vary.",
   "identity_header_names": [
     "x-isis-subject-type",
     "x-isis-user-id",
