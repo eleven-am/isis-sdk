@@ -69,6 +69,11 @@ func (gate *Gate) Verify(request *http.Request) (Caller, error) {
 	if assertion == "" {
 		return Caller{}, ErrNoCredential
 	}
+	return gate.verifyAssertion(request, assertion)
+}
+
+// verifyAssertion checks a present assertion; the peer check has already passed.
+func (gate *Gate) verifyAssertion(request *http.Request, assertion string) (Caller, error) {
 	payload, err := gate.verifier.verify(request.Context(), assertion)
 	if err != nil {
 		return Caller{}, err
