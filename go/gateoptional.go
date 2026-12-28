@@ -3,7 +3,6 @@ package isis
 import (
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 )
 
@@ -67,9 +66,8 @@ func (gate *Gate) VerifyOptional(request *http.Request) (Caller, bool, error) {
 // included, carries Vary: Cookie, Authorization, merged with any Vary the handler sets or adds.
 func (gate *Gate) OptionalMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		varying := &varyingWriter{ResponseWriter: response}
+		response, varying := newVaryingWriter(response)
 		defer varying.mergeVary()
-		response = varying
 		caller, present, err := gate.VerifyOptional(request)
 		if err != nil {
 			refuse(response, err)
@@ -96,52 +94,6 @@ func identityHeaderWithoutAssertion(request *http.Request) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// varyingWriter merges the credential headers into Vary when the response header is written, so a
-// handler that sets Vary instead of adding to it cannot drop them.
-type varyingWriter struct {
-	http.ResponseWriter
-	written bool
-}
-
-func (writer *varyingWriter) WriteHeader(status int) {
-	writer.mergeVary()
-	writer.ResponseWriter.WriteHeader(status)
-}
-
-func (writer *varyingWriter) Write(body []byte) (int, error) {
-	writer.mergeVary()
-	return writer.ResponseWriter.Write(body)
-}
-
-// Flush sends the header (merging Vary first) and any buffered data, when the writer can flush.
-func (writer *varyingWriter) Flush() {
-	writer.mergeVary()
-	if flusher, ok := writer.ResponseWriter.(http.Flusher); ok {
-		flusher.Flush()
-	}
-}
-
-// Unwrap lets http.ResponseController reach the underlying writer.
-func (writer *varyingWriter) Unwrap() http.ResponseWriter { return writer.ResponseWriter }
-
-func (writer *varyingWriter) mergeVary() {
-	if writer.written {
-		return
-	}
-	writer.written = true
-	header := writer.Header()
-	tokens := splitVary(header.Values("Vary"))
-	if slices.Contains(tokens, "*") {
-		return
-	}
-	for _, name := range varyOnCredentials {
-		if !slices.ContainsFunc(tokens, func(token string) bool { return strings.EqualFold(token, name) }) {
-			tokens = append(tokens, name)
-		}
-	}
-	header.Set("Vary", strings.Join(tokens, ", "))
 }
 
 func splitVary(values []string) []string {

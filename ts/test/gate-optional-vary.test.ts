@@ -163,6 +163,36 @@ describe('optionalGateMiddleware Vary', () => {
     ]);
   });
 
+  test('lets the writeHead Vary win over setHeader, as Node does, and merges into the winner', async () => {
+    const { base } = await serveOptional((_request, response) => {
+      response.setHeader('vary', 'Accept-Language');
+      response.writeHead(200, { Vary: 'Origin' });
+      response.end('ok');
+    });
+    expect((await fetch(base)).headers.get('vary')).toBe('Origin, Cookie, Authorization');
+  });
+
+  test('merges with a Vary in the (status, message, headers) form', async () => {
+    const { base } = await serveOptional((_request, response) => {
+      response.writeHead(200, 'Fine', { Vary: 'Origin', 'X-Other': 'kept' });
+      response.end('ok');
+    });
+    const response = await fetch(base);
+    expect([response.headers.get('vary'), response.headers.get('x-other')]).toEqual([
+      'Origin, Cookie, Authorization',
+      'kept',
+    ]);
+  });
+
+  test('ignores an undefined Vary value instead of listing it', async () => {
+    const { base } = await serveOptional((_request, response) => {
+      response.setHeader('vary', 'Accept-Language');
+      response.writeHead(200, { Vary: undefined } as unknown as Record<string, string>);
+      response.end('ok');
+    });
+    expect((await fetch(base)).headers.get('vary')).toBe('Accept-Language, Cookie, Authorization');
+  });
+
   test('still exposes the caller to the application', async () => {
     const { fake, base } = await serveOptional((request, response) => {
       response.end(callerOf(request)?.subject ?? 'anonymous');

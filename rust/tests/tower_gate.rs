@@ -4,7 +4,7 @@ use std::convert::Infallible;
 use std::future::{Ready, ready};
 use std::task::{Context, Poll};
 
-use http::{Request, Response, StatusCode};
+use http::{HeaderValue, Request, Response, StatusCode};
 use isis_sdk::testing::FakeIssuer;
 use isis_sdk::tower::GateLayer;
 use isis_sdk::{Caller, Credential, IssuerOptions, SubjectKind};
@@ -139,10 +139,7 @@ async fn an_optional_layer_lets_an_anonymous_request_through_with_vary() {
         (response.status(), response.body().as_str()),
         (StatusCode::OK, "")
     );
-    assert_eq!(
-        response.headers().get("vary").map(|value| value.as_bytes()),
-        Some(b"Cookie, Authorization".as_slice())
-    );
+    assert_eq!(vary_tokens(&response), ["Cookie", "Authorization"]);
 }
 
 #[tokio::test]
@@ -197,11 +194,11 @@ async fn an_optional_layer_varies_a_refusal_on_the_credentials() {
         .expect("a request");
     let response = service.call(request).await.expect("a response");
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    assert_eq!(vary_values(&response), ["Cookie, Authorization"]);
+    assert_eq!(vary_tokens(&response), ["Cookie", "Authorization"]);
 }
 
 #[derive(Clone)]
-struct VaryingEcho(&'static str);
+struct VaryingEcho(HeaderValue);
 
 impl Service<Request<()>> for VaryingEcho {
     type Response = Response<String>;
@@ -214,39 +211,67 @@ impl Service<Request<()>> for VaryingEcho {
 
     fn call(&mut self, _: Request<()>) -> Self::Future {
         let mut response = Response::new(String::new());
-        response
-            .headers_mut()
-            .insert("vary", self.0.parse().expect("a header value"));
+        response.headers_mut().insert("vary", self.0.clone());
         ready(Ok(response))
     }
 }
 
+fn vary_tokens(response: &Response<String>) -> Vec<String> {
+    vary_values(response)
+        .iter()
+        .flat_map(|value| value.split(','))
+        .map(|token| token.trim().to_owned())
+        .collect()
+}
+
+async fn optional_response(vary: HeaderValue) -> Response<String> {
+    let fake = FakeIssuer::new().expect("a fake issuer");
+    let gate = fake
+        .issuer(IssuerOptions::new())
+        .await
+        .expect("discovery")
+        .gate(AUDIENCE)
+        .expect("a gate");
+    let mut service = GateLayer::optional(gate).layer(VaryingEcho(vary));
+    service
+        .call(Request::builder().body(()).expect("a request"))
+        .await
+        .expect("a response")
+}
+
 #[tokio::test]
 async fn an_optional_layer_merges_with_the_vary_the_service_sets() {
-    let fake = FakeIssuer::new().expect("a fake issuer");
     for (set, want) in [
         (
             "Accept-Language",
-            vec!["Accept-Language, Cookie, Authorization"],
+            vec!["Accept-Language", "Cookie", "Authorization"],
         ),
         (
             "accept-language, cookie",
-            vec!["accept-language, cookie, Authorization"],
+            vec!["accept-language", "cookie", "Authorization"],
         ),
-        ("Cookie, Authorization", vec!["Cookie, Authorization"]),
+        ("Cookie, Authorization", vec!["Cookie", "Authorization"]),
         ("*", vec!["*"]),
     ] {
-        let gate = fake
-            .issuer(IssuerOptions::new())
-            .await
-            .expect("discovery")
-            .gate(AUDIENCE)
-            .expect("a gate");
-        let mut service = GateLayer::optional(gate).layer(VaryingEcho(set));
-        let response = service
-            .call(Request::builder().body(()).expect("a request"))
-            .await
-            .expect("a response");
-        assert_eq!(vary_values(&response), want, "service set {set:?}");
+        let response = optional_response(HeaderValue::from_static(set)).await;
+        assert_eq!(vary_tokens(&response), want, "service set {set:?}");
     }
+}
+
+#[tokio::test]
+async fn an_optional_layer_keeps_a_vary_value_that_is_not_text() {
+    let unreadable = HeaderValue::from_bytes(b"Accept-Language, caf\xe9").expect("a header value");
+    let response = optional_response(unreadable.clone()).await;
+    let values: Vec<_> = response.headers().get_all("vary").iter().collect();
+    assert_eq!(
+        values.first(),
+        Some(&&unreadable),
+        "the service's own value is kept as it was"
+    );
+    let names: Vec<_> = values
+        .iter()
+        .skip(1)
+        .map(|value| value.as_bytes())
+        .collect();
+    assert_eq!(names, [b"Cookie".as_slice(), b"Authorization".as_slice()]);
 }

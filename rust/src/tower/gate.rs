@@ -87,31 +87,28 @@ fn verify_optional<'a>(
     Box::pin(gate.verify_request_optional(parts, peer))
 }
 
-/// Makes `Vary` list each of `names`, as one header value that keeps what the inner service
-/// already listed. Nothing changes when every name is listed or a `*` already varies on everything.
-fn merge_vary(headers: &mut HeaderMap, names: &[&str]) {
-    let mut listed: Vec<String> = headers
+/// Makes `Vary` list each of `names`. The service's own values are never rewritten: the text ones
+/// are read only to find which names are already listed, a value that is not text lists none, and
+/// each missing name is appended as a value of its own (field lines combine under RFC 9110, 5.3).
+/// Nothing is added when a `*` already varies on everything.
+fn merge_vary(headers: &mut HeaderMap, names: &[&'static str]) {
+    let listed: Vec<&str> = headers
         .get_all(VARY)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
-        .map(|token| token.trim().to_owned())
-        .filter(|token| !token.is_empty())
+        .map(str::trim)
         .collect();
-    if listed.iter().any(|token| token == "*") {
+    if listed.contains(&"*") {
         return;
     }
-    let before = listed.len();
-    for name in names {
-        if !listed.iter().any(|token| token.eq_ignore_ascii_case(name)) {
-            listed.push((*name).to_owned());
-        }
-    }
-    if listed.len() == before {
-        return;
-    }
-    if let Ok(value) = HeaderValue::from_str(&listed.join(", ")) {
-        headers.insert(VARY, value);
+    let missing: Vec<&'static str> = names
+        .iter()
+        .copied()
+        .filter(|name| !listed.iter().any(|token| token.eq_ignore_ascii_case(name)))
+        .collect();
+    for name in missing {
+        headers.append(VARY, HeaderValue::from_static(name));
     }
 }
 

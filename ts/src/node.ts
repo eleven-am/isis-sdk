@@ -113,6 +113,8 @@ async function admitNode<Source, Verified extends Caller | undefined>(
 /**
  * Makes the response list the credential headers in `Vary` when its header is written, whether the
  * application used `setHeader` or passed `Vary` to `writeHead`, and for a response it never wrote.
+ * As in Node, a `Vary` passed to `writeHead` wins over the one from `setHeader`; the credential
+ * names are merged into whichever wins.
  */
 function varyOnWriteHead(response: ServerResponse): void {
   const writeHead = response.writeHead.bind(response) as unknown as (
@@ -120,15 +122,16 @@ function varyOnWriteHead(response: ServerResponse): void {
   ) => ServerResponse;
   response.writeHead = (status: number, ...rest: unknown[]) => {
     const { listed, kept } = takeVary(rest.at(-1));
-    response.setHeader(
-      'vary',
-      varyOnCredentials([String(response.getHeader('vary') ?? ''), ...listed]),
-    );
+    const winner = listed.length > 0 ? listed : [String(response.getHeader('vary') ?? '')];
+    response.setHeader('vary', varyOnCredentials(winner));
     return writeHead(status, ...(kept === rest.at(-1) ? rest : [...rest.slice(0, -1), kept]));
   };
 }
 
-/** The `Vary` lines of a `writeHead` headers argument (an object or a flat name, value array), and the rest of it. */
+/**
+ * The `Vary` lines of a `writeHead` headers argument (an object or a flat name, value array), and
+ * the rest of it. An undefined `Vary` value is ignored.
+ */
 function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
   const listed: string[] = [];
   const isVary = (name: unknown) => String(name).toLowerCase() === 'vary';
@@ -137,7 +140,9 @@ function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
     const kept: unknown[] = [];
     for (let at = 0; at < pairs.length; at += 2) {
       if (isVary(pairs[at])) {
-        listed.push(String(pairs[at + 1]));
+        if (pairs[at + 1] !== undefined) {
+          listed.push(String(pairs[at + 1]));
+        }
       } else {
         kept.push(pairs[at], pairs[at + 1]);
       }
@@ -148,7 +153,9 @@ function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
     const kept: Record<string, unknown> = {};
     for (const [name, value] of Object.entries(headers)) {
       if (isVary(name)) {
-        listed.push(String(value));
+        if (value !== undefined) {
+          listed.push(String(value));
+        }
       } else {
         kept[name] = value;
       }

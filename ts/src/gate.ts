@@ -110,8 +110,8 @@ export class Gate {
    * rejects exactly as `verify` does, so an invalid, expired, replayed or mis-bound assertion is
    * never anonymous. A request with no assertion but a non-empty identity header (the closed list in
    * the `anonymous.json` vector; the `x-isis-vary` hint is not one) is refused with
-   * `InvalidTokenError` (`malformed`), because the gate would have sent the assertion with them. `trustedProxies` is checked first, so an untrusted `peer` gets
-   * `UntrustedSourceError` even when the request is anonymous.
+   * `InvalidTokenError` (`malformed`), because the gate would have sent the assertion with them. `trustedProxies` is checked first, so
+   * an untrusted `peer` gets `UntrustedSourceError` even when the request is anonymous.
    */
   async verifyOptional(
     source: HeaderSource | ResourceRequest,
