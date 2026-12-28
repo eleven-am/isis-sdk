@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from isis_sdk._version import __version__
 from isis_sdk.caller import Caller, Credential, Person, Service, SubjectKind
 from isis_sdk.errors import (
     AudienceError,
@@ -30,8 +31,6 @@ from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.replay import AsyncReplayStore, MemoryReplayStore, ReplayStore
 from isis_sdk.request import IncomingRequest
 from isis_sdk.resource import Resource
-
-__version__ = "0.1.1"
 
 __all__ = [
     "AsyncReplayStore",

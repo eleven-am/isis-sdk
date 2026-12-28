@@ -12,10 +12,14 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from isis_sdk._version import __version__
+
 HTTP_OK = 200
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_BYTES = 1 << 20
 ALLOWED_SCHEMES = ("http", "https")
+USER_AGENT = f"isis-sdk-python/{__version__}"
+REQUEST_HEADERS = {"Accept": "application/json", "User-Agent": USER_AGENT}
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,10 +132,11 @@ class _HTTPSHandler(urllib.request.HTTPSHandler):
 class UrllibFetcher:
     """The default `Fetcher`, built on the standard library.
 
-    Redirects are returned as ordinary responses and never followed. The whole request, from
-    connecting to the last byte of the body, must finish within ``timeout`` seconds. It reads at
-    most ``DEFAULT_MAX_BYTES + 1`` bytes of a body, enough for `try_fetch` to refuse one over the
-    limit.
+    Every request sends ``User-Agent: isis-sdk-python/<version>``, since some edges, Cloudflare's
+    among them, refuse the standard library's default agent. Redirects are returned as ordinary
+    responses and never followed. The whole request, from connecting to the last byte of the
+    body, must finish within ``timeout`` seconds. It reads at most ``DEFAULT_MAX_BYTES + 1`` bytes
+    of a body, enough for `try_fetch` to refuse one over the limit.
     """
 
     def __init__(
@@ -164,7 +169,7 @@ class UrllibFetcher:
         return response
 
     def _exchange(self, url: str, deadline: _Deadline) -> FetchResponse:
-        request = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310 - the scheme is checked above
+        request = urllib.request.Request(url, headers=REQUEST_HEADERS)  # noqa: S310 - the scheme is checked above
         opener = urllib.request.build_opener(
             _RefuseRedirects(),
             _HTTPHandler(deadline),
