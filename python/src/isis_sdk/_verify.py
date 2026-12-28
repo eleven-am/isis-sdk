@@ -10,7 +10,13 @@ from typing import Any
 from isis_sdk._effects import HeldKeys, RefetchKeys, Steps
 from isis_sdk._jws import ParsedJWS, parse_compact, require_type
 from isis_sdk._keys import KeySnapshot
-from isis_sdk._registered import Expectation, check_registered, parse_payload, registered_claims
+from isis_sdk._registered import (
+    Expectation,
+    RegisteredClaims,
+    check_registered,
+    parse_payload,
+    registered_claims,
+)
 from isis_sdk.errors import SignatureError
 
 TYPE_ASSERTION = "isis-assertion+jwt"
@@ -30,10 +36,18 @@ class VerifierContext:
     clock: Callable[[], datetime]
 
 
+@dataclass(frozen=True, slots=True)
+class VerifiedToken:
+    """A verified token: its payload and the registered claims read from it."""
+
+    payload: dict[str, Any]
+    claims: RegisteredClaims
+
+
 def verify_token(
     ctx: VerifierContext, raw: str, audience: str, token_type: str
-) -> Steps[dict[str, Any]]:
-    """Verify a compact JWT of ``token_type`` issued for ``audience`` and return its payload.
+) -> Steps[VerifiedToken]:
+    """Verify a compact JWT of ``token_type`` issued for ``audience`` and return what it says.
 
     A generator of effects (see `isis_sdk._effects`). Raises ``MalformedError``,
     ``DisallowedAlgorithmError``, ``WrongTypeError``, ``SignatureError``, ``TokenIssuerError``,
@@ -44,8 +58,9 @@ def verify_token(
     require_type(parsed, token_type)
     payload = parse_payload((yield from _verified_payload(parsed)))
     expected = Expectation(issuer_url=ctx.issuer_url, audience=audience, leeway=ctx.leeway)
-    check_registered(registered_claims(payload), expected, ctx.clock())
-    return payload
+    claims = registered_claims(payload)
+    check_registered(claims, expected, ctx.clock())
+    return VerifiedToken(payload=payload, claims=claims)
 
 
 def _verified_payload(parsed: ParsedJWS) -> Steps[bytes]:

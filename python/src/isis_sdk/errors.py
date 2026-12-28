@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 HTTP_UNAUTHORIZED = 401
+HTTP_INTERNAL_SERVER_ERROR = 500
 HTTP_SERVICE_UNAVAILABLE = 503
 
 
@@ -123,15 +124,19 @@ class DiscoveryError(IsisError):
 
 
 class ConfigurationError(IsisError, ValueError):
-    """An issuer, gate or resource was constructed with invalid settings."""
+    """An issuer, gate or resource was constructed with invalid settings, or one is unusable.
+
+    Its status is 500: a server misconfiguration is not a refusal of the caller's credential.
+    """
 
     reason = "configuration"
+    status = HTTP_INTERNAL_SERVER_ERROR
 
 
 def status_for(error: BaseException) -> int:
     """Return the HTTP status to answer with for ``error``.
 
-    The ``status`` of an `IsisError` (503 for a keys or replay-store outage), 401 for everything
-    else, including errors this SDK did not raise.
+    The ``status`` of an `IsisError` (503 for a keys or replay-store outage, 500 for a configuration
+    error), 401 for everything else, including errors this SDK did not raise.
     """
     return error.status if isinstance(error, IsisError) else HTTP_UNAUTHORIZED

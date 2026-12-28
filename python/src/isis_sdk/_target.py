@@ -87,6 +87,16 @@ def canonical_address_of(uri: str) -> str:
         return ""
 
 
+def check_fragment(uri: str) -> None:
+    """Check the fragment of ``uri`` as Go's ``url.Parse`` does; a URI without one passes.
+
+    Raises ``ValueError`` for a malformed percent escape or a string that cannot be encoded.
+    """
+    _, separator, fragment = uri.partition("#")
+    if separator:
+        _decoded_bytes(fragment.encode("utf-8"))
+
+
 def has_userinfo(uri: str) -> bool:
     """Return True when the authority of the absolute URL ``uri`` carries user information."""
     parts = _TARGET_PARTS.match(uri)

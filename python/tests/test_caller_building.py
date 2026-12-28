@@ -21,10 +21,8 @@ def test_expires_comes_from_exp() -> None:
     assert build(user_payload(exp=1893456000)).expires == at(1893456000)
 
 
-def test_expires_is_none_without_exp() -> None:
-    payload = user_payload()
-    del payload["exp"]
-    assert build(payload).expires is None
+def test_expires_is_none_when_exp_is_zero_as_in_go() -> None:
+    assert build(user_payload(exp=0)).expires is None
 
 
 def test_subject_kind_credential_and_ids() -> None:
@@ -136,7 +134,7 @@ def test_credential_exp_that_is_not_a_number_is_malformed(value: Any) -> None:
 
 
 def test_service_caller_always_has_a_service() -> None:
-    caller = build({"sub": "svc-1", "subject_type": "service", "credential": "oauth"})
+    caller = build(user_payload(subject_type="service", credential="oauth"))
     assert caller.kind is SubjectKind.SERVICE
     assert caller.service == Service()
     assert caller.person is None
@@ -144,15 +142,14 @@ def test_service_caller_always_has_a_service() -> None:
 
 def test_service_caller_carries_service_members() -> None:
     caller = build(
-        {
-            "sub": "svc-1",
-            "subject_type": "service",
-            "credential": "oauth",
-            "service_name": "Indexer",
-            "service_slug": "indexer",
-            "owner_id": "user-9",
-            "email": "ignored@x.test",
-        }
+        user_payload(
+            subject_type="service",
+            credential="oauth",
+            service_name="Indexer",
+            service_slug="indexer",
+            owner_id="user-9",
+            email="ignored@x.test",
+        )
     )
     assert caller.service == Service(name="Indexer", slug="indexer", owner_id="user-9")
     assert caller.person is None

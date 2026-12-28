@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from isis_sdk._decode import caller_from, decode_claims
 from isis_sdk._effects import Steps
 from isis_sdk._spaces import trim_space
-from isis_sdk._target import canonical_origin, escaped_path, request_path
+from isis_sdk._target import canonical_origin, check_fragment, escaped_path, request_path
 from isis_sdk._verify import TYPE_ACCESS_TOKEN, VerifierContext, verify_token
 from isis_sdk.caller import Caller, Credential
 from isis_sdk.errors import (
@@ -38,15 +38,17 @@ def build_resource_core(ctx: VerifierContext, uri: str, audience: str | None) ->
 
     The audience is ``audience`` when given, otherwise the lower-cased scheme and host of ``uri``
     without its default port, followed by its escaped path exactly as written, a trailing slash
-    included. Raises ``ConfigurationError`` when ``uri`` has no scheme or host or an invalid path.
+    included. Raises ``ConfigurationError`` when ``uri`` has no scheme or host, or a malformed
+    escape in its path or fragment.
     """
     origin = canonical_origin(uri)
     if origin == "":
         raise ConfigurationError("the resource URI must be an absolute URL")
     try:
         path = escaped_path(request_path(uri))
+        check_fragment(uri)
     except ValueError as exc:
-        raise ConfigurationError(f"the resource URI has an invalid path: {exc}") from exc
+        raise ConfigurationError(f"the resource URI is invalid: {exc}") from exc
     return ResourceCore(ctx=ctx, audience=audience or origin + path)
 
 
@@ -82,10 +84,10 @@ def resource_verify(core: ResourceCore, authorization: str | None) -> Steps[Call
     or ID-token members, and ``SenderConstrainedError`` for a DPoP-bound token.
     """
     token = read_credential(authorization)
-    payload = yield from verify_token(core.ctx, token, core.audience, TYPE_ACCESS_TOKEN)
-    decoded = decode_claims(payload)
+    verified = yield from verify_token(core.ctx, token, core.audience, TYPE_ACCESS_TOKEN)
+    decoded = decode_claims(verified.payload)
     if decoded.carries_id_token_claims:
         raise MalformedError("an identity token cannot be used as an access token")
     if decoded.thumbprint:
         raise SenderConstrainedError("the token is bound to a DPoP key")
-    return caller_from(decoded, Credential.OAUTH)
+    return caller_from(decoded, verified.claims.expires_at, Credential.OAUTH)

@@ -26,7 +26,7 @@ CORE = GateCore(ctx=verifier_context(), audience=AUDIENCE, origin=AUDIENCE)
 
 def decoded(htm: str | None, htu: str | None) -> DecodedClaims:
     return DecodedClaims(
-        payload={}, jti="jti", htm=htm, htu=htu, exp=0, thumbprint="", carries_id_token_claims=False
+        payload={}, jti="jti", htm=htm, htu=htu, thumbprint="", carries_id_token_claims=False
     )
 
 

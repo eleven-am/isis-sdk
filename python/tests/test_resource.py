@@ -10,6 +10,7 @@ import pytest
 
 from _claims import refused
 from _flavors import Flavor
+from _gateworld import verifier_context
 from isis_sdk import (
     AudienceError,
     Credential,
@@ -21,29 +22,22 @@ from isis_sdk import (
     _resourcecore,
 )
 from isis_sdk._effects import Steps
+from isis_sdk._registered import registered_claims
 from isis_sdk._resourcecore import ResourceCore, read_credential, resource_verify
-from isis_sdk._verify import TYPE_ACCESS_TOKEN, VerifierContext
+from isis_sdk._verify import TYPE_ACCESS_TOKEN, VerifiedToken, VerifierContext
 from isis_sdk.testing.fake import FakeIssuer
 
 RESOURCE = "https://library.example.test/api"
 TOKEN = "header.payload.signature"  # noqa: S105 - a test value, not a credential
-
-
-def stub_context() -> VerifierContext:
-    return VerifierContext(
-        issuer_url="https://isis.test",
-        algorithms=("RS256",),
-        leeway=timedelta(0),
-        clock=lambda: None,  # type: ignore[arg-type,return-value]
-    )
+STUB_REGISTERED = {"exp": 1893456000, "iat": 0}
 
 
 def stub_verify(payload: dict[str, Any], seen: list[tuple[str, str, str]]) -> Callable[..., Any]:
     def verify_token(
         ctx: VerifierContext, raw: str, audience: str, token_type: str
-    ) -> Generator[Any, None, dict[str, Any]]:
+    ) -> Generator[Any, None, VerifiedToken]:
         seen.append((raw, audience, token_type))
-        return payload
+        return VerifiedToken(payload=payload, claims=registered_claims(STUB_REGISTERED | payload))
         yield
 
     return verify_token
@@ -54,7 +48,7 @@ def step(
 ) -> tuple[Any, list[tuple[str, str, str]]]:
     seen: list[tuple[str, str, str]] = []
     monkeypatch.setattr(_resourcecore, "verify_token", stub_verify(payload, seen))
-    core = ResourceCore(ctx=stub_context(), audience=RESOURCE)
+    core = ResourceCore(ctx=verifier_context(), audience=RESOURCE)
     steps: Steps[Any] = resource_verify(core, authorization)
     try:
         next(steps)
@@ -136,7 +130,7 @@ def test_invalid_claims_are_malformed(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_missing_authorization_stops_before_verification(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[str, str, str]] = []
     monkeypatch.setattr(_resourcecore, "verify_token", stub_verify({}, seen))
-    core = ResourceCore(ctx=stub_context(), audience=RESOURCE)
+    core = ResourceCore(ctx=verifier_context(), audience=RESOURCE)
     with pytest.raises(NoCredentialError):
         next(resource_verify(core, None))
     assert seen == []
@@ -290,3 +284,16 @@ def test_resource_rejects_a_uri_with_an_invalid_escape(flavor: Flavor) -> None:
     world = World(flavor)
     with pytest.raises(ConfigurationError):
         flavor.resource(world.issuer, "https://host/%zz")
+
+
+@pytest.mark.parametrize(
+    "uri", ["https://host/api#%zz", "https://host/api#frag%2", "https://host/#%"]
+)
+def test_resource_rejects_a_uri_with_an_invalid_escape_in_its_fragment(
+    flavor: Flavor, uri: str
+) -> None:
+    from isis_sdk import ConfigurationError
+
+    world = World(flavor)
+    with pytest.raises(ConfigurationError):
+        flavor.resource(world.issuer, uri)

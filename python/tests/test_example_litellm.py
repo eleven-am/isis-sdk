@@ -61,7 +61,6 @@ def example() -> Iterator[ModuleType]:
     )
     yield module
     module.configure(None)
-    module.set_user_auth_builder(None)
     for name, previous in saved.items():
         if previous is None:
             sys.modules.pop(name, None)
@@ -140,26 +139,6 @@ def test_hook_gives_a_person_an_empty_owner(example: ModuleType, runner: asyncio
     auth = runner.run(example.user_api_key_auth(litellm_request(token), ""))
 
     assert auth.fields["metadata"]["owner_id"] == ""
-
-
-def test_hook_uses_a_replacement_builder(example: ModuleType, runner: asyncio.Runner) -> None:
-    fake = FakeIssuer()
-    configured(example, fake, runner)
-    seen: list[Caller] = []
-
-    def build(caller: Caller) -> str:
-        seen.append(caller)
-        return "built"
-
-    example.set_user_auth_builder(build)
-    token = fake.assertion_bound_to(
-        AUDIENCE, service_caller(), "POST", AUDIENCE + "/chat/completions"
-    )
-
-    built = runner.run(example.user_api_key_auth(litellm_request(token), ""))
-
-    assert built == "built"
-    assert [caller.subject for caller in seen] == ["svc-1"]
 
 
 def test_hook_refuses_a_request_without_an_assertion(
@@ -273,13 +252,12 @@ def test_a_missing_variable_answers_503_naming_it(
     )
 
 
-@pytest.mark.parametrize("failures", [0, 3])
 @pytest.mark.usefixtures("environment")
-def test_concurrent_first_requests_discover_one_at_a_time(
-    example: ModuleType, runner: asyncio.Runner, monkeypatch: pytest.MonkeyPatch, failures: int
+def test_concurrent_first_requests_share_one_discovery(
+    example: ModuleType, runner: asyncio.Runner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake = FakeIssuer()
-    discovery = CountingDiscovery(fake, failures=failures)
+    discovery = CountingDiscovery(fake)
     monkeypatch.setattr(example, "AsyncIssuer", discovery)
 
     async def burst() -> list[object]:
@@ -289,7 +267,24 @@ def test_concurrent_first_requests_discover_one_at_a_time(
 
     outcomes = runner.run(burst())
 
-    assert discovery.most_running == 1, "two discoveries ran at once"
-    refused = [outcome for outcome in outcomes if isinstance(outcome, StandInProxyException)]
-    assert len(refused) == failures
-    assert discovery.calls == (failures + 1 if failures else 1)
+    assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
+    assert discovery.calls == 1
+
+
+@pytest.mark.usefixtures("environment")
+def test_requests_queued_behind_a_failing_discovery_all_get_its_failure(
+    example: ModuleType, runner: asyncio.Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeIssuer()
+    discovery = CountingDiscovery(fake, failures=3)
+    monkeypatch.setattr(example, "AsyncIssuer", discovery)
+
+    async def burst() -> list[object]:
+        calls = [example.user_api_key_auth(request_for(fake), "") for _ in range(5)]
+        outcomes: list[object] = await asyncio.gather(*calls, return_exceptions=True)
+        return outcomes
+
+    outcomes = runner.run(burst())
+
+    assert [getattr(outcome, "code", None) for outcome in outcomes] == ["503"] * 5
+    assert discovery.calls == 1, "queued requests started discoveries of their own"

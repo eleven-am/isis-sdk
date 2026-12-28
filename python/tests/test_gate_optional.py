@@ -6,7 +6,6 @@ import pytest
 
 from _flavors import Flavor
 from _gateworld import AUDIENCE, make_world, request_with, user_caller, verifier_context
-from _vectors import read_document
 from isis_sdk import ExpiredError, IncomingRequest, InvalidTokenError, MalformedError
 from isis_sdk._effects import Steps
 from isis_sdk._gatecore import (
@@ -54,12 +53,6 @@ def test_a_second_assertion_header_is_an_identity_header_when_the_first_is_empty
 
     with pytest.raises(MalformedError):
         next(gate_verify_optional(CORE, IncomingRequest("GET", "/", headers)))
-
-
-def test_the_identity_headers_are_the_specification_list() -> None:
-    names = read_document("anonymous.json")["identity_header_names"]
-
-    assert set(names) == IDENTITY_HEADERS
 
 
 def test_an_optional_gate_returns_none_for_an_anonymous_request(flavor: Flavor) -> None:

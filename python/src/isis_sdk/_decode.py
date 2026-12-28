@@ -27,7 +27,7 @@ class DecodedClaims:
     ``payload`` is the payload as received. ``htm`` and ``htu`` are None when absent or null.
     ``thumbprint`` is ``cnf.jkt``, "" when the token is not sender-constrained.
     ``carries_id_token_claims`` is True when ``nonce``, ``at_hash`` or ``c_hash`` is present.
-    ``exp`` and ``auth_time`` are whole seconds since the epoch, 0 when absent. ``groups`` and
+    ``auth_time`` is whole seconds since the epoch, 0 when absent. ``groups`` and
     ``groups_stated`` follow rule D5. The remaining members are the strict and lenient text
     claims, "" when absent, and ``actor`` is ``act.sub``.
     """
@@ -36,7 +36,6 @@ class DecodedClaims:
     jti: str
     htm: str | None
     htu: str | None
-    exp: int
     thumbprint: str
     carries_id_token_claims: bool
     subject: str = ""
@@ -70,7 +69,6 @@ def decode_claims(payload: dict[str, Any]) -> DecodedClaims:
         jti=_text(payload, "jti"),
         htm=_optional_text(payload, "htm"),
         htu=_optional_text(payload, "htu"),
-        exp=_whole_seconds(payload, "exp"),
         thumbprint=_thumbprint(payload),
         carries_id_token_claims=any(name in payload for name in _ID_TOKEN_MEMBERS),
         subject=_text(payload, "sub"),
@@ -89,12 +87,12 @@ def decode_claims(payload: dict[str, Any]) -> DecodedClaims:
     )
 
 
-def caller_from(decoded: DecodedClaims, fallback: Credential | None) -> Caller:
-    """Build the `Caller` of ``decoded`` (rules C1 to C7).
+def caller_from(decoded: DecodedClaims, expires_at: int, fallback: Credential | None) -> Caller:
+    """Build the `Caller` of ``decoded``, whose token expires at ``expires_at`` (rules C1 to C7).
 
     ``fallback`` is the credential assumed when the token has none; None makes it required.
     Raises ``MalformedError`` for a missing or invalid subject, subject type, credential, scope,
-    amr or credential expiry.
+    amr, credential expiry or a token expiry out of range.
     """
     kind = _kind(decoded.subject_type)
     credential = _credential(decoded.credential, fallback)
@@ -117,7 +115,7 @@ def caller_from(decoded: DecodedClaims, fallback: Credential | None) -> Caller:
         service=_service(decoded) if is_service else None,
         actor=decoded.actor,
         token_id=decoded.jti,
-        expires=_instant(decoded.exp) if decoded.exp else None,
+        expires=_instant(expires_at) if expires_at else None,
         credential_expires=credential_expires,
         auth_time=_instant(decoded.auth_time) if decoded.auth_time else None,
         acr=decoded.acr,

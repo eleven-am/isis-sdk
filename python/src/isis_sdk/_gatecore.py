@@ -105,11 +105,12 @@ def gate_verify_optional(core: GateCore, request: IncomingRequest) -> Steps[Call
 
 
 def _verify_assertion(core: GateCore, request: IncomingRequest, assertion: str) -> Steps[Caller]:
-    payload = yield from verify_token(core.ctx, assertion, core.audience, TYPE_ASSERTION)
-    decoded = decode_claims(payload)
+    verified = yield from verify_token(core.ctx, assertion, core.audience, TYPE_ASSERTION)
+    decoded = decode_claims(verified.payload)
+    expires_at = verified.claims.expires_at
     _check_binding(core, decoded, request)
-    yield from _remember_assertion(core, decoded)
-    return caller_from(decoded, None)
+    yield from _remember_assertion(core, decoded, expires_at)
+    return caller_from(decoded, expires_at, None)
 
 
 def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequest) -> None:
@@ -122,11 +123,11 @@ def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequ
         raise InvalidTokenError("the assertion is for another URL", reason="wrong_htu")
 
 
-def _remember_assertion(core: GateCore, decoded: DecodedClaims) -> Steps[None]:
+def _remember_assertion(core: GateCore, decoded: DecodedClaims, expires_at: int) -> Steps[None]:
     if not decoded.jti:
         raise MalformedError("the assertion needs a nonempty jti")
     key = f"{REPLAY_KEY_PREFIX}\n{core.ctx.issuer_url}\n{decoded.jti}"
-    fresh = yield Remember(key, refused_from(decoded.exp, core.ctx.leeway))
+    fresh = yield Remember(key, refused_from(expires_at, core.ctx.leeway))
     if fresh is not True:
         raise InvalidTokenError("the assertion has been used before", reason="replayed")
 

@@ -185,8 +185,14 @@ class UrllibFetcher:
 
 
 def try_fetch(fetcher: Fetcher, url: str) -> FetchResponse | OSError:
-    """Call ``fetcher`` and return its response, or the ``OSError`` it raised."""
+    """Call ``fetcher`` and return its response, or the ``OSError`` it raised.
+
+    A body over ``DEFAULT_MAX_BYTES`` is an ``OSError`` whichever fetcher produced it.
+    """
     try:
-        return fetcher(url)
+        response = fetcher(url)
     except OSError as error:
         return error
+    if len(response.body) > DEFAULT_MAX_BYTES:
+        return OSError(f"the response is larger than {DEFAULT_MAX_BYTES} bytes")
+    return response

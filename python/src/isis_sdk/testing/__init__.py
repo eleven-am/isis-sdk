@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from isis_sdk.testing.fake import FakeIssuer
+from isis_sdk.testing.fake import AccessTokenOptions, FakeIssuer
 
-__all__ = ["FakeIssuer"]
+__all__ = ["AccessTokenOptions", "FakeIssuer"]

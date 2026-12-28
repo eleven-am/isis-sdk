@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
+from isis_sdk._verify import TYPE_ACCESS_TOKEN, TYPE_ASSERTION
 from isis_sdk.caller import Caller, Person, Service
 from isis_sdk.fetch import HTTP_OK, Fetcher, FetchResponse
 from isis_sdk.options import IssuerMetadata, IssuerOptions, discovery_url, system_clock
@@ -17,9 +18,23 @@ from isis_sdk.testing._signer import Signer
 DEFAULT_URL = "https://isis.test"
 ASSERTION_LIFETIME = timedelta(seconds=60)
 ACCESS_TOKEN_LIFETIME = timedelta(hours=1)
-ASSERTION_TYPE = "isis-assertion+jwt"
-ACCESS_TOKEN_TYPE = "at+jwt"  # noqa: S105 - a JWT type, not a password
+JWKS_PATH = "/.well-known/jwks.json"
 HTTP_NOT_FOUND = 404
+
+
+@dataclass(frozen=True, slots=True)
+class AccessTokenOptions:
+    """The optional claims of a minted access token.
+
+    A non-empty ``thumbprint`` adds a ``cnf.jkt`` binding; ``auth_time`` must be timezone-aware
+    (a naive value makes minting raise ``ValueError``); ``acr`` and ``amr`` are omitted when empty.
+    """
+
+    lifetime: timedelta = ACCESS_TOKEN_LIFETIME
+    thumbprint: str = ""
+    auth_time: datetime | None = None
+    acr: str = ""
+    amr: tuple[str, ...] = ()
 
 
 class FakeIssuer:
@@ -49,7 +64,7 @@ class FakeIssuer:
         It signs with ``signers`` (the last one signs tokens) or, by default, with one fresh key.
         """
         self.url = url
-        self.jwks_uri = url.rstrip("/") + "/.well-known/jwks.json"
+        self.jwks_uri = url.rstrip("/") + JWKS_PATH
         self.jwks_fetches = 0
         self.jwks_body = None
         self._clock = clock or system_clock
@@ -145,38 +160,33 @@ class FakeIssuer:
         claims.update(_caller_claims(caller))
         claims["htm"] = method
         claims["htu"] = target
-        return self.sign(ASSERTION_TYPE, claims)
+        return self.sign(TYPE_ASSERTION, claims)
 
     def access_token(
         self,
         resource: str,
         caller: Caller,
-        *,
-        lifetime: timedelta = ACCESS_TOKEN_LIFETIME,
-        thumbprint: str = "",
-        auth_time: datetime | None = None,
-        acr: str = "",
-        amr: Sequence[str] | None = None,
+        options: AccessTokenOptions = AccessTokenOptions(),
     ) -> str:
         """Mint an ``at+jwt`` access token for ``caller`` and ``resource``.
 
-        A non-empty ``thumbprint`` adds a ``cnf.jkt`` binding. ``auth_time`` must be timezone-aware;
-        a naive value raises ``ValueError``.
+        ``options`` sets the lifetime and the optional claims. Raises ``ValueError`` for a naive
+        ``auth_time``.
         """
-        claims = self.standard_claims(resource, lifetime)
+        claims = self.standard_claims(resource, options.lifetime)
         claims.update(_caller_claims(caller))
         del claims["credential"]
         claims["client_id"] = caller.client_id
         claims["scope"] = _scope_claim(caller)
         claims["groups"] = list(caller.groups)
-        if auth_time is not None:
-            claims["auth_time"] = int(_aware(auth_time).timestamp())
-        _set_unless_empty(claims, "acr", acr)
-        if amr:
-            claims["amr"] = list(amr)
-        if thumbprint:
-            claims["cnf"] = {"jkt": thumbprint}
-        return self.sign(ACCESS_TOKEN_TYPE, claims)
+        if options.auth_time is not None:
+            claims["auth_time"] = int(_aware(options.auth_time).timestamp())
+        _set_unless_empty(claims, "acr", options.acr)
+        if options.amr:
+            claims["amr"] = list(options.amr)
+        if options.thumbprint:
+            claims["cnf"] = {"jkt": options.thumbprint}
+        return self.sign(TYPE_ACCESS_TOKEN, claims)
 
     def _serve_jwks(self) -> FetchResponse:
         self.jwks_fetches += 1

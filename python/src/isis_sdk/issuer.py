@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 from typing import cast
 
-from isis_sdk._effects import Verification
+from isis_sdk._effects import ASYNC_REPLAY_STORE, Verification
 from isis_sdk._issuercore import prepare_discovery, resolve_settings
 from isis_sdk._keycache import KeyCache
 from isis_sdk.errors import ConfigurationError
@@ -34,7 +34,7 @@ class Issuer:
         """
         settings = resolve_settings(metadata, options)
         if inspect.iscoroutinefunction(settings.replays.remember):
-            raise ConfigurationError(detail="Issuer needs a synchronous replay store")
+            raise ConfigurationError(detail=ASYNC_REPLAY_STORE)
         self._metadata = metadata
         self._keys = KeyCache(metadata.jwks_uri, settings.fetcher, settings.keys)
         self._verification = Verification(

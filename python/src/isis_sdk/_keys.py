@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -12,11 +12,6 @@ from isis_sdk.errors import KeysUnavailableError, SignatureError
 
 UNKNOWN_KID = "unknown_kid"
 BAD_SIGNATURE = "bad_signature"
-
-
-def monotonic_seconds() -> float:
-    """Return a monotonic clock reading in seconds; the one time source of the key cache."""
-    return time.monotonic()
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +43,18 @@ class KeySnapshot:
             if signature_matches(key.public_key, parsed):
                 return parsed.payload
         raise SignatureError(detail="no published key verifies the signature", reason=BAD_SIGNATURE)
+
+
+@dataclass(frozen=True, slots=True)
+class Demand:
+    """What a caller wants from the key state.
+
+    ``needs_load(now)`` says whether a download could serve it; ``answer(now)`` returns the
+    snapshot to use once the state is as current as it will get, or raises the load error.
+    """
+
+    needs_load: Callable[[float], bool]
+    answer: Callable[[float], KeySnapshot]
 
 
 class KeyState:
@@ -91,6 +98,16 @@ class KeyState:
                 + (f"; last attempt: {self._last_error.detail}" if self._last_error else "")
             )
         return self._snapshot
+
+    def demand_held(self) -> Demand:
+        """The demand for usable keys: a download is needed once the held keys are stale."""
+        return Demand(lambda now: not self.is_fresh(now), self.held)
+
+    def demand_newer_than(self, observed_version: int) -> Demand:
+        """The demand for keys newer than ``observed_version``, which verification failed with."""
+        return Demand(
+            lambda _: self.is_current(observed_version), lambda _: self.refetched(observed_version)
+        )
 
     def is_current(self, observed_version: int) -> bool:
         """Report whether ``observed_version`` is still the held version, so a reload could help."""

@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
+ASYNC_REPLAY_STORE = "the replay store is asynchronous; use AsyncIssuer or a synchronous store"
+
 
 @dataclass(frozen=True)
 class HeldKeys:
@@ -125,9 +127,7 @@ def _remember(replays: ReplayStore, key: str, expires_at: datetime) -> Any:
     if inspect.isawaitable(outcome):
         if inspect.iscoroutine(outcome):
             outcome.close()
-        raise ConfigurationError(
-            detail="the replay store is asynchronous; use AsyncIssuer or a synchronous store"
-        )
+        raise ConfigurationError(detail=ASYNC_REPLAY_STORE)
     return outcome
 
 

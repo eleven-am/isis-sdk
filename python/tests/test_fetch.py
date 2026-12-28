@@ -11,7 +11,7 @@ from typing import Any, ClassVar
 import pytest
 
 from isis_sdk import FetchResponse, UrllibFetcher
-from isis_sdk.fetch import try_fetch
+from isis_sdk.fetch import DEFAULT_MAX_BYTES, try_fetch
 
 BODY = b'{"ok":true}'
 DRIP_BYTES = 60
@@ -149,3 +149,11 @@ def test_try_fetch_returns_the_error_instead_of_raising() -> None:
 
 def test_try_fetch_returns_the_response() -> None:
     assert try_fetch(lambda url: FetchResponse(200, url.encode()), "u") == FetchResponse(200, b"u")
+
+
+def test_try_fetch_refuses_a_body_over_the_limit_from_any_fetcher() -> None:
+    oversize = FetchResponse(200, b"x" * (DEFAULT_MAX_BYTES + 1))
+
+    outcome = try_fetch(lambda url: oversize, "https://isis.test/")
+
+    assert isinstance(outcome, OSError), f"got {outcome!r}"

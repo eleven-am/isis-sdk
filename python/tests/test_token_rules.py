@@ -61,7 +61,7 @@ def test_token_of_the_access_token_type_is_verified_against_that_type(
 ) -> None:
     issuer = build_issuer(flavor, key_server, timeline)
     raw = mint(KEY_1, HOUR_CLAIMS, typ=TYPE_ACCESS_TOKEN)
-    assert verify_raw(flavor, issuer, raw, token_type=TYPE_ACCESS_TOKEN)["jti"] == "token-1"
+    assert verify_raw(flavor, issuer, raw, TYPE_ACCESS_TOKEN)["jti"] == "token-1"
 
 
 @pytest.mark.parametrize("raw", ["", "abc", "a.b.c.d", "a$b.c.d"])

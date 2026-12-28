@@ -4,8 +4,9 @@ Environment: ``ISIS_ISSUER`` is the issuer URL, ``ISIS_PUBLIC_ORIGIN`` the origi
 LiteLLM calls ``user_api_key_auth(request=..., api_key=...)``; point ``custom_auth`` in its config
 at this module's ``user_api_key_auth``.
 
-The first request discovers the issuer; a failure there answers 503 and the next request tries
-again. The assertion store is in memory, so with several LiteLLM workers pass a shared
+The first request discovers the issuer; requests that arrive meanwhile share that attempt's
+outcome. A failure answers 503 to all of them, and the next request after it tries again. The
+assertion store is in memory, so with several LiteLLM workers pass a shared
 ``IssuerOptions(replay_store=...)`` to ``AsyncIssuer.discover``: otherwise one assertion can be
 replayed once against each worker that has not seen it (the README shows a Redis store).
 """
@@ -15,21 +16,19 @@ from __future__ import annotations
 import asyncio
 import importlib
 import os
-from collections.abc import Callable
 from typing import Any
 
 from isis_sdk import Caller, IncomingRequest, IsisError, status_for
 from isis_sdk.aio import AsyncGate, AsyncIssuer
+from isis_sdk.errors import HTTP_SERVICE_UNAVAILABLE
 
 ISSUER_VARIABLE = "ISIS_ISSUER"
 PUBLIC_ORIGIN_VARIABLE = "ISIS_PUBLIC_ORIGIN"
 LITELLM_TYPES_MODULE = "litellm.proxy._types"
 ERROR_TYPE = "auth_error"
-HTTP_SERVICE_UNAVAILABLE = 503
 
 _gate: AsyncGate | None = None
-_discovery_lock = asyncio.Lock()
-_user_auth_builder: Callable[[Caller], Any] | None = None
+_discovery: asyncio.Future[AsyncGate] | None = None
 
 
 def configure(gate: AsyncGate | None) -> None:
@@ -47,12 +46,6 @@ def build_user_auth(caller: Caller) -> Any:
     return user_api_key_auth_type(user_id=caller.subject, metadata=_caller_metadata(caller))
 
 
-def set_user_auth_builder(builder: Callable[[Caller], Any] | None) -> None:
-    """Replace `build_user_auth`, for tests that run without litellm; None restores it."""
-    global _user_auth_builder
-    _user_auth_builder = builder
-
-
 async def user_api_key_auth(request: Any, api_key: str) -> Any:
     """Verify the request's assertion and return the user auth LiteLLM expects.
 
@@ -67,18 +60,25 @@ async def user_api_key_auth(request: Any, api_key: str) -> Any:
         raise _proxy_exception(
             f"isis refused the credential: {error.reason}", status_for(error)
         ) from error
-    build = _user_auth_builder or build_user_auth
-    return build(caller)
+    return build_user_auth(caller)
 
 
 async def _current_gate() -> AsyncGate:
-    global _gate
+    global _discovery
     if _gate is not None:
         return _gate
-    async with _discovery_lock:
-        if _gate is None:
-            _gate = await _discover_gate()
-    return _gate
+    if _discovery is None:
+        _discovery = asyncio.ensure_future(_discover_and_keep_gate())
+    return await asyncio.shield(_discovery)
+
+
+async def _discover_and_keep_gate() -> AsyncGate:
+    global _gate, _discovery
+    try:
+        _gate = await _discover_gate()
+        return _gate
+    finally:
+        _discovery = None
 
 
 async def _discover_gate() -> AsyncGate:

@@ -225,3 +225,4 @@ def test_claims_that_break_the_caller_rules_are_malformed(flavor: Flavor) -> Non
     for name, extra in cases.items():
         error = refused(world, claims_for(world, user_caller(), **extra))
         assert isinstance(error, MalformedError), f"{name}: got {error!r}"
+        assert error.reason == "malformed", f"{name}: got {error!r}"

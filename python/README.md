@@ -84,7 +84,7 @@ It checks the signature, the type `at+jwt`, the issuer, the audience (the resour
 
 ## Errors
 
-Every error is an `IsisError` with a stable `reason` and a `status`. `status_for(error)` returns the error's status: 503 for `KeysUnavailableError` and `ReplayUnavailableError`, 401 for every other error. You catch them; you never construct them.
+Every error is an `IsisError` with a stable `reason` and a `status`. `status_for(error)` returns the error's status: 503 for `KeysUnavailableError` and `ReplayUnavailableError`, 500 for `ConfigurationError`, 401 for every other error. You catch them; you never construct them.
 
 | Error | Reason | Status |
 | --- | --- | --- |
@@ -97,9 +97,10 @@ Every error is an `IsisError` with a stable `reason` and a `status`. `status_for
 | `SenderConstrainedError` | `sender_constrained` | 401 |
 | `KeysUnavailableError` | `keys_unavailable` | 503 |
 | `ReplayUnavailableError` | `replay_unavailable` | 503 |
-| `DiscoveryError`, `ConfigurationError`, `IssuerMismatchError` | `discovery`, `configuration`, `wrong_iss` | 401 |
+| `DiscoveryError`, `IssuerMismatchError` | `discovery`, `wrong_iss` | 401 |
+| `ConfigurationError` | `configuration` | 500 |
 
-Everything that refuses a token is an `InvalidTokenError` except `NoCredentialError`. `DiscoveryError` and `ConfigurationError` come from building an issuer, not from verifying a request; treat them as a failed start. `IssuerMismatchError` is raised when the discovery document names another issuer.
+Everything that refuses a token is an `InvalidTokenError` except `NoCredentialError`. `DiscoveryError` and `ConfigurationError` come from building an issuer, not from verifying a request, except a synchronous issuer given an asynchronous replay store, which raises `ConfigurationError` (status 500) at verify; treat them as a failed start. `IssuerMismatchError` is raised when the discovery document names another issuer.
 
 ## Signing keys, outage and leeway
 
@@ -132,7 +133,7 @@ Size the store for peak traffic: with a 60-second assertion and 30 seconds of le
 
 ## LiteLLM
 
-`examples/litellm_auth.py` is a `custom_auth` hook for LiteLLM behind the isis gate. It builds an `AsyncGate` from `ISIS_ISSUER` and `ISIS_PUBLIC_ORIGIN`, verifies the request, and returns `UserAPIKeyAuth` with `user_id` set to the subject and the scopes, groups, kind, credential and owner id in `metadata`. A verification error becomes a `ProxyException` with the code from `status_for`. The first request discovers the issuer once, under a lock; a discovery failure or a missing variable answers 503 (never 401) and the next request tries again. **With several LiteLLM workers, give the hook a shared replay store** (the Redis recipe under Replay, passed in `IssuerOptions(replay_store=...)` to `AsyncIssuer.discover` in the example), or one assertion can be replayed once against each worker. The request maps to the SDK as:
+`examples/litellm_auth.py` is a `custom_auth` hook for LiteLLM behind the isis gate. It builds an `AsyncGate` from `ISIS_ISSUER` and `ISIS_PUBLIC_ORIGIN`, verifies the request, and returns `UserAPIKeyAuth` with `user_id` set to the subject and the scopes, groups, kind, credential and owner id in `metadata`. A verification error becomes a `ProxyException` with the code from `status_for`. The first request discovers the issuer; requests that arrive meanwhile share that attempt's outcome. A discovery failure or a missing variable answers 503 (never 401) to all of them, and the next request after the attempt tries again. **With several LiteLLM workers, give the hook a shared replay store** (the Redis recipe under Replay, passed in `IssuerOptions(replay_store=...)` to `AsyncIssuer.discover` in the example), or one assertion can be replayed once against each worker. The request maps to the SDK as:
 
 ```python
 IncomingRequest(
@@ -158,7 +159,7 @@ assertion = fake.assertion_bound_to(
 )
 ```
 
-`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller)` mints an `at+jwt`. `fail_jwks(status)` makes key downloads answer `status`, `go_offline()` makes them raise `OSError` as an unreachable isis does, and `restore_jwks()` restores them. `auth_time` must be timezone-aware; a naive datetime raises `ValueError`. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
+`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller, AccessTokenOptions(...))` mints an `at+jwt`; the options carry its lifetime, `thumbprint`, `auth_time`, `acr` and `amr`. `fail_jwks(status)` makes key downloads answer `status`, `go_offline()` makes them raise `OSError` as an unreachable isis does, and `restore_jwks()` restores them. `auth_time` must be timezone-aware; a naive datetime raises `ValueError`. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
 
 ## Differences from Go
 

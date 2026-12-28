@@ -30,7 +30,7 @@ def flavor(request: pytest.FixtureRequest) -> Iterator[Flavor]:
 def timeline(monkeypatch: pytest.MonkeyPatch) -> Timeline:
     """A controllable clock that also replaces the key cache's monotonic time source."""
     controlled = Timeline()
-    monkeypatch.setattr("isis_sdk._keys.monotonic_seconds", lambda: controlled.monotonic)
+    monkeypatch.setattr("isis_sdk._keycache.monotonic_seconds", lambda: controlled.monotonic)
     return controlled
 
 

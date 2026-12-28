@@ -117,6 +117,7 @@ def test_configuration_error_is_a_value_error() -> None:
         (MalformedError(), 401),
         (TokenIssuerError(), 401),
         (DiscoveryError(), 401),
+        (ConfigurationError(), 500),
         (RuntimeError("not ours"), 401),
     ],
 )

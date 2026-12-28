@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from _flavors import AnyGate, AnyIssuer, Flavor
@@ -17,7 +18,9 @@ from isis_sdk import (
     SubjectKind,
 )
 from isis_sdk._gatecore import ASSERTION_HEADER
+from isis_sdk._jws import ALGORITHM_RS256
 from isis_sdk._verify import TYPE_ASSERTION, VerifierContext
+from isis_sdk.options import system_clock
 from isis_sdk.testing import FakeIssuer
 
 ASSERTION_LIFETIME = timedelta(seconds=60)
@@ -26,13 +29,12 @@ ISSUER_URL = "https://isis.test"
 LEEWAY = timedelta(seconds=30)
 
 
-def verifier_context() -> VerifierContext:
-    """A context for core-level gate tests: RS256, 30 s of leeway and the system clock."""
+def verifier_context(
+    *, leeway: timedelta = LEEWAY, clock: Callable[[], datetime] = system_clock
+) -> VerifierContext:
+    """A context for core-level tests: RS256 for ``ISSUER_URL``, 30 s leeway, the system clock."""
     return VerifierContext(
-        issuer_url=ISSUER_URL,
-        algorithms=("RS256",),
-        leeway=LEEWAY,
-        clock=lambda: datetime.now(UTC),
+        issuer_url=ISSUER_URL, algorithms=(ALGORITHM_RS256,), leeway=leeway, clock=clock
     )
 
 

@@ -9,15 +9,16 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Callable
+import time
 
-from isis_sdk import _keys
 from isis_sdk._jwks import load_keys
-from isis_sdk._keys import KeySnapshot, KeyState
+from isis_sdk._keys import Demand, KeySnapshot, KeyState
 from isis_sdk.fetch import Fetcher
 
-NeedsLoad = Callable[[float], bool]
-Answer = Callable[[float], KeySnapshot]
+
+def monotonic_seconds() -> float:
+    """Return a monotonic clock reading in seconds; the one time source of the key caches."""
+    return time.monotonic()
 
 
 class KeyCache:
@@ -36,31 +37,28 @@ class KeyCache:
 
     def held(self) -> KeySnapshot:
         """Return the held key set, downloading it first when it is stale."""
-        return self._serve(lambda now: not self._state.is_fresh(now), self._state.held)
+        return self._serve(self._state.demand_held())
 
     def refetch(self, observed_version: int) -> KeySnapshot:
         """Download the key set again unless a newer one is held or a download is too recent."""
-        return self._serve(
-            lambda _: self._state.is_current(observed_version),
-            lambda _: self._state.refetched(observed_version),
-        )
+        return self._serve(self._state.demand_newer_than(observed_version))
 
-    def _serve(self, needs_load: NeedsLoad, answer: Answer) -> KeySnapshot:
+    def _serve(self, demand: Demand) -> KeySnapshot:
         with self._state_lock:
-            now = _keys.monotonic_seconds()
-            if not needs_load(now):
-                return answer(now)
+            now = monotonic_seconds()
+            if not demand.needs_load(now):
+                return demand.answer(now)
         with self._download_lock:
             with self._state_lock:
-                now = _keys.monotonic_seconds()
-                if not needs_load(now) or not self._state.may_attempt(now):
-                    return answer(now)
+                now = monotonic_seconds()
+                if not demand.needs_load(now) or not self._state.may_attempt(now):
+                    return demand.answer(now)
                 self._state.begin_attempt(now)
             loaded = load_keys(self._fetcher, self._uri)
             with self._state_lock:
-                now = _keys.monotonic_seconds()
+                now = monotonic_seconds()
                 self._state.record_load(loaded, now)
-                return answer(now)
+                return demand.answer(now)
 
 
 class AsyncKeyCache:
@@ -78,32 +76,29 @@ class AsyncKeyCache:
 
     async def held(self) -> KeySnapshot:
         """Return the held key set, downloading it first when it is stale."""
-        return await self._serve(lambda now: not self._state.is_fresh(now), self._state.held)
+        return await self._serve(self._state.demand_held())
 
     async def refetch(self, observed_version: int) -> KeySnapshot:
         """Download the key set again unless a newer one is held or a download is too recent."""
-        return await self._serve(
-            lambda _: self._state.is_current(observed_version),
-            lambda _: self._state.refetched(observed_version),
-        )
+        return await self._serve(self._state.demand_newer_than(observed_version))
 
-    async def _serve(self, needs_load: NeedsLoad, answer: Answer) -> KeySnapshot:
-        now = _keys.monotonic_seconds()
-        if not needs_load(now):
-            return answer(now)
+    async def _serve(self, demand: Demand) -> KeySnapshot:
+        now = monotonic_seconds()
+        if not demand.needs_load(now):
+            return demand.answer(now)
         download = self._inflight
         if download is None:
             if not self._state.may_attempt(now):
-                return answer(now)
+                return demand.answer(now)
             self._state.begin_attempt(now)
             download = asyncio.ensure_future(self._download())
             self._inflight = download
         await asyncio.shield(download)
-        return answer(_keys.monotonic_seconds())
+        return demand.answer(monotonic_seconds())
 
     async def _download(self) -> None:
         try:
             loaded = await asyncio.to_thread(load_keys, self._fetcher, self._uri)
-            self._state.record_load(loaded, _keys.monotonic_seconds())
+            self._state.record_load(loaded, monotonic_seconds())
         finally:
             self._inflight = None

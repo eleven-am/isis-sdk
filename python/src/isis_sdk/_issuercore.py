@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import NamedTuple
 
 from isis_sdk._jws import ALGORITHM_RS256
 from isis_sdk._keys import KeyState
@@ -21,6 +22,18 @@ from isis_sdk.options import (
 from isis_sdk.replay import AsyncReplayStore, ReplayStore, process_replay_store
 
 
+class _Resolved(NamedTuple):
+    options: IssuerOptions
+    fetcher: Fetcher
+
+
+def _resolved(options: IssuerOptions | None) -> _Resolved:
+    settings = options or IssuerOptions()
+    validate_options(settings)
+    fetcher = settings.fetcher or UrllibFetcher()
+    return _Resolved(options=replace(settings, fetcher=fetcher), fetcher=fetcher)
+
+
 @dataclass(frozen=True, slots=True)
 class IssuerSettings:
     """The validated settings of an issuer, ready to build its parts from."""
@@ -36,8 +49,7 @@ def resolve_settings(metadata: IssuerMetadata, options: IssuerOptions | None) ->
 
     Raises ``ConfigurationError`` for invalid options or metadata.
     """
-    settings = options or IssuerOptions()
-    validate_options(settings)
+    settings, fetcher = _resolved(options)
     validate_metadata(metadata, allow_insecure_requests=settings.allow_insecure_requests)
     clock = settings.clock or system_clock
     return IssuerSettings(
@@ -47,7 +59,7 @@ def resolve_settings(metadata: IssuerMetadata, options: IssuerOptions | None) ->
             leeway=settings.leeway,
             clock=clock,
         ),
-        fetcher=settings.fetcher or UrllibFetcher(),
+        fetcher=fetcher,
         keys=KeyState(
             max_age=settings.key_max_age,
             refetch_interval=settings.key_refetch_interval,
@@ -83,14 +95,13 @@ def prepare_discovery(issuer_url: str, options: IssuerOptions | None) -> Discove
 
     Raises ``ConfigurationError`` for invalid options or a non-https issuer URL.
     """
-    settings = options or IssuerOptions()
-    validate_options(settings)
+    settings, fetcher = _resolved(options)
     require_https(
         issuer_url, "the issuer URL", allow_insecure_requests=settings.allow_insecure_requests
     )
     return DiscoveryRequest(
         issuer_url=issuer_url,
         url=discovery_url(issuer_url),
-        fetcher=settings.fetcher or UrllibFetcher(),
+        fetcher=fetcher,
         options=settings,
     )

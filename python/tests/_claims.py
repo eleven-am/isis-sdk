@@ -31,7 +31,7 @@ def user_payload(**overrides: Any) -> dict[str, Any]:
 
 def build(payload: dict[str, Any], fallback: Credential | None = NO_FALLBACK) -> Caller:
     """Decode ``payload`` and build its caller."""
-    return caller_from(decode_claims(payload), fallback)
+    return caller_from(decode_claims(payload), payload["exp"], fallback)
 
 
 def at(seconds: int) -> datetime:

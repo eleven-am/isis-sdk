@@ -22,7 +22,7 @@ from isis_sdk import (
     SubjectKind,
     WrongTypeError,
 )
-from isis_sdk.testing import FakeIssuer
+from isis_sdk.testing import AccessTokenOptions, FakeIssuer
 
 KEY_REFETCH_INTERVAL = IssuerOptions().key_refetch_interval
 
@@ -90,7 +90,9 @@ def test_access_token_round_trips_through_the_resource(flavor: Flavor) -> None:
     resource = flavor.resource(flavor.issuer(fake.metadata(), fake.options()), RESOURCE)
     auth_time = NOW - timedelta(minutes=5)
 
-    token = fake.access_token(RESOURCE, PERSON, auth_time=auth_time, acr="phr", amr=["pwd"])
+    token = fake.access_token(
+        RESOURCE, PERSON, AccessTokenOptions(auth_time=auth_time, acr="phr", amr=("pwd",))
+    )
     got = flavor.verify_authorization(resource, "Bearer " + token)
 
     assert got.credential is Credential.OAUTH
@@ -103,7 +105,7 @@ def test_access_token_round_trips_through_the_resource(flavor: Flavor) -> None:
 def test_access_token_with_a_thumbprint_is_sender_constrained() -> None:
     fake = FakeIssuer()
 
-    claims = payload_of(fake.access_token(RESOURCE, PERSON, thumbprint="jkt-1"))
+    claims = payload_of(fake.access_token(RESOURCE, PERSON, AccessTokenOptions(thumbprint="jkt-1")))
 
     assert claims["cnf"] == {"jkt": "jkt-1"}
     assert "credential" not in claims
@@ -195,7 +197,9 @@ def test_a_naive_auth_time_is_refused() -> None:
     fake = FakeIssuer()
 
     with pytest.raises(ValueError, match="timezone-aware"):
-        fake.access_token(RESOURCE, PERSON, auth_time=datetime(2026, 1, 1, 12, 0))
+        fake.access_token(
+            RESOURCE, PERSON, AccessTokenOptions(auth_time=datetime(2026, 1, 1, 12, 0))
+        )
 
 
 def test_the_given_signers_are_the_published_keys() -> None:

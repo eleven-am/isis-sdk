@@ -13,7 +13,6 @@ import pytest
 
 from _flavors import AsyncFlavor, Flavor, SyncFlavor
 from _tokens import (
-    AUDIENCE,
     START,
     KeyServer,
     Timeline,
@@ -22,6 +21,7 @@ from _tokens import (
     mint,
     signer,
     standard_claims,
+    verify_async,
     verify_raw,
 )
 from isis_sdk import (
@@ -29,8 +29,7 @@ from isis_sdk import (
     KeysUnavailableError,
     status_for,
 )
-from isis_sdk._effects import run_async
-from isis_sdk._verify import TYPE_ASSERTION, verify_token
+from isis_sdk._verify import TYPE_ASSERTION
 
 KEY_1 = signer("key-1")
 KEY_2 = signer("key-2")
@@ -257,11 +256,6 @@ def test_keys_that_cannot_be_loaded_at_first_fail_closed_and_are_retried_later(
     assert verify_raw(flavor, issuer, valid_token())["sub"] == "user-1"
 
 
-def attempt_unknown(issuer: Any, raw: str) -> Any:
-    steps = verify_token(issuer._verification.context, raw, AUDIENCE, TYPE_ASSERTION)
-    return run_async(steps, issuer._verification)
-
-
 def test_concurrent_threads_with_an_unknown_kid_cause_one_reload(timeline: Timeline) -> None:
     server = KeyServer()
     flavor = SyncFlavor()
@@ -285,7 +279,7 @@ def test_concurrent_tasks_with_an_unknown_kid_cause_one_reload(timeline: Timelin
     async def burst() -> list[str]:
         async def reason() -> str:
             with pytest.raises(InvalidTokenError) as caught:
-                await attempt_unknown(issuer, unknown)
+                await verify_async(issuer, unknown)
             return caught.value.reason
 
         return list(await asyncio.gather(*(reason() for _ in range(8))))

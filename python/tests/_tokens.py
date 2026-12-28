@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Mapping
+from collections.abc import Coroutine, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -15,15 +15,16 @@ from _flavors import AnyIssuer, AsyncFlavor, Flavor
 from isis_sdk import FetchResponse, IssuerMetadata, IssuerOptions
 from isis_sdk._effects import run, run_async
 from isis_sdk._jws import encode_segment
-from isis_sdk._verify import TYPE_ASSERTION, verify_token
+from isis_sdk._verify import TYPE_ASSERTION, VerifiedToken, verify_token
 from isis_sdk.aio import AsyncIssuer
 from isis_sdk.issuer import Issuer
 from isis_sdk.options import discovery_url
 from isis_sdk.testing import FakeIssuer
 from isis_sdk.testing._signer import Signer
+from isis_sdk.testing.fake import JWKS_PATH
 
 ISSUER = "https://isis.test"
-JWKS_URI = f"{ISSUER}/.well-known/jwks.json"
+JWKS_URI = ISSUER + JWKS_PATH
 DISCOVERY_URI = discovery_url(ISSUER)
 AUDIENCE = "https://app.test"
 START = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
@@ -87,9 +88,9 @@ class Timeline:
 class KeyServer(FakeIssuer):
     """The fake issuer at ``ISSUER``, usable directly as a fetcher.
 
-    It publishes ``signers`` (``signer("key-1")`` by default). ``fail`` makes key downloads answer
-    a status or, with None, raise ``OSError``; ``recover`` restores them; ``rotate`` publishes
-    only the new key; ``discovery_issuer`` is the issuer its discovery document names.
+    It publishes ``signers`` (``signer("key-1")`` by default). Key downloads fail through the
+    inherited ``fail_jwks``, ``go_offline`` and ``restore_jwks``; ``publish_only`` publishes
+    only the given key; ``discovery_issuer`` is the issuer its discovery document names.
     """
 
     def __init__(self, *signers: Signer) -> None:
@@ -131,19 +132,21 @@ def build_issuer(
     )
 
 
+def verify_async(
+    issuer: AnyIssuer, raw: str, token_type: str = TYPE_ASSERTION
+) -> Coroutine[Any, Any, VerifiedToken]:
+    """Return the coroutine verifying ``raw`` for ``AUDIENCE`` with an async issuer's verifier."""
+    verification = cast(AsyncIssuer, issuer)._verification
+    return run_async(verify_token(verification.context, raw, AUDIENCE, token_type), verification)
+
+
 def verify_raw(
-    flavor: Flavor,
-    issuer: AnyIssuer,
-    raw: str,
-    *,
-    audience: str = AUDIENCE,
-    token_type: str = TYPE_ASSERTION,
+    flavor: Flavor, issuer: AnyIssuer, raw: str, token_type: str = TYPE_ASSERTION
 ) -> dict[str, Any]:
-    """Verify ``raw`` with the shared verifier of ``issuer``, through the driver of ``flavor``."""
+    """Verify ``raw`` for ``AUDIENCE`` with the verifier of ``issuer``; return the payload."""
     if isinstance(flavor, AsyncFlavor):
-        async_verification = cast(AsyncIssuer, issuer)._verification
-        steps = verify_token(async_verification.context, raw, audience, token_type)
-        return cast(dict[str, Any], flavor.run(run_async(steps, async_verification)))
+        verified = flavor.run(verify_async(issuer, raw, token_type))
+        return cast(VerifiedToken, verified).payload
     verification = cast(Issuer, issuer)._verification
-    steps = verify_token(verification.context, raw, audience, token_type)
-    return run(steps, verification)
+    steps = verify_token(verification.context, raw, AUDIENCE, token_type)
+    return run(steps, verification).payload

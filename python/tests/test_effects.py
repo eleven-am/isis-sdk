@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from _gateworld import verifier_context
 from _tokens import signer
 from isis_sdk._effects import (
     AsyncVerification,
@@ -24,7 +25,6 @@ from isis_sdk._effects import (
 )
 from isis_sdk._jwks import parse_jwks
 from isis_sdk._keys import KeySnapshot
-from isis_sdk._verify import VerifierContext
 from isis_sdk.errors import (
     ConfigurationError,
     KeysUnavailableError,
@@ -39,12 +39,7 @@ FIRST = KeySnapshot(version=1, keys=KEYS)
 SECOND = KeySnapshot(version=2, keys=KEYS)
 
 
-CONTEXT = VerifierContext(
-    issuer_url="https://isis.test",
-    algorithms=("RS256",),
-    leeway=timedelta(0),
-    clock=lambda: EXPIRES,
-)
+CONTEXT = verifier_context(leeway=timedelta(0), clock=lambda: EXPIRES)
 
 
 def sync_world(keys: Any, replays: Any) -> Verification:
