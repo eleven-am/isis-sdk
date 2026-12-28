@@ -76,8 +76,28 @@ jobs:
       - run: python -m pip install --no-deps --no-build-isolation -e .
       - run: python -m pytest
 
+  tests-lowest:
+    name: tests (lowest, ${{ matrix.python-version }})
+    needs: changes
+    if: needs.changes.outputs.python == 'true' && needs.changes.outputs.tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install --require-hashes -r requirements-lowest.txt -r requirements-build.txt
+      - run: python -m pip install --no-deps --no-build-isolation -e .
+      - run: python -m pip check
+      - run: python -m pytest
+
   sdk-python-ok:
-    needs: [changes, checks, tests]
+    needs: [changes, checks, tests, tests-lowest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

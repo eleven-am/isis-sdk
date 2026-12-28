@@ -1,5 +1,4 @@
 -r requirements-runtime.in
-pytest==9.2.0
+-r requirements-test.in
 ruff==0.17.7
 mypy==2.4.1
-pygments==2.21.0

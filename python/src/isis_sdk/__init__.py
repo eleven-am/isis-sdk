@@ -31,7 +31,7 @@ from isis_sdk.replay import AsyncReplayStore, MemoryReplayStore, ReplayStore
 from isis_sdk.request import IncomingRequest
 from isis_sdk.resource import Resource
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "AsyncReplayStore",

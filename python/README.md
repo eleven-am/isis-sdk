@@ -2,7 +2,7 @@
 
 Verify what [isis](https://github.com/eleven-am/isis), the identity provider and access gate, sends to your Python service. It implements the gate role (the signed assertion the isis proxy forwards in `X-Isis-Assertion`) and the resource role (isis `at+jwt` access tokens sent as `Authorization: Bearer`). Both return the same `Caller`.
 
-It follows the Go, Rust and TypeScript SDKs rule for rule and passes the same conformance vectors in `spec/`. Python 3.11 to 3.15. The only runtime dependencies are PyJWT and cryptography.
+It follows the Go, Rust and TypeScript SDKs rule for rule and passes the same conformance vectors in `spec/`. Python 3.11 to 3.15. The only runtime dependencies are PyJWT 2.15.0 or newer (below 3) and cryptography 50.0.0 or newer; the suite runs on both those lowest versions and the current ones.
 
 ```
 pip install isis-sdk
