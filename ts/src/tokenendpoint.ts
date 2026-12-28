@@ -1,6 +1,6 @@
 import { decodeProtectedHeader } from 'jose';
 import * as oauth from 'oauth4webapi';
-import { parseChallenge } from './challenge.js';
+import { challengeFields, parseChallenge } from './challenge.js';
 import { authFor } from './clientauth.js';
 import type { ClientAuth } from './clientauth.js';
 import {
@@ -277,7 +277,7 @@ export function tokenFailure(failure: unknown): unknown {
       {
         description: failure.error_description,
         status: failure.status,
-        ...challengeFields(failure.response),
+        ...challengeFields(parseChallenge(failure.response.headers)),
       },
       { cause: failure },
     );
@@ -309,24 +309,10 @@ function challengeFailure(failure: oauth.WWWAuthenticateChallengeError): OAuthEr
     {
       description: challenge?.description ?? `unexpected status ${failure.response.status}`,
       status: failure.response.status,
-      ...challengeFields(failure.response),
+      ...challengeFields(challenge),
     },
     { cause: failure },
   );
-}
-
-function challengeFields(response: Response): {
-  maxAgeSeconds?: number;
-  acrValues?: readonly string[];
-} {
-  const challenge = parseChallenge(response.headers);
-  if (challenge === undefined) {
-    return {};
-  }
-  return {
-    ...(challenge.maxAgeSeconds === undefined ? {} : { maxAgeSeconds: challenge.maxAgeSeconds }),
-    acrValues: challenge.acrValues,
-  };
 }
 
 function processingFailure(failure: oauth.OperationProcessingError): Error {

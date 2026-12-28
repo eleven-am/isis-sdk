@@ -51,7 +51,8 @@ impl ResourceClient {
     /// Returns [`Error::TargetOutsideResource`] for a request to another origin or an insecure
     /// scheme, [`Error::OAuth`] when no token can be obtained, [`Error::Configuration`] when the
     /// token is DPoP-bound but the service has no DPoP key, and [`Error::Http`] when no response
-    /// arrives. Any response, including a refusal by the resource, is returned as it came.
+    /// arrives or the body is over 1 MiB. Any other response, including a refusal by the resource,
+    /// is returned as it came.
     pub async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, Error> {
         self.admit(&request.uri().to_string())?;
         let tokens = self.source.token().await?;

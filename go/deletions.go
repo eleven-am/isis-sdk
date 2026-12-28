@@ -46,14 +46,17 @@ type DeletionsPage struct {
 // than after (0 reads from the start). The service account needs the
 // isis.account_deletions grant in isis. It uses a token for the built-in isis
 // resource that the client keeps and renews. The token requests do not run
-// under ctx; the issuer's HTTP client bounds them.
+// under ctx; only a Timeout on the issuer's http.Client bounds them, and the
+// default client has one of 10 seconds.
 //
 // A refusal is returned as an *OAuthError with the response status: the
 // challenge when there is one, else the OAuth error body, else the code
 // invalid_response. A response that breaks the feed contract (not JSON, a
 // missing field, an empty subject, a seq that does not grow past after, a next
 // that disagrees with the last seq, a time that is not RFC 3339) is returned
-// as an *OAuthError with the code invalid_response. A negative after is an
+// as an *OAuthError with the code invalid_response. Go reads the time with the
+// standard parser, which accepts only an uppercase T and Z; the Rust and
+// TypeScript SDKs also accept lowercase. A negative after is an
 // error that is not an *OAuthError.
 func (client *ServiceClient) DeletedAccounts(ctx context.Context, after int64) (DeletionsPage, error) {
 	if after < 0 {

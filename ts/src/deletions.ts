@@ -1,6 +1,6 @@
 import { IsisError, OAuthError } from './errors.js';
 import { requireResourceJson } from './refusal.js';
-import type { ResourceFetch } from './service.js';
+import type { ResourceFetch } from './transport.js';
 
 const ACCOUNT_DELETIONS_PATH = '/api/account-deletions';
 /** The scope that grants a service account the account deletions feed. */

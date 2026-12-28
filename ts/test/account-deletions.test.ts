@@ -240,6 +240,8 @@ describe('account deletions feed', () => {
     const clock = new ManualClock();
     const { fake, service } = await feedWorld(vectorAnswer, {}, clock.now);
     await service.deletedAccounts(0);
+    await service.deletedAccounts(0);
+    expect(fake.requests).toHaveLength(1);
     clock.advance(2 * 60 * 60 * 1000);
     await service.deletedAccounts(0);
     expect(fake.requests).toHaveLength(2);

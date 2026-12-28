@@ -18,6 +18,9 @@ pub(super) const ACCOUNT_DELETIONS_SCOPE: &str = "isis.account_deletions";
 const ACCOUNT_DELETIONS_PATH: &str = "/api/account-deletions";
 const BUILT_IN_RESOURCE_PATH: &str = "/mcp";
 const PAGE_SIZE: u32 = 100;
+const DATE_TIME_SEPARATOR_INDEX: usize = 10;
+const SECONDS_RANGE: std::ops::Range<usize> = 17..19;
+const LEAP_SECOND: &str = "60";
 const MAX_CURSOR: u64 = i64::MAX as u64;
 
 /// A person isis has deleted.
@@ -203,14 +206,25 @@ fn parse_record(record: RecordBody, previous: u64) -> Result<AccountDeletion, Er
     if subject.is_empty() {
         return Err(invalid_feed("subject is empty"));
     }
-    let deleted_at = OffsetDateTime::parse(&deleted_at, &Rfc3339)
-        .map(SystemTime::from)
-        .map_err(|_| invalid_feed("deleted_at is not an RFC 3339 time"))?;
+    let deleted_at = parse_deleted_at(&deleted_at)
+        .ok_or_else(|| invalid_feed("deleted_at is not an RFC 3339 time"))?;
     Ok(AccountDeletion {
         seq,
         subject,
         deleted_at,
     })
+}
+
+/// Reads an RFC 3339 time as Go and TypeScript do: the `time` crate skips any byte where the
+/// `T` belongs and accepts second 60, so both are refused here.
+fn parse_deleted_at(text: &str) -> Option<SystemTime> {
+    let separator = text.as_bytes().get(DATE_TIME_SEPARATOR_INDEX);
+    if !matches!(separator, Some(b'T' | b't')) || text.get(SECONDS_RANGE) == Some(LEAP_SECOND) {
+        return None;
+    }
+    OffsetDateTime::parse(text, &Rfc3339)
+        .ok()
+        .map(SystemTime::from)
 }
 
 /// The built-in isis resource the feed's token is for.

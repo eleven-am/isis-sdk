@@ -1,6 +1,7 @@
 package isis_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,20 +63,13 @@ func (transport feedRoundTripper) RoundTrip(request *http.Request) (*http.Respon
 	after, _ := strconv.ParseInt(request.URL.Query().Get("after"), 10, 64)
 	answer := transport.feed.answer(after)
 	recorder := httptest.NewRecorder()
-	recorder.Header().Set("Content-Type", cmpOr(answer.contentType, "application/json"))
+	recorder.Header().Set("Content-Type", cmp.Or(answer.contentType, "application/json"))
 	if answer.challenge != "" {
 		recorder.Header().Set("WWW-Authenticate", answer.challenge)
 	}
 	recorder.WriteHeader(answer.status)
 	io.WriteString(recorder, answer.body)
 	return recorder.Result(), nil
-}
-
-func cmpOr(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
 }
 
 func newFeed(t *testing.T, answer func(after int64) feedAnswer) *feed {
@@ -335,16 +329,21 @@ func TestDeletedAccountsRenewsTheTokenAfterExpiryForALaterCaller(t *testing.T) {
 		return feedAnswer{status: http.StatusOK, body: `{"deletions":[],"next":0}`}
 	}, func(*isis.ServiceConfig) {}, isis.WithClock(clock.Now))
 	first, cancel := context.WithCancel(t.Context())
-	if _, err := feed.service.DeletedAccounts(first, 0); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if _, err := feed.service.DeletedAccounts(first, 0); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cancel()
+	if tokens := len(feed.fake.Requests()); tokens != 1 {
+		t.Fatalf("two calls before expiry made %d token requests, want 1", tokens)
+	}
 	clock.Advance(2 * time.Hour)
 	if _, err := feed.service.DeletedAccounts(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
 	if tokens := len(feed.fake.Requests()); tokens != 2 {
-		t.Fatalf("expected a renewal after expiry, saw %d token requests", tokens)
+		t.Fatalf("expected a renewal after expiry, saw %d token requests in all", tokens)
 	}
 }
 

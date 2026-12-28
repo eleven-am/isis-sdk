@@ -9,7 +9,9 @@ import { IsisError, TargetOutsideResourceError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
 import { TokenEndpoint } from './tokenendpoint.js';
-import type { FetchLike } from './transport.js';
+import { outgoingOf } from './outgoing.js';
+import type { Outgoing } from './outgoing.js';
+import type { FetchLike, ResourceFetch } from './transport.js';
 import type { Tokens } from './tokenendpoint.js';
 
 export const TOKEN_RENEWAL_MARGIN_MS = 60_000;
@@ -40,11 +42,6 @@ export interface ServiceConfig {
   readonly omitResource?: boolean;
   readonly tokenParameters?: Readonly<Record<string, string>>;
 }
-
-export type ResourceFetch = (
-  input: string | URL | Request,
-  init?: RequestInit,
-) => Promise<Response>;
 
 export class TokenSource {
   readonly #issuer: Issuer;
@@ -110,15 +107,6 @@ class GrantShape {
   }
 }
 
-interface Outgoing {
-  readonly url: URL;
-  readonly method: string;
-  readonly headers: Headers;
-  readonly body: oauth.ProtectedResourceRequestBody;
-  readonly signal: AbortSignal | undefined;
-  readonly replayable: boolean;
-}
-
 interface Delivery {
   readonly response: Response;
   readonly demandsNonce: boolean;
@@ -164,6 +152,12 @@ export class ServiceClient {
     );
   }
 
+  /**
+   * A `fetch` for calls to `resource` that carries a token for `scopes`. It sends through the
+   * `fetch` given to the issuer as it is, with no timeout and no response cap, since the
+   * resource may answer with a large or streamed body; only `deletedAccounts` goes through the
+   * issuer's bounded transport.
+   */
   fetch(resource: string, ...scopes: string[]): ResourceFetch {
     return this.#authorizedFetch(this.#issuer.fetch, resource, scopes);
   }
@@ -267,60 +261,4 @@ export class ServiceClient {
       throw failure;
     }
   }
-}
-
-async function outgoingOf(input: string | URL | Request, init?: RequestInit): Promise<Outgoing> {
-  const request = input instanceof Request ? input : undefined;
-  const headers = new Headers(init?.headers ?? request?.headers);
-  const body = await bodyOf(init?.body, request, headers);
-  return {
-    url: new URL(targetOf(input)),
-    method: (init?.method ?? request?.method ?? 'GET').toUpperCase(),
-    headers,
-    body: body.value,
-    signal: init?.signal ?? request?.signal,
-    replayable: body.replayable,
-  };
-}
-
-function targetOf(input: string | URL | Request): string {
-  if (input instanceof Request) {
-    return input.url;
-  }
-  return input instanceof URL ? input.href : input;
-}
-
-interface Body {
-  readonly value: oauth.ProtectedResourceRequestBody;
-  readonly replayable: boolean;
-}
-
-async function bodyOf(
-  supplied: RequestInit['body'],
-  request: Request | undefined,
-  headers: Headers,
-): Promise<Body> {
-  if (supplied === undefined && request !== undefined) {
-    return request.body === null
-      ? { value: null, replayable: true }
-      : { value: await request.clone().arrayBuffer(), replayable: true };
-  }
-  if (supplied === undefined || supplied === null) {
-    return { value: null, replayable: true };
-  }
-  if (typeof supplied === 'string' || supplied instanceof URLSearchParams) {
-    return { value: supplied, replayable: true };
-  }
-  if (supplied instanceof ArrayBuffer || supplied instanceof Uint8Array) {
-    return { value: supplied, replayable: true };
-  }
-  if (supplied instanceof ReadableStream) {
-    return { value: supplied, replayable: false };
-  }
-  const serialised = new Response(supplied);
-  const contentType = serialised.headers.get('content-type');
-  if (contentType !== null && !headers.has('content-type')) {
-    headers.set('content-type', contentType);
-  }
-  return { value: await serialised.arrayBuffer(), replayable: true };
 }

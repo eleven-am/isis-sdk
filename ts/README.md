@@ -269,7 +269,7 @@ The RFC 8707 `resource` parameter is sent with client credentials and exchange r
 - A token response whose `token_type` is not `Bearer` or `DPoP` (compared case-insensitively) is an `OAuthError` with code `invalid_response` (RFC 6749 section 7.1).
 - A token response without `expires_in` is never cached or shared; the next request fetches a new token.
 - Redirects are not followed: the `3xx` response is returned to the caller, so credentials never go to another host.
-- Calls use the `fetch` you passed to `discover` and its `timeoutMs` (10 seconds by default); pass an `AbortSignal` in `init` to set a timeout of your own.
+- Calls use the `fetch` you passed to `discover` as it is, with no timeout and no limit on the response size, because your own resource may answer with a large or streamed body; pass an `AbortSignal` in `init` to set a timeout. The account deletions feed, whose answer is small, goes through the issuer's transport instead, with its `timeoutMs` and a 1 MiB cap.
 
 A protected resource verifies bearer tokens locally, or by introspection when configured (an opaque token is checked by introspection alone), and answers with RFC 6750 and RFC 9728 challenges. An `insufficient_scope` challenge lists every scope of the first requirement that fails. `audience` is the audience tokens must carry; it defaults to `uri`, which still drives the metadata URL and the DPoP `htu`.
 

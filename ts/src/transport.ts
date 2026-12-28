@@ -2,6 +2,12 @@ import { IsisError } from './errors.js';
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+/** The signature of `fetch`, as a client of one protected resource carries it. */
+export type ResourceFetch = (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<Response>;
+
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const MAX_RESPONSE_BYTES = 1 << 20;
 

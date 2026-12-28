@@ -116,13 +116,16 @@ impl Issuer {
         let endpoint = Arc::new(endpoint);
         let shape = Arc::new(shape);
         let feed = deletions::feed_resource(self.url());
-        let deletions = resource_client(
-            self,
-            &endpoint,
-            &shape,
-            prover.as_ref(),
+        let deletions = ResourceClient::new(
+            self.clone(),
+            TokenSource::new(
+                endpoint.clone(),
+                shape.clone(),
+                &feed,
+                &[deletions::ACCOUNT_DELETIONS_SCOPE.to_owned()],
+            ),
+            prover.clone(),
             &feed,
-            &[deletions::ACCOUNT_DELETIONS_SCOPE.to_owned()],
         );
         Ok(ServiceClient {
             issuer: self.clone(),
@@ -142,13 +145,11 @@ impl ServiceClient {
 
     /// A client for calls to `resource` that carries tokens for `scopes`.
     pub fn client(&self, resource: &str, scopes: &[String]) -> ResourceClient {
-        resource_client(
-            &self.issuer,
-            &self.endpoint,
-            &self.shape,
-            self.prover.as_ref(),
+        ResourceClient::new(
+            self.issuer.clone(),
+            self.token_source(resource, scopes),
+            self.prover.clone(),
             resource,
-            scopes,
         )
     }
 
@@ -177,21 +178,4 @@ impl ServiceClient {
         );
         self.endpoint.token(grant).await
     }
-}
-
-/// A client for `resource` that gets its tokens from `endpoint` with the client-credentials grant.
-fn resource_client(
-    issuer: &Issuer,
-    endpoint: &Arc<Endpoint>,
-    shape: &Arc<GrantShape>,
-    prover: Option<&Arc<Prover>>,
-    resource: &str,
-    scopes: &[String],
-) -> ResourceClient {
-    ResourceClient::new(
-        issuer.clone(),
-        TokenSource::new(endpoint.clone(), shape.clone(), resource, scopes),
-        prover.cloned(),
-        resource,
-    )
 }

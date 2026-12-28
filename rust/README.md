@@ -120,7 +120,7 @@ Two opt-in checks:
 - The client sends its token only to the origin of the resource. Another origin, or `http://` without `allow_insecure_requests`, fails with `Error::TargetOutsideResource` before anything is sent. Redirects are never followed.
 - `service.exchange(subject_token, target, scopes).await` performs RFC 8693 token exchange.
 - Under a standard profile `ServiceConfig::omit_resource()` stops sending `resource`, and `token_parameter(name, value)` adds a form parameter; names the SDK sets are refused.
-- A token response whose `token_type` is not `Bearer` or `DPoP` is an `Error::OAuth` with code `invalid_response`.
+- A token response whose `token_type` is not `Bearer` or `DPoP` is an `Error::OAuth` with code `invalid_response`. A body over 1 MiB is an `Error::Http`, where Go and TypeScript report `invalid_response`.
 
 `parse_challenge(response.headers())` reads an `insufficient_user_authentication` challenge, with `max_age` and `acr_values`, so the caller can send the user through step-up.
 

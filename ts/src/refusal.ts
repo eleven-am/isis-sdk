@@ -1,4 +1,4 @@
-import { parseChallenge } from './challenge.js';
+import { challengeFields, parseChallenge } from './challenge.js';
 import { OAuthError } from './errors.js';
 
 const JSON_MEDIA_TYPE = 'application/json';
@@ -29,9 +29,8 @@ async function resourceRefusal(response: Response, name: string): Promise<OAuthE
   if (challenge !== undefined) {
     await response.body?.cancel();
     return new OAuthError(challenge.code, {
-      ...(challenge.description === undefined ? {} : { description: challenge.description }),
-      ...(challenge.maxAgeSeconds === undefined ? {} : { maxAgeSeconds: challenge.maxAgeSeconds }),
-      acrValues: challenge.acrValues,
+      description: challenge.description ?? `unexpected status ${status}`,
+      ...challengeFields(challenge),
       status,
     });
   }
