@@ -16,6 +16,7 @@ from isis_sdk._jws import encode_segment
 
 
 def ec_member(kid: str) -> dict[str, Any]:
+    """A fresh P-256 public JWK named ``kid``."""
     numbers = ec.generate_private_key(ec.SECP256R1()).public_key().public_numbers()
     return {
         "kty": "EC",
@@ -27,11 +28,13 @@ def ec_member(kid: str) -> dict[str, Any]:
 
 
 def okp_member(kid: str) -> dict[str, Any]:
+    """A fresh Ed25519 public JWK named ``kid``."""
     raw = Ed25519PrivateKey.generate().public_key().public_bytes_raw()
     return {"kty": "OKP", "crv": "Ed25519", "kid": kid, "x": encode_segment(raw)}
 
 
 def certificate_of() -> bytes:
+    """A DER self-signed certificate for the public key of the ``key-1`` test signer."""
     key = signer("key-1").private_key
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "isis")])
     moment = datetime(2026, 1, 1, tzinfo=UTC)
