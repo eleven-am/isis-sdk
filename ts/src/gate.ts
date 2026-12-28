@@ -5,13 +5,21 @@ import type { Admitting, CallerHandler } from './admission.js';
 import {
   CrossOriginError,
   InvalidTokenError,
+  IsisError,
   KeysUnavailableError,
   NoCredentialError,
   ReplayUnavailableError,
   UntrustedSourceError,
 } from './errors.js';
 import type { GateChecks } from './gatechecks.js';
-import { readHeader, requestPath, statusRefusal } from './http.js';
+import {
+  headerWithPrefix,
+  readHeader,
+  refusalResponse,
+  requestPath,
+  statusRefusal,
+  VARY_ON_CREDENTIALS,
+} from './http.js';
 import type { HeaderSource, Refusal, ResourceRequest } from './http.js';
 import type { TypedVerifier } from './jwt.js';
 import type { Profile } from './profile.js';
@@ -20,6 +28,15 @@ import type { ReplayStore } from './replay.js';
 import { mountedPath, normalizedTarget } from './target.js';
 
 export type GateHandler = CallerHandler;
+
+/** A handler that serves signed-in and anonymous callers; `caller` is undefined when anonymous. */
+export type OptionalGateHandler = (
+  request: Request,
+  caller: Caller | undefined,
+) => Response | Promise<Response>;
+
+/** Prefix of every header the gate owns. */
+const IDENTITY_HEADER_PREFIX = 'x-isis-';
 
 /** What a gate needs, besides the assertion verifier, to bind and remember assertions. */
 export interface GateBinding {
@@ -71,6 +88,39 @@ export class Gate {
     if (assertion === undefined || assertion === '') {
       throw new NoCredentialError();
     }
+    return this.#verifyAssertion(assertion, source);
+  }
+
+  /**
+   * `verify` for a path where signing in is optional. A request whose assertion header is absent
+   * or empty is anonymous and resolves to `undefined`. A request with an assertion resolves or
+   * rejects exactly as `verify` does, so an invalid, expired, replayed or mis-bound assertion is
+   * never anonymous. A request with no assertion but a non-empty `x-isis-*` identity header is
+   * refused with `InvalidTokenError` (`malformed`), because the gate would have sent the
+   * assertion with them. `trustedProxies` is checked first, so an untrusted `peer` gets
+   * `UntrustedSourceError` even when the request is anonymous.
+   */
+  async verifyOptional(
+    source: HeaderSource | ResourceRequest,
+    peer?: string,
+  ): Promise<Caller | undefined> {
+    this.#checks.checkPeer(peer);
+    const headers = headerSourceOf(source);
+    const assertion = readHeader(headers, this.#header);
+    if (assertion !== undefined && assertion !== '') {
+      return this.#verifyAssertion(assertion, source);
+    }
+    const identity = headerWithPrefix(headers, IDENTITY_HEADER_PREFIX);
+    if (identity !== undefined) {
+      throw new InvalidTokenError('malformed', `${identity} without an assertion`);
+    }
+    return undefined;
+  }
+
+  async #verifyAssertion(
+    assertion: string,
+    source: HeaderSource | ResourceRequest,
+  ): Promise<Caller> {
     const claims = await this.#verifier.verify(assertion);
     if (this.#profile.name === 'isis') {
       this.#checkBinding(claims, source);
@@ -141,6 +191,29 @@ export class Gate {
   }
 
   /**
+   * Wraps handler for a path where signing in is optional. The handler gets the caller of a valid
+   * assertion, or `undefined` for an anonymous request (see `verifyOptional`); a failure is
+   * answered as `protect` answers it. Every response carries `Vary: Cookie, Authorization`.
+   */
+  protectOptional(
+    handler: OptionalGateHandler,
+    peerOf: (request: Request) => string | undefined = () => undefined,
+  ): (request: Request) => Promise<Response> {
+    return async (request) => {
+      let caller: Caller | undefined;
+      try {
+        caller = await this.verifyOptional(request, peerOf(request));
+      } catch (failure) {
+        if (failure instanceof IsisError) {
+          return varyOnCredentials(refusalResponse(this.refusal(failure)));
+        }
+        throw failure;
+      }
+      return varyOnCredentials(await handler(request, caller));
+    };
+  }
+
+  /**
    * Wraps handler so it runs only for a verified caller. `peerOf` reads the connection's remote
    * address from the request and is needed with `trustedProxies`.
    */
@@ -153,6 +226,16 @@ export class Gate {
       handler,
     );
   }
+}
+
+function varyOnCredentials(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.append('vary', VARY_ON_CREDENTIALS);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function requestOf(source: HeaderSource | ResourceRequest): ResourceRequest | undefined {

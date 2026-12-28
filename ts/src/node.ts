@@ -5,6 +5,8 @@ import type { Caller } from './caller.js';
 import { admit } from './admission.js';
 import type { Admitting, Authorize } from './admission.js';
 import type { Gate } from './gate.js';
+import { IsisError } from './errors.js';
+import { VARY_ON_CREDENTIALS } from './http.js';
 import type { Refusal, ResourceRequest } from './http.js';
 import type { Requirement, Resource } from './resource.js';
 
@@ -32,6 +34,32 @@ export function gateMiddleware(gate: Gate): NodeMiddleware {
     gate.admitting(resourceRequest, (request) => request.socket.remoteAddress),
     (request) => request,
   );
+}
+
+/**
+ * `gateMiddleware` for a path where signing in is optional (see `Gate.verifyOptional`). An
+ * anonymous request reaches `next` with no caller, so `callerOf` returns `undefined`. Every
+ * response carries `Vary: Cookie, Authorization`.
+ */
+export function optionalGateMiddleware(gate: Gate): NodeMiddleware {
+  return (request, response, next) => {
+    response.appendHeader('vary', VARY_ON_CREDENTIALS);
+    gate.verifyOptional(resourceRequest(request), request.socket.remoteAddress).then(
+      (caller) => {
+        if (caller !== undefined) {
+          callers.set(request, caller);
+        }
+        next();
+      },
+      (failure: unknown) => {
+        if (failure instanceof IsisError) {
+          writeRefusal(response, gate.refusal(failure));
+          return;
+        }
+        next(failure);
+      },
+    );
+  };
 }
 
 export function resourceMiddleware(

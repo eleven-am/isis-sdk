@@ -15,6 +15,24 @@ export function readHeader(source: HeaderSource, name: string): string | undefin
   return undefined;
 }
 
+/** The `Vary` value of a path whose answer depends on the credential the request carries. */
+export const VARY_ON_CREDENTIALS = 'Cookie, Authorization';
+
+/** The name of a non-empty header whose lower-case name, with underscores read as hyphens, starts with `prefix`. */
+export function headerWithPrefix(source: HeaderSource, prefix: string): string | undefined {
+  const headers = headersOf(source);
+  const pairs: Iterable<[string, unknown]> =
+    headers instanceof Headers ? headers.entries() : Object.entries(headers);
+  for (const [key, value] of pairs) {
+    const name = key.toLowerCase().replaceAll('_', '-');
+    const values = Array.isArray(value) ? (value as unknown[]) : [value];
+    if (name.startsWith(prefix) && values.some((line) => typeof line === 'string' && line !== '')) {
+      return name;
+    }
+  }
+  return undefined;
+}
+
 function headersOf(source: HeaderSource): Headers | HeaderMap {
   if (source instanceof Headers) {
     return source;
