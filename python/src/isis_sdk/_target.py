@@ -8,11 +8,16 @@ _TARGET_PARTS = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)([^?#]*)")
 _ORIGIN_PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*")
 _UNRESERVED = frozenset(b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + b"-._~")
 _PATH_PUNCTUATION = frozenset(b"!$&'()*+,;=:@/")
+_PATH_UNESCAPED = _UNRESERVED | frozenset(b"$&+,/:;=@")
+_PATH_VALID_ENCODED = _PATH_UNESCAPED | frozenset(b"!'()*[]%")
+_QUERY_OR_FRAGMENT = re.compile(r"[?#]")
+_HTTP_DEFAULT_PORT = "80"
+_OTHER_DEFAULT_PORT = "443"
+_SPACE = 0x20
+_DELETE = 0x7F
 _HEX_DIGITS = frozenset(b"0123456789abcdefABCDEF")
 _PERCENT = ord("%")
 _ESCAPE_LENGTH = 3
-_DEFAULT_PORTS = {"http": "80"}
-_DEFAULT_PORT = "443"
 
 
 def normalized_target(target: str) -> str:
@@ -24,12 +29,11 @@ def normalized_target(target: str) -> str:
     parts = _TARGET_PARTS.match(target)
     if parts is None:
         return ""
-    scheme = parts.group(1).lower()
-    authority = _normalized_authority(scheme, parts.group(2))
+    origin = _origin_of(parts)
     path = _normalized_path(parts.group(3))
-    if authority is None or path is None:
+    if not origin or path is None:
         return ""
-    return f"{scheme}://{authority}{path}"
+    return origin + path
 
 
 def request_path(target: str) -> str:
@@ -39,7 +43,7 @@ def request_path(target: str) -> str:
     ignored. Returns "" when no path can be read.
     """
     path = _ORIGIN_PREFIX.sub("", target, count=1)
-    cut = re.search(r"[?#]", path)
+    cut = _QUERY_OR_FRAGMENT.search(path)
     return path[: cut.start()] if cut else path
 
 
@@ -49,30 +53,54 @@ def canonical_origin(origin: str) -> str:
     Returns "" when ``origin`` has no scheme or host.
     """
     parts = _TARGET_PARTS.match(origin.rstrip("/"))
-    if parts is None:
-        return ""
-    scheme = parts.group(1).lower()
-    authority = _normalized_authority(scheme, parts.group(2))
-    return "" if authority is None else f"{scheme}://{authority}"
+    return "" if parts is None else _origin_of(parts)
+
+
+def escaped_path(path: str) -> str:
+    """Return ``path`` as Go's ``url.URL.EscapedPath`` writes the path of a parsed URL.
+
+    A path that is already validly encoded is returned unchanged; otherwise it is decoded and
+    encoded again, escaping everything outside the path alphabet. Raises ``ValueError`` for a
+    malformed percent escape or a string that cannot be encoded as UTF-8.
+    """
+    raw = path.encode("utf-8")
+    decoded = _decoded_bytes(raw)
+    if all(byte in _PATH_VALID_ENCODED for byte in raw):
+        return path
+    return "".join(chr(byte) if byte in _PATH_UNESCAPED else f"%{byte:02X}" for byte, _ in decoded)
 
 
 def canonical_address_of(uri: str) -> str:
     """Return the canonical address of ``uri``: origin as `canonical_origin`, plus the escaped path.
 
-    Returns "" when ``uri`` has no scheme or host.
+    Returns "" when ``uri`` has no scheme or host, contains a control character, or has a path
+    with a malformed escape: the cases where Go's ``url.Parse`` fails.
     """
     trimmed = uri.rstrip("/")
-    origin = canonical_origin(trimmed)
     parts = _TARGET_PARTS.match(trimmed)
-    if not origin or parts is None:
+    if parts is None or any(ord(char) < _SPACE or ord(char) == _DELETE for char in trimmed):
         return ""
-    return origin + parts.group(3)
+    origin = _origin_of(parts)
+    try:
+        return origin + escaped_path(parts.group(3)) if origin else ""
+    except ValueError:
+        return ""
 
 
 def has_userinfo(uri: str) -> bool:
     """Return True when the authority of the absolute URL ``uri`` carries user information."""
     parts = _TARGET_PARTS.match(uri)
     return parts is not None and "@" in parts.group(2)
+
+
+def _origin_of(parts: re.Match[str]) -> str:
+    scheme = parts.group(1).lower()
+    authority = _normalized_authority(scheme, parts.group(2))
+    return "" if authority is None else f"{scheme}://{authority}"
+
+
+def _default_port(scheme: str) -> str:
+    return _HTTP_DEFAULT_PORT if scheme == "http" else _OTHER_DEFAULT_PORT
 
 
 def _normalized_authority(scheme: str, authority: str) -> str | None:
@@ -84,7 +112,7 @@ def _normalized_authority(scheme: str, authority: str) -> str | None:
     if not host or "%" in host or not host.isascii():
         return None
     host = host.lower()
-    if port in ("", _DEFAULT_PORTS.get(scheme, _DEFAULT_PORT)):
+    if port in ("", _default_port(scheme)):
         return host
     return f"{host}:{port}"
 
@@ -98,29 +126,28 @@ def _port_separator(host_port: str) -> int:
 
 def _normalized_path(raw: str) -> str | None:
     try:
-        escaped = _normalized_escapes(raw.encode("utf-8"))
-    except UnicodeEncodeError:
+        decoded = _decoded_bytes(raw.encode("utf-8"))
+    except ValueError:
         return None
-    if escaped is None:
-        return None
+    escaped = "".join(_path_byte(byte, was_escaped=was_escaped) for byte, was_escaped in decoded)
     return _remove_dot_segments(escaped) or "/"
 
 
-def _normalized_escapes(path: bytes) -> str | None:
-    normalized: list[str] = []
+def _decoded_bytes(path: bytes) -> list[tuple[int, bool]]:
+    """Return each byte of ``path`` with whether it came from a percent escape."""
+    decoded: list[tuple[int, bool]] = []
     index = 0
     while index < len(path):
-        byte = path[index]
-        if byte != _PERCENT:
-            normalized.append(_path_byte(byte, was_escaped=False))
+        if path[index] != _PERCENT:
+            decoded.append((path[index], False))
             index += 1
             continue
         digits = path[index + 1 : index + _ESCAPE_LENGTH]
         if len(digits) < _ESCAPE_LENGTH - 1 or not all(digit in _HEX_DIGITS for digit in digits):
-            return None
-        normalized.append(_path_byte(int(digits, 16), was_escaped=True))
+            raise ValueError("malformed percent escape in path")
+        decoded.append((int(digits, 16), True))
         index += _ESCAPE_LENGTH
-    return "".join(normalized)
+    return decoded
 
 
 def _path_byte(byte: int, *, was_escaped: bool) -> str:

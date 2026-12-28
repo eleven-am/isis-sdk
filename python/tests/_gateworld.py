@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from _flavors import AnyGate, AnyIssuer, Flavor
@@ -16,11 +16,24 @@ from isis_sdk import (
     Service,
     SubjectKind,
 )
+from isis_sdk._gatecore import ASSERTION_HEADER
+from isis_sdk._verify import TYPE_ASSERTION, VerifierContext
 from isis_sdk.testing import FakeIssuer
 
 ASSERTION_LIFETIME = timedelta(seconds=60)
 AUDIENCE = "https://app.example.com"
-ASSERTION_HEADER = "x-isis-assertion"
+ISSUER_URL = "https://isis.test"
+LEEWAY = timedelta(seconds=30)
+
+
+def verifier_context() -> VerifierContext:
+    """A context for core-level gate tests: RS256, 30 s of leeway and the system clock."""
+    return VerifierContext(
+        issuer_url=ISSUER_URL,
+        algorithms=("RS256",),
+        leeway=LEEWAY,
+        clock=lambda: datetime.now(UTC),
+    )
 
 
 @dataclass
@@ -87,7 +100,7 @@ def claims_for(world: World, caller: Caller, **extra: Any) -> dict[str, Any]:
 
 def sign_assertion(world: World, claims: dict[str, Any]) -> str:
     """Sign ``claims`` as an assertion with the world's current key."""
-    return world.fake.sign("isis-assertion+jwt", claims)
+    return world.fake.sign(TYPE_ASSERTION, claims)
 
 
 class _Absent:

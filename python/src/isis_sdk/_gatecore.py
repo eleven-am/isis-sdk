@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from isis_sdk._decode import DecodedClaims, caller_from, decode_claims
 from isis_sdk._effects import Remember, Steps
+from isis_sdk._registered import refused_from
 from isis_sdk._target import (
     canonical_address_of,
     canonical_origin,
@@ -13,7 +14,7 @@ from isis_sdk._target import (
     normalized_target,
     request_path,
 )
-from isis_sdk._verify import TYPE_ASSERTION, VerifierContext, refused_from, verify_token
+from isis_sdk._verify import TYPE_ASSERTION, VerifierContext, verify_token
 from isis_sdk.caller import Caller
 from isis_sdk.errors import ConfigurationError, InvalidTokenError, MalformedError, NoCredentialError
 from isis_sdk.request import Headers, IncomingRequest, first_header, header_pairs
@@ -69,7 +70,10 @@ def build_gate_core(ctx: VerifierContext, audience: str) -> GateCore:
         raise ConfigurationError(f"the gate audience {audience!r} needs a scheme and a host")
     if has_userinfo(audience):
         raise ConfigurationError("the gate audience must not carry user information")
-    return GateCore(ctx=ctx, audience=canonical_address_of(audience), origin=origin)
+    address = canonical_address_of(audience)
+    if not address:
+        raise ConfigurationError(f"the gate audience {audience!r} is not a valid URL")
+    return GateCore(ctx=ctx, audience=address, origin=origin)
 
 
 def gate_verify(core: GateCore, request: IncomingRequest) -> Steps[Caller]:
@@ -96,7 +100,7 @@ def gate_verify_optional(core: GateCore, request: IncomingRequest) -> Steps[Call
         return (yield from _verify_assertion(core, request, assertion))
     name = _identity_header_name(request.headers)
     if name is not None:
-        raise MalformedError(detail=f"{name} without an assertion")
+        raise MalformedError(f"{name} without an assertion")
     return None
 
 
@@ -110,21 +114,21 @@ def _verify_assertion(core: GateCore, request: IncomingRequest, assertion: str) 
 
 def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequest) -> None:
     if not decoded.htm or decoded.htu is None:
-        raise MalformedError(detail="the assertion needs htm and htu")
+        raise MalformedError("the assertion needs htm and htu")
     if decoded.htm != request.method:
-        raise InvalidTokenError("wrong_htm", "the assertion is for another method")
+        raise InvalidTokenError("the assertion is for another method", reason="wrong_htm")
     claimed = normalized_target(decoded.htu)
     if not claimed or claimed != normalized_target(core.origin + request_path(request.target)):
-        raise InvalidTokenError("wrong_htu", "the assertion is for another URL")
+        raise InvalidTokenError("the assertion is for another URL", reason="wrong_htu")
 
 
 def _remember_assertion(core: GateCore, decoded: DecodedClaims) -> Steps[None]:
     if not decoded.jti:
-        raise MalformedError(detail="the assertion needs a nonempty jti")
+        raise MalformedError("the assertion needs a nonempty jti")
     key = f"{REPLAY_KEY_PREFIX}\n{core.ctx.issuer_url}\n{decoded.jti}"
-    fresh = yield Remember(key, refused_from(core.ctx, decoded.exp))
+    fresh = yield Remember(key, refused_from(decoded.exp, core.ctx.leeway))
     if fresh is not True:
-        raise InvalidTokenError("replayed", "the assertion has been used before")
+        raise InvalidTokenError("the assertion has been used before", reason="replayed")
 
 
 def _identity_header_name(headers: Headers) -> str | None:
