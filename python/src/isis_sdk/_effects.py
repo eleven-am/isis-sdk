@@ -6,6 +6,7 @@ synchronously and `run_async` asynchronously.
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import datetime
@@ -72,7 +73,29 @@ def run(steps: Steps[T], keys: KeySource, replays: ReplayStore) -> T:
     Returns the generator's result. Verification errors propagate; a failing replay store is
     raised as ``ReplayUnavailableError``.
     """
-    raise NotImplementedError
+    try:
+        effect = next(steps)
+        while True:
+            effect = steps.send(_answer(effect, keys, replays))
+    except StopIteration as finished:
+        result: T = finished.value
+        return result
+    finally:
+        steps.close()
+
+
+def _answer(effect: Effect, keys: KeySource, replays: ReplayStore) -> Any:
+    match effect:
+        case HeldKeys():
+            return keys.held()
+        case RefetchKeys(observed_version):
+            return keys.refetch(observed_version)
+        case Remember(key, expires_at):
+            try:
+                return replays.remember(key, expires_at)
+            except Exception as exc:
+                raise replay_unavailable(exc) from exc
+    raise TypeError(f"unknown effect {effect!r}")
 
 
 async def run_async(
@@ -82,9 +105,34 @@ async def run_async(
 
     A synchronous replay store is called directly. Errors behave as in `run`.
     """
-    raise NotImplementedError
+    try:
+        effect = next(steps)
+        while True:
+            effect = steps.send(await _answer_async(effect, keys, replays))
+    except StopIteration as finished:
+        result: T = finished.value
+        return result
+    finally:
+        steps.close()
+
+
+async def _answer_async(
+    effect: Effect, keys: AsyncKeySource, replays: ReplayStore | AsyncReplayStore
+) -> Any:
+    match effect:
+        case HeldKeys():
+            return await keys.held()
+        case RefetchKeys(observed_version):
+            return await keys.refetch(observed_version)
+        case Remember(key, expires_at):
+            try:
+                outcome = replays.remember(key, expires_at)
+                return await outcome if inspect.isawaitable(outcome) else outcome
+            except Exception as exc:
+                raise replay_unavailable(exc) from exc
+    raise TypeError(f"unknown effect {effect!r}")
 
 
 def replay_unavailable(exc: BaseException) -> ReplayUnavailableError:
     """Return the ``ReplayUnavailableError`` that reports the replay-store failure ``exc``."""
-    raise NotImplementedError
+    return ReplayUnavailableError(detail=f"{type(exc).__name__}: {exc}")

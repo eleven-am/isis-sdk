@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from _flavors import AsyncFlavor, Flavor, SyncFlavor
+from _tokens import KeyServer, Timeline
 
 
 @pytest.fixture(scope="session")
@@ -22,3 +23,17 @@ def flavor(request: pytest.FixtureRequest) -> Iterator[Flavor]:
     chosen: Flavor = SyncFlavor() if request.param == "sync" else AsyncFlavor()
     yield chosen
     chosen.close()
+
+
+@pytest.fixture
+def timeline(monkeypatch: pytest.MonkeyPatch) -> Timeline:
+    """A controllable clock that also replaces the key cache's monotonic time source."""
+    controlled = Timeline()
+    monkeypatch.setattr("isis_sdk._keys.monotonic_seconds", lambda: controlled.monotonic)
+    return controlled
+
+
+@pytest.fixture
+def key_server() -> KeyServer:
+    """An in-memory key server publishing the first test signer's key."""
+    return KeyServer()
