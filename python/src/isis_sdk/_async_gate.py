@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from isis_sdk._gatecore import GateCore
+from isis_sdk._effects import run_async
+from isis_sdk._gatecore import GateCore, build_gate_core, gate_verify, gate_verify_optional
 from isis_sdk.caller import Caller
 from isis_sdk.request import IncomingRequest
 
@@ -23,20 +24,25 @@ class AsyncGate:
 
         Raises ``ConfigurationError`` as `Issuer.gate` does.
         """
-        raise NotImplementedError
+        self._issuer = issuer
+        self._core = build_gate_core(issuer._context, audience)
 
     @property
     def audience(self) -> str:
         """The canonical address assertions must be issued for."""
-        raise NotImplementedError
+        return self._core.audience
 
     async def verify(self, request: IncomingRequest) -> Caller:
         """Return the caller of ``request``; errors are those of `isis_sdk.Gate.verify`."""
-        raise NotImplementedError
+        return await run_async(
+            gate_verify(self._core, request), self._issuer._keys, self._issuer._replays
+        )
 
     async def verify_optional(self, request: IncomingRequest) -> Caller | None:
         """Return the caller of ``request``, or None when anonymous.
 
         Errors are those of `isis_sdk.Gate.verify_optional`.
         """
-        raise NotImplementedError
+        return await run_async(
+            gate_verify_optional(self._core, request), self._issuer._keys, self._issuer._replays
+        )

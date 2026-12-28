@@ -4,12 +4,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from isis_sdk._effects import Steps
-from isis_sdk._verify import VerifierContext
+from isis_sdk._decode import DecodedClaims, caller_from, decode_claims
+from isis_sdk._effects import Remember, Steps
+from isis_sdk._target import (
+    canonical_address_of,
+    canonical_origin,
+    has_userinfo,
+    normalized_target,
+    request_path,
+)
+from isis_sdk._verify import TYPE_ASSERTION, VerifierContext, refused_from, verify_token
 from isis_sdk.caller import Caller
-from isis_sdk.request import IncomingRequest
+from isis_sdk.errors import ConfigurationError, InvalidTokenError, MalformedError, NoCredentialError
+from isis_sdk.request import Headers, IncomingRequest, first_header, header_pairs
 
 ASSERTION_HEADER = "x-isis-assertion"
+REPLAY_KEY_PREFIX = "assertion"
 
 IDENTITY_HEADERS = frozenset(
     {
@@ -52,7 +62,14 @@ def build_gate_core(ctx: VerifierContext, audience: str) -> GateCore:
     Raises ``ConfigurationError`` when ``audience`` is empty, has no scheme or host, or carries user
     information.
     """
-    raise NotImplementedError
+    if not audience:
+        raise ConfigurationError("a gate needs the audience its assertions carry")
+    origin = canonical_origin(audience)
+    if not origin:
+        raise ConfigurationError(f"the gate audience {audience!r} needs a scheme and a host")
+    if has_userinfo(audience):
+        raise ConfigurationError("the gate audience must not carry user information")
+    return GateCore(ctx=ctx, audience=canonical_address_of(audience), origin=origin)
 
 
 def gate_verify(core: GateCore, request: IncomingRequest) -> Steps[Caller]:
@@ -62,7 +79,10 @@ def gate_verify(core: GateCore, request: IncomingRequest) -> Steps[Caller]:
     invalid claims, ``InvalidTokenError`` for a wrong method, wrong URL or replay, and
     ``ReplayUnavailableError`` when the replay store fails.
     """
-    raise NotImplementedError
+    assertion = first_header(request.headers, ASSERTION_HEADER)
+    if not assertion:
+        raise NoCredentialError
+    return (yield from _verify_assertion(core, request, assertion))
 
 
 def gate_verify_optional(core: GateCore, request: IncomingRequest) -> Steps[Caller | None]:
@@ -71,4 +91,45 @@ def gate_verify_optional(core: GateCore, request: IncomingRequest) -> Steps[Call
     A request without an assertion is anonymous. It raises ``MalformedError`` when it carries a
     header of `IDENTITY_HEADERS` (underscores read as hyphens) with a non-empty value.
     """
-    raise NotImplementedError
+    assertion = first_header(request.headers, ASSERTION_HEADER)
+    if assertion:
+        return (yield from _verify_assertion(core, request, assertion))
+    name = _identity_header_name(request.headers)
+    if name is not None:
+        raise MalformedError(detail=f"{name} without an assertion")
+    return None
+
+
+def _verify_assertion(core: GateCore, request: IncomingRequest, assertion: str) -> Steps[Caller]:
+    payload = yield from verify_token(core.ctx, assertion, core.audience, TYPE_ASSERTION)
+    decoded = decode_claims(payload)
+    _check_binding(core, decoded, request)
+    yield from _remember_assertion(core, decoded)
+    return caller_from(decoded, None)
+
+
+def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequest) -> None:
+    if not decoded.htm or decoded.htu is None:
+        raise MalformedError(detail="the assertion needs htm and htu")
+    if decoded.htm != request.method:
+        raise InvalidTokenError("wrong_htm", "the assertion is for another method")
+    claimed = normalized_target(decoded.htu)
+    if not claimed or claimed != normalized_target(core.origin + request_path(request.target)):
+        raise InvalidTokenError("wrong_htu", "the assertion is for another URL")
+
+
+def _remember_assertion(core: GateCore, decoded: DecodedClaims) -> Steps[None]:
+    if not decoded.jti:
+        raise MalformedError(detail="the assertion needs a nonempty jti")
+    key = f"{REPLAY_KEY_PREFIX}\n{core.ctx.issuer_url}\n{decoded.jti}"
+    fresh = yield Remember(key, refused_from(core.ctx, decoded.exp))
+    if fresh is not True:
+        raise InvalidTokenError("replayed", "the assertion has been used before")
+
+
+def _identity_header_name(headers: Headers) -> str | None:
+    for name, value in header_pairs(headers):
+        normalised = name.lower().replace("_", "-")
+        if normalised in IDENTITY_HEADERS and value:
+            return normalised
+    return None
