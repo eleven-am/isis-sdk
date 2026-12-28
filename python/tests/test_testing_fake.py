@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from _flavors import Flavor
-from _tokens import Timeline
+from _tokens import Timeline, signer
 from _vectors import payload_of
 from isis_sdk import (
     Caller,
@@ -189,3 +189,25 @@ def test_options_apply_overrides_after_the_fake_settings() -> None:
     assert options.leeway == timedelta(0)
     assert options.fetcher is not None
     assert options.clock is not None
+
+
+def test_a_naive_auth_time_is_refused() -> None:
+    fake = FakeIssuer()
+
+    with pytest.raises(ValueError, match="timezone-aware"):
+        fake.access_token(RESOURCE, PERSON, auth_time=datetime(2026, 1, 1, 12, 0))
+
+
+def test_the_given_signers_are_the_published_keys() -> None:
+    first, second = signer("key-1"), signer("key-2")
+    fake = FakeIssuer(signers=[first, second])
+
+    assert [key["kid"] for key in fake.jwks()["keys"]] == ["key-1", "key-2"]
+    assert payload_of(fake.access_token(RESOURCE, PERSON))["iss"] == fake.url
+
+
+def test_a_fixed_key_set_body_replaces_the_generated_one() -> None:
+    fake = FakeIssuer()
+    fake.jwks_body = b"<html>"
+
+    assert fake.fetcher()(fake.jwks_uri).body == b"<html>"

@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from isis_sdk import Caller, Credential, Person, Service, SubjectKind
+from isis_sdk import Caller, Credential, DiscoveryError, Person, Service, SubjectKind
 from isis_sdk.aio import AsyncIssuer
 from isis_sdk.testing import FakeIssuer
 
@@ -200,3 +200,96 @@ def test_hook_binds_the_assertion_to_the_request_path(
         runner.run(example.user_api_key_auth(litellm_request(token), ""))
 
     assert refusal.value.code == "401"
+
+
+class CountingDiscovery:
+    """Stands in for ``AsyncIssuer``: counts discoveries and fails the first ``failures``."""
+
+    def __init__(self, fake: FakeIssuer, failures: int = 0) -> None:
+        self.fake, self.failures = fake, failures
+        self.calls = 0
+        self.running = 0
+        self.most_running = 0
+
+    async def discover(self, issuer_url: str) -> AsyncIssuer:
+        """Discover the fake issuer after yielding, so concurrent callers overlap."""
+        self.calls += 1
+        self.running += 1
+        self.most_running = max(self.most_running, self.running)
+        try:
+            await asyncio.sleep(0.01)
+            if self.calls <= self.failures:
+                raise DiscoveryError("the discovery request failed")
+            return await AsyncIssuer.discover(issuer_url, self.fake.options())
+        finally:
+            self.running -= 1
+
+
+@pytest.fixture
+def environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set the two variables the example reads."""
+    monkeypatch.setenv("ISIS_ISSUER", "https://isis.test")
+    monkeypatch.setenv("ISIS_PUBLIC_ORIGIN", AUDIENCE)
+
+
+def request_for(fake: FakeIssuer) -> SimpleNamespace:
+    """A request carrying a valid assertion from ``fake``."""
+    token = fake.assertion_bound_to(
+        AUDIENCE, service_caller(), "POST", AUDIENCE + "/chat/completions"
+    )
+    return litellm_request(token)
+
+
+@pytest.mark.usefixtures("environment")
+def test_failed_discovery_answers_503_and_the_next_request_retries(
+    example: ModuleType, runner: asyncio.Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeIssuer()
+    discovery = CountingDiscovery(fake, failures=1)
+    monkeypatch.setattr(example, "AsyncIssuer", discovery)
+
+    with pytest.raises(StandInProxyException) as outage:
+        runner.run(example.user_api_key_auth(request_for(fake), ""))
+    auth = runner.run(example.user_api_key_auth(request_for(fake), ""))
+
+    assert (outage.value.code, outage.value.message) == ("503", "isis is unavailable: discovery")
+    assert auth.fields["user_id"] == "svc-1"
+    assert discovery.calls == 2
+
+
+@pytest.mark.parametrize("missing", ["ISIS_ISSUER", "ISIS_PUBLIC_ORIGIN"])
+@pytest.mark.usefixtures("environment")
+def test_a_missing_variable_answers_503_naming_it(
+    example: ModuleType, runner: asyncio.Runner, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    monkeypatch.delenv(missing)
+
+    with pytest.raises(StandInProxyException) as outage:
+        runner.run(example.user_api_key_auth(request_for(FakeIssuer()), ""))
+
+    assert (outage.value.code, outage.value.message) == (
+        "503",
+        f"isis is not configured: {missing} is not set",
+    )
+
+
+@pytest.mark.parametrize("failures", [0, 3])
+@pytest.mark.usefixtures("environment")
+def test_concurrent_first_requests_discover_one_at_a_time(
+    example: ModuleType, runner: asyncio.Runner, monkeypatch: pytest.MonkeyPatch, failures: int
+) -> None:
+    fake = FakeIssuer()
+    discovery = CountingDiscovery(fake, failures=failures)
+    monkeypatch.setattr(example, "AsyncIssuer", discovery)
+
+    async def burst() -> list[object]:
+        calls = [example.user_api_key_auth(request_for(fake), "") for _ in range(5)]
+        outcomes: list[object] = await asyncio.gather(*calls, return_exceptions=True)
+        return outcomes
+
+    outcomes = runner.run(burst())
+
+    assert discovery.most_running == 1, "two discoveries ran at once"
+    refused = [outcome for outcome in outcomes if isinstance(outcome, StandInProxyException)]
+    assert len(refused) == failures
+    assert discovery.calls == (failures + 1 if failures else 1)

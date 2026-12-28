@@ -2,30 +2,29 @@
 
 from __future__ import annotations
 
-import base64
 import json
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from _flavors import AnyGate, AnyResource, Flavor
+from _tokens import signer
 from isis_sdk import (
     Caller,
     Credential,
-    FetchResponse,
     IssuerOptions,
     MemoryReplayStore,
     Person,
     Service,
     SubjectKind,
 )
+from isis_sdk._jws import decode_segment
+from isis_sdk.testing import FakeIssuer
 
 SPEC_DIR = Path(__file__).resolve().parents[2] / "spec"
 VECTOR_DIR = SPEC_DIR / "vectors" / "v1"
 VECTOR_ISSUER = "https://auth.example.test"
-HTTP_OK = 200
-HTTP_NOT_FOUND = 404
 
 
 def read_document(name: str) -> Any:
@@ -56,51 +55,32 @@ def parse_instant(text: str) -> datetime:
 
 def payload_of(token: str) -> dict[str, Any]:
     """Return the claims of a compact JWT without verifying it."""
-    segment = token.split(".")[1]
-    decoded = base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
-    claims: dict[str, Any] = json.loads(decoded)
+    claims: dict[str, Any] = json.loads(decode_segment(token.split(".")[1]))
     return claims
 
 
-@dataclass
-class StaticIssuer:
-    """Serves the vector issuer's discovery document and ``jwks.json``, counting key downloads."""
-
-    jwks_fetches: int = 0
-
-    def __call__(self, url: str) -> FetchResponse:
-        """Answer a discovery or key request; anything else is a 404."""
-        if url == VECTOR_ISSUER + "/.well-known/openid-configuration":
-            document = {
-                "issuer": VECTOR_ISSUER,
-                "jwks_uri": VECTOR_ISSUER + "/jwks.json",
-                "token_endpoint": VECTOR_ISSUER + "/oauth2/token",
-                "authorization_endpoint": VECTOR_ISSUER + "/oauth2/authorize",
-            }
-            return FetchResponse(HTTP_OK, json.dumps(document).encode())
-        if url == VECTOR_ISSUER + "/jwks.json":
-            self.jwks_fetches += 1
-            return FetchResponse(HTTP_OK, (VECTOR_DIR / "jwks.json").read_bytes())
-        return FetchResponse(HTTP_NOT_FOUND, b"")
+def vector_issuer(moment: datetime) -> FakeIssuer:
+    """Return the vector issuer, serving ``jwks.json`` and reading time as ``moment``."""
+    issuer = FakeIssuer(url=VECTOR_ISSUER, clock=lambda: moment, signers=[signer("vectors")])
+    issuer.jwks_body = (VECTOR_DIR / "jwks.json").read_bytes()
+    return issuer
 
 
-def options_at(moment: datetime, fetcher: StaticIssuer) -> IssuerOptions:
-    """Return options that serve the vector issuer, read time as ``moment`` and replay in memory."""
-    return IssuerOptions(
-        fetcher=fetcher, clock=lambda: moment, replay_store=MemoryReplayStore(clock=lambda: moment)
-    )
+def options_at(moment: datetime, issuer: FakeIssuer) -> IssuerOptions:
+    """Return options that serve ``issuer``, read time as ``moment`` and keep replays in memory."""
+    return issuer.options(replay_store=MemoryReplayStore(clock=lambda: moment))
 
 
-def gate_at(flavor: Flavor, moment: datetime, audience: str) -> tuple[AnyGate, StaticIssuer]:
-    """Return a gate for ``audience`` on the vector issuer at ``moment``, and its key server."""
-    fetcher = StaticIssuer()
-    issuer = flavor.discover(VECTOR_ISSUER, options_at(moment, fetcher))
-    return flavor.gate(issuer, audience), fetcher
+def gate_at(flavor: Flavor, moment: datetime, audience: str) -> tuple[AnyGate, FakeIssuer]:
+    """Return a gate for ``audience`` on the vector issuer at ``moment``, and that issuer."""
+    server = vector_issuer(moment)
+    issuer = flavor.discover(VECTOR_ISSUER, options_at(moment, server))
+    return flavor.gate(issuer, audience), server
 
 
 def resource_at(flavor: Flavor, moment: datetime, uri: str) -> AnyResource:
     """Return a resource verifier for ``uri`` on the vector issuer at ``moment``."""
-    issuer = flavor.discover(VECTOR_ISSUER, options_at(moment, StaticIssuer()))
+    issuer = flavor.discover(VECTOR_ISSUER, options_at(moment, vector_issuer(moment)))
     return flavor.resource(issuer, uri)
 
 

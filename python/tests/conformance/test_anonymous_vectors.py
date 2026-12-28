@@ -43,8 +43,11 @@ def test_each_identity_header_without_an_assertion_is_refused(flavor: Flavor, na
             flavor.verify_optional(gate, IncomingRequest("GET", url, {spelling: "value"}))
 
 
-def test_every_identity_header_of_the_vector_is_known_to_the_gate() -> None:
+def test_the_gate_knows_exactly_the_identity_headers_of_the_vector() -> None:
     names = set(ANONYMOUS["identity_header_names"])
 
     assert names, "anonymous.json lists no identity header names"
-    assert names <= IDENTITY_HEADERS, f"unknown to the gate: {sorted(names - IDENTITY_HEADERS)}"
+    assert set(IDENTITY_HEADERS) == names, (
+        f"unknown to the gate: {sorted(names - set(IDENTITY_HEADERS))}, "
+        f"not in the vector: {sorted(set(IDENTITY_HEADERS) - names)}"
+    )

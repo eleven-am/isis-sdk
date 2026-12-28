@@ -45,9 +45,22 @@ OUT_OF_SCOPE = {
 DIRECTORIES = sorted(set(IN_SCOPE) | set(OUT_OF_SCOPE))
 
 
+def files_below(root: Path) -> set[str]:
+    """Return the paths of every file under ``root``, nested directories included."""
+    return {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
+
+
+def test_a_file_in_a_nested_directory_is_seen(tmp_path: Path) -> None:
+    (tmp_path / "extra").mkdir()
+    (tmp_path / "extra" / "new.json").write_text("{}")
+    (tmp_path / "known.json").write_text("{}")
+
+    assert files_below(tmp_path) == {"extra/new.json", "known.json"}
+
+
 @pytest.mark.parametrize("directory", DIRECTORIES)
 def test_every_vector_file_is_classified(spec_dir: Path, directory: str) -> None:
-    present = {path.name for path in (spec_dir / directory).iterdir() if path.is_file()}
+    present = files_below(spec_dir / directory)
     classified = IN_SCOPE.get(directory, set()) | OUT_OF_SCOPE.get(directory, set())
 
     assert present == classified, (
