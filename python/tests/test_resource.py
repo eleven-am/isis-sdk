@@ -272,8 +272,8 @@ def test_resource_refuses_an_identity_token(flavor: Flavor) -> None:
 def test_resource_does_not_consume_the_token_id(flavor: Flavor) -> None:
     world = World(flavor)
     authorization = f"Bearer {world.token()}"
-    assert world.verify(authorization).token_id == "t-1"  # noqa: S105
-    assert world.verify(authorization).token_id == "t-1"  # noqa: S105
+    assert world.verify(authorization).token_id == "t-1"  # noqa: S105 - a token ID, not a password
+    assert world.verify(authorization).token_id == "t-1"  # noqa: S105 - a token ID, not a password
 
 
 def test_resource_rejects_a_uri_without_a_host(flavor: Flavor) -> None:

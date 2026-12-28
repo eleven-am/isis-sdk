@@ -11,7 +11,6 @@ from isis_sdk._effects import HeldKeys, RefetchKeys, Steps
 from isis_sdk._jws import ParsedJWS, parse_compact, require_type
 from isis_sdk._keys import KeySnapshot
 from isis_sdk._registered import Expectation, check_registered, parse_payload, registered_claims
-from isis_sdk._registered import refused_from as registered_refused_from
 from isis_sdk.errors import SignatureError
 
 TYPE_ASSERTION = "isis-assertion+jwt"
@@ -58,8 +57,3 @@ def _verified_payload(parsed: ParsedJWS) -> Steps[bytes]:
         if refetched.version == held.version:
             raise
         return refetched.verify(parsed)
-
-
-def refused_from(ctx: VerifierContext, expires_at: int) -> datetime:
-    """Return the instant from which a token expiring at ``expires_at`` is refused."""
-    return registered_refused_from(expires_at, ctx.leeway)

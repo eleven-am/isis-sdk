@@ -112,7 +112,7 @@ def test_concurrent_threads_share_one_download_and_all_see_the_rotated_key(
 ) -> None:
     flavor = sync_flavor
     issuer, server, gate = aged_issuer(flavor, timeline)
-    server.rotate(KEY_2)
+    server.publish_only(KEY_2)
     entered = threading.Condition()
     arrivals: list[int] = []
     real_refetch = issuer._keys.refetch

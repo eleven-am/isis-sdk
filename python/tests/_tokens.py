@@ -17,7 +17,6 @@ from isis_sdk._effects import run, run_async
 from isis_sdk._jws import encode_segment
 from isis_sdk._verify import TYPE_ASSERTION, verify_token
 from isis_sdk.aio import AsyncIssuer
-from isis_sdk.fetch import HTTP_OK
 from isis_sdk.issuer import Issuer
 from isis_sdk.options import discovery_url
 from isis_sdk.testing import FakeIssuer
@@ -104,15 +103,7 @@ class KeyServer(FakeIssuer):
         """Return the discovery document, naming ``discovery_issuer`` as the issuer."""
         return super().discovery_document() | {"issuer": self.discovery_issuer}
 
-    def fail(self, status: int | None) -> None:
-        """Make key downloads answer ``status``, or raise ``OSError`` when it is None."""
-        self.fail_jwks(status)
-
-    def recover(self) -> None:
-        """Make key downloads succeed again."""
-        self.fail_jwks(HTTP_OK)
-
-    def rotate(self, new_signer: Signer) -> None:
+    def publish_only(self, new_signer: Signer) -> None:
         """Publish only ``new_signer``'s key from now on."""
         self._keys = [new_signer]
 

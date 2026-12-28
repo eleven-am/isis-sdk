@@ -155,11 +155,11 @@ def test_jwks_outage_fails_closed_then_recovers_after_the_refetch_interval(
 ) -> None:
     fake = FakeIssuer()
     gate = flavor.gate(flavor.issuer(fake.metadata(), fake.options()), ORIGIN)
-    fake.fail_jwks(None)
+    fake.go_offline()
 
     with pytest.raises(KeysUnavailableError):
         flavor.verify(gate, request_with(fake.assertion_for(ORIGIN, PERSON)))
-    fake.fail_jwks(200)
+    fake.restore_jwks()
     timeline.advance(KEY_REFETCH_INTERVAL)
 
     assert flavor.verify(gate, request_with(fake.assertion_for(ORIGIN, PERSON))).subject == "user-1"

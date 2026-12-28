@@ -18,7 +18,7 @@ DEFAULT_URL = "https://isis.test"
 ASSERTION_LIFETIME = timedelta(seconds=60)
 ACCESS_TOKEN_LIFETIME = timedelta(hours=1)
 ASSERTION_TYPE = "isis-assertion+jwt"
-ACCESS_TOKEN_TYPE = "at+jwt"  # noqa: S105
+ACCESS_TOKEN_TYPE = "at+jwt"  # noqa: S105 - a JWT type, not a password
 HTTP_NOT_FOUND = 404
 
 
@@ -93,12 +93,17 @@ class FakeIssuer:
 
         return fetch
 
-    def fail_jwks(self, status: int | None) -> None:
-        """Make key downloads answer ``status``, or raise ``OSError`` when None.
-
-        Passing 200 restores normal service.
-        """
+    def fail_jwks(self, status: int) -> None:
+        """Make key downloads answer the HTTP ``status`` until ``restore_jwks`` is called."""
         self._jwks_status = status
+
+    def go_offline(self) -> None:
+        """Make key downloads raise ``OSError``, like an unreachable isis, until restored."""
+        self._jwks_status = None
+
+    def restore_jwks(self) -> None:
+        """Make key downloads succeed again."""
+        self._jwks_status = HTTP_OK
 
     def rotate_key(self) -> None:
         """Replace the signing key with a new one, as isis does when it rotates keys.

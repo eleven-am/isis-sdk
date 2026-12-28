@@ -117,7 +117,7 @@ def test_rotated_key_is_picked_up_by_one_reload(
 ) -> None:
     issuer = build_issuer(flavor, key_server, timeline)
     flavor.ready(issuer)
-    key_server.rotate(KEY_2)
+    key_server.publish_only(KEY_2)
     timeline.advance(REFETCH)
     assert verify_raw(flavor, issuer, mint(KEY_2, HOUR_CLAIMS))["sub"] == "user-1"
     assert key_server.jwks_fetches == 2
@@ -128,7 +128,7 @@ def test_rotation_is_not_visible_until_the_refetch_interval_has_passed(
 ) -> None:
     issuer = build_issuer(flavor, key_server, timeline)
     flavor.ready(issuer)
-    key_server.rotate(KEY_2)
+    key_server.publish_only(KEY_2)
     timeline.advance(REFETCH - SECOND)
     assert reason_of(flavor, issuer, mint(KEY_2, HOUR_CLAIMS)) == "unknown_kid"
     timeline.advance(SECOND)
@@ -165,7 +165,7 @@ def test_failed_reload_for_an_unknown_kid_means_keys_unavailable(
     issuer = build_issuer(flavor, key_server, timeline)
     flavor.ready(issuer)
     timeline.advance(REFETCH)
-    key_server.fail(503)
+    key_server.fail_jwks(503)
     with pytest.raises(KeysUnavailableError) as caught:
         verify_raw(flavor, issuer, mint(KEY_2, HOUR_CLAIMS))
     assert status_for(caught.value) == 503
@@ -176,7 +176,7 @@ def test_stale_keys_keep_verifying_during_an_outage(
 ) -> None:
     issuer = build_issuer(flavor, key_server, timeline)
     flavor.ready(issuer)
-    key_server.fail(None)
+    key_server.go_offline()
     timeline.advance(timedelta(minutes=6))
     assert verify_raw(flavor, issuer, valid_token())["sub"] == "user-1"
     assert key_server.jwks_fetches == 2
@@ -187,7 +187,7 @@ def test_keys_expire_ten_minutes_after_the_last_successful_load(
 ) -> None:
     issuer = build_issuer(flavor, key_server, timeline)
     flavor.ready(issuer)
-    key_server.fail(503)
+    key_server.fail_jwks(503)
     timeline.advance(timedelta(minutes=10) - SECOND)
     assert verify_raw(flavor, issuer, valid_token())["sub"] == "user-1"
     timeline.advance(SECOND)
@@ -200,11 +200,11 @@ def test_verification_resumes_when_the_issuer_recovers_after_expiry(
 ) -> None:
     issuer = build_issuer(flavor, key_server, timeline)
     flavor.ready(issuer)
-    key_server.fail(503)
+    key_server.fail_jwks(503)
     timeline.advance(timedelta(minutes=11))
     with pytest.raises(KeysUnavailableError):
         verify_raw(flavor, issuer, valid_token())
-    key_server.recover()
+    key_server.restore_jwks()
     timeline.advance(REFETCH)
     assert verify_raw(flavor, issuer, valid_token())["sub"] == "user-1"
 
@@ -214,7 +214,7 @@ def test_outage_retries_are_rate_limited(
 ) -> None:
     issuer = build_issuer(flavor, key_server, timeline)
     flavor.ready(issuer)
-    key_server.fail(503)
+    key_server.fail_jwks(503)
     timeline.advance(FRESH)
     for _ in range(4):
         verify_raw(flavor, issuer, valid_token())
@@ -232,8 +232,8 @@ def failing_not_json(server: KeyServer) -> None:
 @pytest.mark.parametrize(
     "break_server",
     [
-        lambda server: server.fail(503),
-        lambda server: server.fail(None),
+        lambda server: server.fail_jwks(503),
+        lambda server: server.go_offline(),
         failing_empty_set,
         failing_not_json,
     ],
@@ -252,7 +252,7 @@ def test_keys_that_cannot_be_loaded_at_first_fail_closed_and_are_retried_later(
         verify_raw(flavor, issuer, valid_token())
     assert key_server.jwks_fetches == 1
     key_server.jwks_body = None
-    key_server.recover()
+    key_server.restore_jwks()
     timeline.advance(REFETCH)
     assert verify_raw(flavor, issuer, valid_token())["sub"] == "user-1"
 

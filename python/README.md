@@ -158,7 +158,7 @@ assertion = fake.assertion_bound_to(
 )
 ```
 
-`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller)` mints an `at+jwt`. `fail_jwks(status)` makes key downloads answer `status`, or raise `OSError` for `None`, and `fail_jwks(200)` restores them. `auth_time` must be timezone-aware; a naive datetime raises `ValueError`. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
+`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller)` mints an `at+jwt`. `fail_jwks(status)` makes key downloads answer `status`, `go_offline()` makes them raise `OSError` as an unreachable isis does, and `restore_jwks()` restores them. `auth_time` must be timezone-aware; a naive datetime raises `ValueError`. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
 
 ## Differences from Go
 
