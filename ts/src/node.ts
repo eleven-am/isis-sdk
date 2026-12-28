@@ -129,7 +129,7 @@ function varyOnWriteHead(response: ServerResponse): void {
 }
 
 /**
- * The `Vary` lines of a `writeHead` headers argument (an object or a flat name, value array), and
+ * The `Vary` lines of a `writeHead` headers argument (an object, a flat name, value array, or an array of [name, value] pairs), and
  * the rest of it. An undefined `Vary` value stays in the rest exactly as given, so Node rejects it
  * as it would without the gate; any other value, null included, is listed as its string form.
  */
@@ -139,7 +139,7 @@ function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
   const isListable = (value: unknown): value is string | number | string[] | null =>
     value !== undefined;
   if (Array.isArray(headers)) {
-    const pairs = headers as unknown[];
+    const pairs = namesAndValues(headers as unknown[]);
     const kept: unknown[] = [];
     for (let at = 0; at < pairs.length; at += 2) {
       if (isVary(pairs[at]) && isListable(pairs[at + 1])) {
@@ -162,6 +162,17 @@ function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
     return { listed, kept };
   }
   return { listed, kept: headers };
+}
+
+/**
+ * The flat name, value list of a `writeHead` array. Node accepts it flat or as `[name, value]`
+ * pairs, but rejects pairs once the response has headers, which the gate always gives it, so
+ * pairs are flattened.
+ */
+function namesAndValues(headers: unknown[]): unknown[] {
+  return Array.isArray(headers[0])
+    ? headers.flatMap((pair) => [(pair as unknown[])[0], (pair as unknown[])[1]])
+    : headers;
 }
 
 function writeRefusal(response: ServerResponse, refusal: Refusal): void {

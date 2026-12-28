@@ -223,7 +223,10 @@ export class Gate {
    * assertion, or `undefined` for an anonymous request (see `verifyOptional`); a failure is
    * answered as `protect` answers it. Every response, refusals included, carries
    * `Vary: Cookie, Authorization`, merged with any `Vary` the handler sets. A response the
-   * runtime cannot rebuild (such as a 101 upgrade) passes through unchanged.
+   * runtime cannot rebuild (such as a 101 upgrade) passes through unchanged. A response with
+   * immutable headers (one returned by `fetch`) is rebuilt with its status, headers and body, but
+   * the copy has no `url` and `redirected`, which only the runtime can set: record them before
+   * returning the upstream response.
    */
   protectOptional(
     handler: OptionalGateHandler,

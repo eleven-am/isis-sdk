@@ -96,6 +96,30 @@ describe('protectOptional Vary', () => {
     expect([response.status, response.headers.get('vary')]).toEqual([302, 'Cookie, Authorization']);
   });
 
+  test('a response from fetch keeps status, headers and body, but not url or redirected', async () => {
+    const { gate } = await world();
+    const upstream = createServer((request, response) => {
+      if (request.url === '/old') {
+        response.writeHead(302, { location: '/new' }).end();
+        return;
+      }
+      response.writeHead(200, { vary: 'Origin', 'x-other': 'kept' }).end('upstream body');
+    });
+    servers.push(upstream);
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    const origin = `http://127.0.0.1:${String((upstream.address() as AddressInfo).port)}`;
+    const fetched = await fetch(`${origin}/old`);
+    expect([fetched.url, fetched.redirected]).toEqual([`${origin}/new`, true]);
+    const response = await gate.protectOptional(() => fetched)(gateRequest(''));
+    expect([
+      response.status,
+      response.headers.get('vary'),
+      response.headers.get('x-other'),
+      await response.text(),
+    ]).toEqual([200, 'Origin, Cookie, Authorization', 'kept', 'upstream body']);
+    expect([response.url, response.redirected]).toEqual(['', false]);
+  });
+
   test('passes through a response the runtime cannot rebuild', async () => {
     const { gate } = await world();
     const upgrade = Response.error();
@@ -126,6 +150,50 @@ async function serveOptional(
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return { fake, base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` };
+}
+
+interface Outcome {
+  status: number;
+  vary: string | null;
+  other: string | null;
+  body: string;
+}
+
+/** What a client sees from the application's response, served without and with the gate. */
+async function outcomeWithAndWithoutGate(
+  application: (response: ServerResponse) => void,
+): Promise<{ withoutGate: Outcome; withGate: Outcome }> {
+  const attempt = (response: ServerResponse) => {
+    try {
+      application(response);
+    } catch (error) {
+      response.statusCode = 500;
+      response.end((error as NodeJS.ErrnoException).code);
+    }
+  };
+  const plain = createServer((_request, response) => {
+    attempt(response);
+  });
+  servers.push(plain);
+  await new Promise<void>((resolve) => plain.listen(0, '127.0.0.1', resolve));
+  const { base } = await serveOptional((_request, response) => {
+    attempt(response);
+  });
+  const outcomeOf = async (url: string): Promise<Outcome> => {
+    const reply = await fetch(url);
+    return {
+      status: reply.status,
+      vary: reply.headers.get('vary'),
+      other: reply.headers.get('x-other'),
+      body: await reply.text(),
+    };
+  };
+  return {
+    withoutGate: await outcomeOf(
+      `http://127.0.0.1:${String((plain.address() as AddressInfo).port)}`,
+    ),
+    withGate: await outcomeOf(base),
+  };
 }
 
 describe('optionalGateMiddleware Vary', () => {
@@ -221,6 +289,44 @@ describe('optionalGateMiddleware Vary', () => {
     });
     const reply = await fetch(base);
     expect([reply.status, reply.headers.get('vary')]).toEqual([200, 'null, Cookie, Authorization']);
+  });
+
+  test('keeps the credential names when a flat writeHead array has a null Vary', async () => {
+    const { base } = await serveOptional((_request, response) => {
+      response.writeHead(200, ['Vary', null] as unknown as string[]);
+      response.end('ok');
+    });
+    const reply = await fetch(base);
+    expect([reply.status, reply.headers.get('vary')]).toEqual([200, 'null, Cookie, Authorization']);
+  });
+
+  test('leaves an undefined Vary in a flat writeHead array to Node, as without the gate', async () => {
+    const outcome = await outcomeWithAndWithoutGate((response) => {
+      response.writeHead(200, ['Vary', undefined] as unknown as string[]);
+      response.end('ok');
+    });
+    expect([outcome.withGate.status, outcome.withGate.body]).toEqual([
+      outcome.withoutGate.status,
+      outcome.withoutGate.body,
+    ]);
+    expect(outcome.withGate.vary).toBe('Cookie, Authorization');
+  });
+
+  test('reads an array of [name, value] pairs as Node does, merging into its Vary', async () => {
+    const outcome = await outcomeWithAndWithoutGate((response) => {
+      response.writeHead(200, [
+        ['Vary', 'Origin'],
+        ['X-Other', 'kept'],
+      ]);
+      response.end('ok');
+    });
+    expect(outcome.withoutGate).toMatchObject({ status: 200, vary: 'Origin', other: 'kept' });
+    expect(outcome.withGate).toEqual({
+      status: 200,
+      vary: 'Origin, Cookie, Authorization',
+      other: 'kept',
+      body: 'ok',
+    });
   });
 
   test('still exposes the caller to the application', async () => {

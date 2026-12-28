@@ -229,7 +229,7 @@ For a resource that isis serves to anyone (an anonymous-access resource), the ga
 
 - An absent or empty assertion is anonymous. A present assertion is verified exactly as `verify` does, so an invalid, expired, replayed or mis-bound one is refused (401) and never downgraded to anonymous.
 - A request with no assertion but a non-empty identity header (the closed list in `spec/vectors/v1/anonymous.json`; the `x-isis-vary` hint is not one) is refused with `InvalidTokenError` (`malformed`), because the gate would have sent the assertion with them. `trustedProxies` is checked first.
-- Every response, refusals included, carries `Vary: Cookie, Authorization`, merged with any `Vary` the handler sets (Node: at `writeHead`). A response the runtime cannot rebuild, such as a 101 upgrade, passes through unchanged.
+- Every response, refusals included, carries `Vary: Cookie, Authorization`, merged with any `Vary` the handler sets (Node: at `writeHead`). A response the runtime cannot rebuild, such as a 101 upgrade, passes through unchanged. A response with immutable headers, such as one returned by `fetch`, is rebuilt with its status, headers and body, but the copy has an empty `url` and `redirected` false, which only the runtime can set; record them before returning the upstream response.
 - The application still owes the rest: mark responses that differ by caller `Cache-Control: private`, and refuse anonymous writes yourself.
 
 ### What the isis gate answers, and browser clients
