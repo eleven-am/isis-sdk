@@ -6,19 +6,24 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
 
 // bareWriter is a ResponseWriter with no optional capability: it cannot flush, hijack or push.
 type bareWriter struct {
-	header http.Header
-	status int
+	header   http.Header
+	status   int
+	sentVary []string
 }
 
 func (writer *bareWriter) Header() http.Header            { return writer.header }
 func (writer *bareWriter) Write(body []byte) (int, error) { return len(body), nil }
-func (writer *bareWriter) WriteHeader(status int)         { writer.status = status }
+func (writer *bareWriter) WriteHeader(status int) {
+	writer.status = status
+	writer.sentVary = slices.Clone(writer.header.Values("Vary"))
+}
 
 // hijackingWriter is a bareWriter that can also hand over its connection.
 type hijackingWriter struct {
@@ -60,6 +65,20 @@ func TestOptionalMiddlewareDoesNotClaimToFlushWhenTheServerCannot(t *testing.T) 
 	handler.ServeHTTP(underlying, gateRequest(""))
 	if !errors.Is(got, http.ErrNotSupported) {
 		t.Fatalf("ResponseController.Flush = %v, want ErrNotSupported", got)
+	}
+}
+
+func TestOptionalMiddlewareStillMergesVaryAfterAFlushTheServerCannotDo(t *testing.T) {
+	w := newWorld(t)
+	underlying := &bareWriter{header: http.Header{}}
+	handler := gateOf(t, w.issuer, origin).OptionalMiddleware(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		_ = http.NewResponseController(response).Flush()
+		response.Header().Set("Vary", "Accept-Language")
+		response.WriteHeader(http.StatusOK)
+	}))
+	handler.ServeHTTP(underlying, gateRequest(""))
+	if got := strings.Join(underlying.sentVary, "|"); got != "Accept-Language, Cookie, Authorization" {
+		t.Fatalf("sent Vary %q after a failed flush, want Accept-Language, Cookie, Authorization", got)
 	}
 }
 

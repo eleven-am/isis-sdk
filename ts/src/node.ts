@@ -130,14 +130,14 @@ function varyOnWriteHead(response: ServerResponse): void {
 
 /**
  * The `Vary` lines of a `writeHead` headers argument (an object or a flat name, value array), and
- * the rest of it. A `Vary` value that is undefined or null stays in the rest exactly as given, so
- * Node treats it as it would without the gate.
+ * the rest of it. An undefined `Vary` value stays in the rest exactly as given, so Node rejects it
+ * as it would without the gate; any other value, null included, is listed as its string form.
  */
 function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
   const listed: string[] = [];
   const isVary = (name: unknown) => String(name).toLowerCase() === 'vary';
-  const isListable = (value: unknown): value is string | number | string[] =>
-    value !== undefined && value !== null;
+  const isListable = (value: unknown): value is string | number | string[] | null =>
+    value !== undefined;
   if (Array.isArray(headers)) {
     const pairs = headers as unknown[];
     const kept: unknown[] = [];

@@ -27,15 +27,20 @@ func newVaryingWriter(response http.ResponseWriter) *varyingWriter {
 func (writer *varyingWriter) Unwrap() http.ResponseWriter { return writer.ResponseWriter }
 
 // FlushError merges Vary, then flushes through the underlying writer chain. It returns nil, or
-// http.ErrNotSupported when nothing in the chain can flush. http.ResponseController calls it.
+// http.ErrNotSupported when nothing in the chain can flush; the header then counts as unsent, so
+// a later change to Vary is still merged. http.ResponseController calls it.
 func (writer *varyingWriter) FlushError() error {
-	writer.commitVary()
-	return http.NewResponseController(writer.ResponseWriter).Flush()
+	writer.mergeVary()
+	err := http.NewResponseController(writer.ResponseWriter).Flush()
+	if err == nil {
+		writer.sent = true
+	}
+	return err
 }
 
-// Flush implements http.Flusher by calling FlushError.
+// Flush implements http.Flusher, which has no error result; a failed flush is reported only
+// through FlushError.
 func (writer *varyingWriter) Flush() {
-	//nolint:errcheck // http.Flusher has no error result; FlushError reports it to ResponseController.
 	_ = writer.FlushError()
 }
 

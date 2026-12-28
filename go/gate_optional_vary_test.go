@@ -57,7 +57,7 @@ func TestOptionalMiddlewareVariesEveryRefusalOnTheCredentials(t *testing.T) {
 	if recorder.Code != http.StatusUnauthorized || called {
 		t.Fatalf("status %d, handler called %v", recorder.Code, called)
 	}
-	if got := strings.Join(recorder.Header().Values("Vary"), "|"); got != "Cookie, Authorization" {
+	if got := strings.Join(recorder.Result().Header.Values("Vary"), "|"); got != "Cookie, Authorization" {
 		t.Fatalf("Vary %q, want Cookie, Authorization", got)
 	}
 }
@@ -86,7 +86,7 @@ func TestOptionalMiddlewareMergesWithTheVaryTheApplicationSets(t *testing.T) {
 	}
 	for name, test := range cases {
 		recorder := serve(gateOf(t, w.issuer, origin).OptionalMiddleware(test.handler), gateRequest(""))
-		if got := strings.Join(recorder.Header().Values("Vary"), "|"); got != test.want {
+		if got := strings.Join(recorder.Result().Header.Values("Vary"), "|"); got != test.want {
 			t.Errorf("%s: Vary %q, want %q", name, got, test.want)
 		}
 	}
