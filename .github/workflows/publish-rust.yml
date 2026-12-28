@@ -16,38 +16,58 @@ defaults:
     working-directory: rust
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Tag matches crate version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#rust/v}"
+          actual="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          if [ "$actual" != "$version" ]; then
+            echo "rust/Cargo.toml is $actual but the tag is $TAG" >&2
+            exit 1
+          fi
+
   test:
+    needs: resolve
     uses: ./.github/workflows/test-rust.yml
 
   publish:
     needs: test
     runs-on: ubuntu-latest
-    environment: crates-io
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal
       - run: rustup default 1.100.1
-      - name: Tag matches crate version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          version="${TAG#rust/v}"
-          actual="$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')"
-          if [ "$actual" != "$version" ]; then
-            echo "rust/Cargo.toml is $actual but the tag is $TAG" >&2
-            exit 1
-          fi
       - run: cargo package --locked
-      - name: Publish unless this version exists
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+      - name: Check whether this version is published
+        id: published
         run: |
           version="${GITHUB_REF_NAME#rust/v}"
           status="$(curl -s -o /dev/null -w '%{http_code}' "https://crates.io/api/v1/crates/isis-sdk/$version")"
-          if [ "$status" = "200" ]; then
-            echo "isis-sdk $version already published, skipping"
-          else
-            cargo publish --locked
-          fi
+          case "$status" in
+            200) echo "isis-sdk $version already published, skipping"; echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "crates.io answered $status for isis-sdk $version" >&2; exit 1 ;;
+          esac
+      - name: Get a short-lived crates.io token
+        if: steps.published.outputs.exists == 'false'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+      - name: Publish
+        if: steps.published.outputs.exists == 'false'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked
