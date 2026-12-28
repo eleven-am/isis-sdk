@@ -75,18 +75,14 @@ def escaped_path(path: str) -> str:
 def canonical_address_of(uri: str) -> str:
     """Return the canonical address of ``uri``: origin as `canonical_origin`, plus the escaped path.
 
-    Returns "" when ``uri`` has no scheme or host, contains a control character, or has a path
-    with a malformed escape: the cases where Go's ``url.Parse`` fails.
+    Returns "" when ``uri`` has no scheme or host. Raises ``ValueError`` for a malformed escape in
+    the path; whether Go's ``url.Parse`` accepts ``uri`` at all is `check_url_parses`.
     """
-    trimmed = uri.rstrip("/")
-    parts = _TARGET_PARTS.match(trimmed)
-    if parts is None or any(ord(char) < _SPACE or ord(char) == _DELETE for char in trimmed):
+    parts = _TARGET_PARTS.match(uri.rstrip("/"))
+    if parts is None:
         return ""
     origin = _origin_of(parts)
-    try:
-        return origin + escaped_path(parts.group(3)) if origin else ""
-    except ValueError:
-        return ""
+    return origin + escaped_path(parts.group(3)) if origin else ""
 
 
 def check_url_parses(url: str) -> None:

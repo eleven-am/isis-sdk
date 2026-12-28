@@ -10,6 +10,7 @@ from isis_sdk._registered import refused_from
 from isis_sdk._target import (
     canonical_address_of,
     canonical_origin,
+    check_url_parses,
     has_userinfo,
     normalized_target,
     request_path,
@@ -60,8 +61,8 @@ class GateCore:
 def build_gate_core(ctx: VerifierContext, audience: str) -> GateCore:
     """Build the core for the app at ``audience``.
 
-    Raises ``ConfigurationError`` when ``audience`` is empty, has no scheme or host, or carries user
-    information.
+    Raises ``ConfigurationError`` when ``audience`` is empty, has no scheme or host, carries user
+    information, or is a URL that Go's ``url.Parse`` refuses.
     """
     if not audience:
         raise ConfigurationError("a gate needs the audience its assertions carry")
@@ -70,10 +71,11 @@ def build_gate_core(ctx: VerifierContext, audience: str) -> GateCore:
         raise ConfigurationError(f"the gate audience {audience!r} needs a scheme and a host")
     if has_userinfo(audience):
         raise ConfigurationError("the gate audience must not carry user information")
-    address = canonical_address_of(audience)
-    if not address:
-        raise ConfigurationError(f"the gate audience {audience!r} is not a valid URL")
-    return GateCore(ctx=ctx, audience=address, origin=origin)
+    try:
+        check_url_parses(audience)
+    except ValueError as exc:
+        raise ConfigurationError(f"the gate audience {audience!r} is not a valid URL") from exc
+    return GateCore(ctx=ctx, audience=canonical_address_of(audience), origin=origin)
 
 
 def gate_verify(core: GateCore, request: IncomingRequest) -> Steps[Caller]:

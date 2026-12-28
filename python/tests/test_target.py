@@ -115,8 +115,6 @@ def test_canonical_origin_keeps_scheme_and_host(origin: str, want: str) -> None:
         ("https://app.example.com/a%2Fb?x=1", "https://app.example.com/a%2Fb"),
         ("https://app.example.com/a b", "https://app.example.com/a%20b"),
         ("https://app.example.com/é", "https://app.example.com/%C3%A9"),
-        ("https://app.example.com/%zz", ""),
-        ("https://app.example.com/a\nb", ""),
         ("/app", ""),
         ("", ""),
     ],
@@ -125,6 +123,11 @@ def test_canonical_address_of_adds_the_escaped_path(uri: str, want: str) -> None
     got = canonical_address_of(uri)
 
     assert got == want, f"canonical_address_of({uri!r}) = {got!r}, want {want!r}"
+
+
+def test_canonical_address_of_raises_for_a_malformed_path_escape() -> None:
+    with pytest.raises(ValueError, match="escape"):
+        canonical_address_of("https://app.example.com/%zz")
 
 
 @pytest.mark.parametrize(

@@ -11,9 +11,18 @@ from isis_sdk.errors import MalformedError
 
 TEXT_MEMBERS = ("use", "kty", "kid", "crv", "alg", "x5u", "x5t", "x5t#S256")
 BINARY_MEMBERS = ("k", "x", "y", "n", "e", "pub", "priv", "d", "p", "q", "dp", "dq", "qi")
-MEMBER_PRIVATE = "d"
 MEMBER_CERTIFICATE_URL = "x5u"
-PRIVATE_KEY_TYPES = ("RSA", "EC", "OKP")
+KEY_TYPE_RSA = "RSA"
+KEY_TYPE_EC = "EC"
+KEY_TYPE_OKP = "OKP"
+KEY_TYPE_OCT = "oct"
+KEY_TYPE_AKP = "AKP"
+PRIVATE_MEMBER_BY_KEY_TYPE = {
+    KEY_TYPE_RSA: "d",
+    KEY_TYPE_EC: "d",
+    KEY_TYPE_OKP: "d",
+    KEY_TYPE_AKP: "priv",
+}
 
 
 def binary_member(member: dict[str, Any], name: str) -> bytes:
@@ -34,9 +43,9 @@ def check_members(member: JsonObject) -> None:
     """Check the members of the JWK ``member`` that go-jose refuses a whole key for.
 
     A member name repeated, a text member that is not a string, a binary member that is not
-    base64url, an ``x5u`` that Go's ``url.Parse`` refuses, and a ``d`` member on an RSA, EC or OKP
-    key (a private key has no place in a published set). A null member counts as absent. Raises
-    ``ValueError``.
+    base64url, an ``x5u`` that Go's ``url.Parse`` refuses, and the private member of the key type
+    (``d``, or ``priv`` on an AKP key; a private key has no place in a published set). A null
+    member counts as absent. Raises ``ValueError``.
     """
     if member.duplicated:
         raise ValueError("a key repeats a member name")
@@ -46,6 +55,9 @@ def check_members(member: JsonObject) -> None:
     for name in BINARY_MEMBERS:
         if member.get(name) is not None:
             binary_member(member, name)
-    if member.get(MEMBER_PRIVATE) is not None and member.get("kty") in PRIVATE_KEY_TYPES:
+    private_member = PRIVATE_MEMBER_BY_KEY_TYPE.get(str(member.get("kty")))
+    if private_member is not None and member.get(private_member) is not None:
         raise ValueError("a published key carries a private member")
-    check_url_parses(member.get(MEMBER_CERTIFICATE_URL) or "")
+    certificate_url = member.get(MEMBER_CERTIFICATE_URL)
+    if certificate_url is not None:
+        check_url_parses(certificate_url)

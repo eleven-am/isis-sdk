@@ -11,15 +11,18 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey, RSAPubli
 
 from isis_sdk._json import JsonObject, loads_first_value
 from isis_sdk._jwkcerts import check_certificates
-from isis_sdk._jwkmembers import binary_member, check_members
+from isis_sdk._jwkmembers import (
+    KEY_TYPE_AKP,
+    KEY_TYPE_EC,
+    KEY_TYPE_OCT,
+    KEY_TYPE_OKP,
+    KEY_TYPE_RSA,
+    binary_member,
+    check_members,
+)
 from isis_sdk.errors import KeysUnavailableError
 from isis_sdk.fetch import HTTP_OK, Fetcher, FetchResponse, try_fetch
 
-KEY_TYPE_RSA = "RSA"
-KEY_TYPE_EC = "EC"
-KEY_TYPE_OKP = "OKP"
-KEY_TYPE_OCT = "oct"
-KEY_TYPE_AKP = "AKP"
 CURVE_ED25519 = "Ed25519"
 MIN_RSA_BITS = 1024
 MAX_RSA_BITS = 4096
@@ -72,13 +75,6 @@ def _number(member: dict[str, Any], name: str) -> int:
     return int.from_bytes(binary_member(member, name), "big")
 
 
-def _optional_text(member: dict[str, Any], name: str) -> str | None:
-    value = member.get(name)
-    if value is None or isinstance(value, str):
-        return value
-    raise ValueError(f"{name} is not a string")
-
-
 def _rsa_key(member: dict[str, Any]) -> RSAPublicKey | None:
     modulus = _number(member, "n")
     exponent = _number(member, "e")
@@ -117,8 +113,6 @@ def _check_akp(member: dict[str, Any]) -> None:
         raise ValueError("an AKP key has no ML-DSA algorithm")
     if len(binary_member(member, "pub")) != size:
         raise ValueError("an AKP key has a public key of the wrong length")
-    if member.get("priv") is not None:
-        raise ValueError("a published key carries a private member")
 
 
 def _public_key(member: dict[str, Any], key_type: Any) -> Any:
@@ -147,8 +141,8 @@ def _parse_key(member: Any) -> SigningKey:
     check_certificates(member, public_key)
     verifies = isinstance(public_key, RSAPublicKey) and public_key.key_size >= MIN_RSA_BITS
     return SigningKey(
-        key_id=_optional_text(member, "kid"),
-        algorithm=_optional_text(member, "alg") or None,
+        key_id=member.get("kid"),
+        algorithm=member.get("alg") or None,
         public_key=public_key if verifies else None,
     )
 

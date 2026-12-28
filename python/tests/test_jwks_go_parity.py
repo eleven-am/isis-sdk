@@ -8,14 +8,15 @@ from typing import Any
 
 import pytest
 
+from _jwkfixtures import certificate_of, ec_member, okp_member
 from _tokens import signer
 from isis_sdk._jwks import parse_jwks
 from isis_sdk._jws import encode_segment
 from isis_sdk.errors import KeysUnavailableError
-from test_jwks import certificate_of, ec_member, okp_member
 
 ML_DSA_PUBLIC_KEY_BYTES = {"ML-DSA-44": 1312, "ML-DSA-65": 1952, "ML-DSA-87": 2592}
 INT64_LIMIT = 1 << 63
+BITS_PER_BYTE = 8
 ED25519_LOW_ORDER_POINT = bytes([1]) + bytes(31)
 
 
@@ -28,7 +29,7 @@ def good() -> dict[str, Any]:
 
 
 def akp(alg: str = "ML-DSA-44", size: int | None = None) -> dict[str, Any]:
-    pub = bytes(size or ML_DSA_PUBLIC_KEY_BYTES.get(alg, 1312))
+    pub = bytes(size or ML_DSA_PUBLIC_KEY_BYTES.get(alg, ML_DSA_PUBLIC_KEY_BYTES["ML-DSA-44"]))
     return {"kty": "AKP", "alg": alg, "kid": "pq", "pub": encode_segment(pub)}
 
 
@@ -64,7 +65,7 @@ def test_an_akp_key_go_jose_refuses_refuses_the_set(member: dict[str, Any]) -> N
 
 def rsa_with(n: int, e: int) -> dict[str, Any]:
     def segment(value: int) -> str:
-        return encode_segment(value.to_bytes((value.bit_length() + 7) // 8, "big"))
+        return encode_segment(value.to_bytes(-(-value.bit_length() // BITS_PER_BYTE), "big"))
 
     return {"kty": "RSA", "kid": "odd", "n": segment(n), "e": segment(e)}
 

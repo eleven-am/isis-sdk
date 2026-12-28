@@ -58,6 +58,14 @@ def test_inconsistent_key_cache_timings_are_refused(
         build_issuer(flavor, key_server, timeline, **overrides)
 
 
+@pytest.mark.parametrize("fetcher", [None, "https://isis.test"])
+def test_a_fetcher_that_is_not_callable_is_refused_at_construction(
+    flavor: Flavor, fetcher: Any
+) -> None:
+    with pytest.raises(ConfigurationError, match="fetcher"):
+        flavor.discover(ISSUER, IssuerOptions(fetcher=fetcher))
+
+
 def test_discovery_creates_an_issuer_from_the_document(
     flavor: Flavor, key_server: KeyServer, timeline: Timeline
 ) -> None:

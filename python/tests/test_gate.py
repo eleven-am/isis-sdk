@@ -51,6 +51,9 @@ CONTEXT = verifier_context()
         "https://:8443",
         "https://app.example.com/%zz",
         "https://app.example.com/a\nb",
+        "https://h/p#%zz",
+        "https://h:9x/p",
+        "https://[::1/p",
     ],
 )
 def test_a_gate_refuses_an_unusable_audience(audience: str) -> None:
@@ -65,6 +68,7 @@ def test_a_gate_refuses_an_unusable_audience(audience: str) -> None:
         ("https://app.example.com/", "https://app.example.com", "https://app.example.com"),
         ("https://app.example.com/a b", "https://app.example.com/a%20b", "https://app.example.com"),
         ("https://app.example.com/é", "https://app.example.com/%C3%A9", "https://app.example.com"),
+        ("https://h/p#\x01", "https://h/p", "https://h"),
         (
             "http://app.example.com:8080/x",
             "http://app.example.com:8080/x",

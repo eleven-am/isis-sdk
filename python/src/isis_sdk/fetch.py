@@ -32,7 +32,8 @@ class Fetcher(Protocol):
     def __call__(self, url: str) -> FetchResponse:
         """Return the response for ``url``, redirects not followed.
 
-        Raises ``OSError`` on a transport failure, or when the body exceeds the size limit.
+        Raises ``OSError`` on a transport failure. The size limit is not its concern: `try_fetch`
+        refuses a body over it.
         """
         ...
 

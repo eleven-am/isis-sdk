@@ -5,16 +5,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.x509.oid import NameOID
 
+from _jwkfixtures import certificate_of, ec_member, okp_member
 from _tokens import compact, signer
 from isis_sdk._jwks import parse_jwks
 from isis_sdk._jws import encode_segment, parse_compact
@@ -66,22 +61,6 @@ def test_one_unparseable_key_refuses_the_whole_set() -> None:
     broken = signer("key-2").jwk() | {"n": "***"}
     with pytest.raises(KeysUnavailableError):
         parse_jwks(jwks(signer("key-1").jwk(), broken))
-
-
-def ec_member(kid: str) -> dict[str, Any]:
-    numbers = ec.generate_private_key(ec.SECP256R1()).public_key().public_numbers()
-    return {
-        "kty": "EC",
-        "crv": "P-256",
-        "kid": kid,
-        "x": encode_segment(numbers.x.to_bytes(32, "big")),
-        "y": encode_segment(numbers.y.to_bytes(32, "big")),
-    }
-
-
-def okp_member(kid: str) -> dict[str, Any]:
-    raw = Ed25519PrivateKey.generate().public_key().public_bytes_raw()
-    return {"kty": "OKP", "crv": "Ed25519", "kid": kid, "x": encode_segment(raw)}
 
 
 def test_well_formed_ec_and_okp_keys_are_held_but_cannot_verify() -> None:
@@ -176,23 +155,6 @@ def test_a_valid_ec_point_with_a_coordinate_of_the_wrong_length_refuses_the_set(
     padded = encode_segment(b"\x00" + base64.urlsafe_b64decode(member[coordinate] + "=="))
     with pytest.raises(KeysUnavailableError):
         parse_jwks(jwks(member | {coordinate: padded}))
-
-
-def certificate_of() -> bytes:
-    key = signer("key-1").private_key
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "isis")])
-    moment = datetime(2026, 1, 1, tzinfo=UTC)
-    certificate = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(1)
-        .not_valid_before(moment)
-        .not_valid_after(moment + timedelta(days=1))
-        .sign(key, hashes.SHA256())
-    )
-    return certificate.public_bytes(serialization.Encoding.DER)
 
 
 def chained(member: dict[str, Any]) -> dict[str, Any]:

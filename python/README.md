@@ -169,9 +169,11 @@ The rules are the same; these are the places where Python behaves differently on
 - Times are timezone-aware `datetime` objects, UTC. `FakeIssuer` refuses a naive `auth_time`.
 - The gate options of the other SDKs are not available yet (see below).
 - `ConfigurationError` has status 500. Go has no such status; it cannot meet that case while serving a request.
-- Key-set member names are matched exactly; Go also matches them case-insensitively.
+- Key-set member names are matched exactly. Go also matches the top-level `keys` member case-insensitively (`{"Keys": [...]}` is accepted there); inside a key, both are case-sensitive.
 - A key that carries a private member (`d`, or `priv` on an AKP key) refuses the key set. Go accepts a complete, consistent private key.
-- An `x5u` is checked for the failures of Go's `url.Parse` that the SDK knows (control characters, malformed escapes, a missing scheme, a bad port or bracket); a host with other invalid characters is accepted.
+- An `x5u` is checked for the failures of Go's `url.Parse` that the SDK knows (a control character before the fragment, a malformed percent escape, a colon with no scheme before it, a bad port or an unclosed bracket); a scheme-less `x5u` is accepted, and so is a host with a `%2F` escape or any other invalid character, which Go refuses.
+- Invalid UTF-8 anywhere in a key-set or discovery body refuses it, even inside a string or after the first JSON value; Go accepts such a body. isis never produces one.
+- A key-set or discovery body over the 1 MiB limit is refused even when its first JSON value ends inside the first MiB; Go reads that value from a limited reader and accepts it.
 - A key-set document that repeats its top-level `keys` member is read with the last one, as Python's JSON parser does; Go refuses such a document when the earlier copy is invalid. isis never publishes one.
 - An RSA key whose numbers Go holds but `cryptography` rejects (for example an even exponent) and an AKP (ML-DSA) key are held as candidates that never verify; the set is not refused.
 

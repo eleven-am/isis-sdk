@@ -75,8 +75,11 @@ def validate_options(options: IssuerOptions) -> None:
     """Check ``options`` for consistency.
 
     Raises ``ConfigurationError`` when ``leeway`` is outside 0 to 30 seconds, ``key_max_age`` is
-    shorter than ``key_refetch_interval``, or ``key_expiry`` is shorter than ``key_max_age``.
+    shorter than ``key_refetch_interval``, ``key_expiry`` is shorter than ``key_max_age``, or
+    ``fetcher`` is not callable.
     """
+    if not callable(options.fetcher):
+        raise ConfigurationError(detail="fetcher must be callable")
     if not timedelta(0) <= options.leeway <= MAX_LEEWAY:
         raise ConfigurationError(detail="leeway must be between 0 and 30 seconds")
     if options.key_max_age < options.key_refetch_interval:

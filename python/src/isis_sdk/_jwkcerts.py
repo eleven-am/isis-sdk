@@ -11,8 +11,8 @@ from typing import Any
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
-from isis_sdk._jws import decode_member, without_line_breaks
-from isis_sdk.errors import MalformedError
+from isis_sdk._jwkmembers import binary_member
+from isis_sdk._jws import without_line_breaks
 
 MEMBER_CHAIN = "x5c"
 MEMBER_SHA1 = "x5t"
@@ -66,12 +66,7 @@ def _thumbprint(member: dict[str, Any], name: str, digest: Callable[[bytes], Any
     encoded = member.get(name)
     if encoded is None:
         return b""
-    if not isinstance(encoded, str):
-        raise ValueError(f"{name} is not a string")
-    try:
-        raw = decode_member(encoded)
-    except MalformedError as exc:
-        raise ValueError(f"{name} is not unpadded base64url") from exc
+    raw = binary_member(member, name)
     size = digest(b"").digest_size
     if len(raw) == HEX_DIGITS_PER_BYTE * size:
         try:
