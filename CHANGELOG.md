@@ -1,6 +1,13 @@
 # Changelog
 
-## Python 0.1.0 (unreleased)
+## Python 0.1.1 (unreleased)
+
+Applies to the Python package only (`python/v0.1.1`). No change in behaviour.
+
+- The dependency floors are lower, so `isis-sdk` installs alongside packages that pin older versions, such as LiteLLM 1.108.10: `PyJWT[crypto]>=2.15.0,<3` (was 2.15.1) and `cryptography>=50.0.0` (was 51.0.1).
+- CI now also runs the suite on Python 3.11 and 3.15 against the lowest supported versions (`requirements-lowest.txt`), as part of the required `sdk-python-ok` check and before every publish.
+
+## Python 0.1.0 (2026-12-28)
 
 New package `isis-sdk` for Python 3.11 to 3.15 (`python/`, tag `python/v0.1.0`, PyPI trusted publishing from `publish-python.yml`). Use with isis v0.0.33 or newer.
 
