@@ -1,9 +1,15 @@
 import { decodeJwt } from 'jose';
 import { describe, expect, test } from 'vitest';
-import { clientSecret, discover } from '../src/index.js';
+import { InvalidTokenError, clientSecret, discover } from '../src/index.js';
 import type { LogoutNotice } from '../src/index.js';
 import type { Caller, Credential, Issuer } from '../src/index.js';
-import { decodeVectors, readKeySet, readVectors, VECTOR_ISSUER } from './vectors.js';
+import {
+  decodeVectors,
+  readAnonymousVectors,
+  readKeySet,
+  readVectors,
+  VECTOR_ISSUER,
+} from './vectors.js';
 import type { Vector, VectorCaller } from './vectors.js';
 
 function staticIssuer(): (input: string | URL) => Promise<Response> {
@@ -195,5 +201,44 @@ describe('conformance', () => {
         ]);
       });
     }
+  });
+
+  describe('the optional gate follows the anonymous vectors', () => {
+    const anonymous = readAnonymousVectors();
+    for (const entry of anonymous.optional_cases) {
+      test(entry.name, async () => {
+        const badSignature = readVectors<Vector>('negative.json').find(
+          (vector) => vector.name === 'bad_signature',
+        ) as Vector;
+        const gate = (await issuerAt(badSignature.verify.at)).gate(badSignature.verify.aud);
+        const outcome = gate.verifyOptional({
+          headers: entry.headers,
+          method: entry.method,
+          url: entry.url,
+        });
+        if (entry.expect === 'anonymous') {
+          expect(await outcome).toBeUndefined();
+        } else {
+          await expect(outcome).rejects.toBeInstanceOf(InvalidTokenError);
+        }
+      });
+    }
+
+    test('every identity header without an assertion is refused', async () => {
+      const gate = (await issuerAt('2026-12-20T12:00:10Z')).gate(
+        'https://immich.example.test:8443',
+      );
+      const names = anonymous.identity_header_names.filter((name) => name !== 'x-isis-assertion');
+      expect(names.length).toBeGreaterThan(0);
+      for (const name of names) {
+        await expect(
+          gate.verifyOptional({
+            headers: { [name]: 'value' },
+            method: 'GET',
+            url: 'https://immich.example.test:8443/library',
+          }),
+        ).rejects.toMatchObject({ reason: 'malformed' });
+      }
+    });
   });
 });

@@ -42,3 +42,22 @@ export function readVectors<T>(name: string): T[] {
 export function readKeySet(): string {
   return readFileSync(join(VECTOR_DIRECTORY, 'jwks.json'), 'utf8');
 }
+
+export interface AnonymousCase {
+  readonly name: string;
+  readonly headers: Record<string, string>;
+  readonly method: string;
+  readonly url: string;
+  readonly expect: 'anonymous' | 'reject';
+}
+
+export interface AnonymousVectors {
+  readonly identity_header_names: string[];
+  readonly optional_cases: AnonymousCase[];
+}
+
+export function readAnonymousVectors(): AnonymousVectors {
+  return JSON.parse(
+    readFileSync(join(VECTOR_DIRECTORY, 'anonymous.json'), 'utf8'),
+  ) as AnonymousVectors;
+}

@@ -15,6 +15,50 @@ export function readHeader(source: HeaderSource, name: string): string | undefin
   return undefined;
 }
 
+/**
+ * The request headers a path varies on when its answer depends on the credential the request
+ * carries.
+ */
+const VARY_ON_CREDENTIALS = ['Cookie', 'Authorization'] as const;
+
+/**
+ * The name of a non-empty header listed in `names`, compared in lower case with underscores read
+ * as hyphens.
+ */
+export function headerNamed(source: HeaderSource, names: ReadonlySet<string>): string | undefined {
+  const headers = headersOf(source);
+  const pairs: Iterable<[string, unknown]> =
+    headers instanceof Headers ? headers.entries() : Object.entries(headers);
+  for (const [key, value] of pairs) {
+    const name = key.toLowerCase().replaceAll('_', '-');
+    const values = Array.isArray(value) ? (value as unknown[]) : [value];
+    if (names.has(name) && values.some((line) => typeof line === 'string' && line !== '')) {
+      return name;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A `Vary` value that lists everything `lines` list plus the credential headers, once each. `*`
+ * already varies on everything and is kept as it is.
+ */
+export function varyOnCredentials(lines: readonly string[]): string {
+  const tokens = lines
+    .flatMap((line) => line.split(','))
+    .map((token) => token.trim())
+    .filter((token) => token !== '');
+  if (tokens.includes('*')) {
+    return tokens.join(', ');
+  }
+  for (const name of VARY_ON_CREDENTIALS) {
+    if (!tokens.some((token) => token.toLowerCase() === name.toLowerCase())) {
+      tokens.push(name);
+    }
+  }
+  return tokens.join(', ');
+}
+
 function headersOf(source: HeaderSource): Headers | HeaderMap {
   if (source instanceof Headers) {
     return source;

@@ -171,3 +171,82 @@ async fn access_tokens_decode_to_the_expected_callers() {
         );
     }
 }
+
+#[derive(Deserialize)]
+struct AnonymousCase {
+    name: String,
+    headers: HashMap<String, String>,
+    method: String,
+    url: String,
+    expect: String,
+}
+
+#[derive(Deserialize)]
+struct AnonymousVectors {
+    identity_header_names: Vec<String>,
+    optional_cases: Vec<AnonymousCase>,
+}
+
+fn optional_parts(
+    method: &str,
+    url: &str,
+    headers: &HashMap<String, String>,
+) -> http::request::Parts {
+    let mut builder = http::Request::builder().method(method).uri(url);
+    for (name, value) in headers {
+        builder = builder.header(name, value);
+    }
+    builder.body(()).expect("a request").into_parts().0
+}
+
+#[tokio::test]
+async fn the_optional_gate_follows_the_anonymous_vectors() {
+    let vectors: AnonymousVectors = read_json(&["vectors", "v1", "anonymous.json"]);
+    let bad_signature = read_vectors::<Vector>(&["vectors", "v1", "negative.json"])
+        .into_iter()
+        .find(|entry| entry.name == "bad_signature")
+        .expect("the bad_signature vector");
+    let gate = vector_issuer(&bad_signature.verify.at)
+        .await
+        .gate(VECTOR_AUDIENCE)
+        .expect("a gate");
+    for entry in &vectors.optional_cases {
+        let parts = optional_parts(&entry.method, &entry.url, &entry.headers);
+        let outcome = gate.verify_request_optional(&parts, None).await;
+        match entry.expect.as_str() {
+            "anonymous" => assert!(matches!(outcome, Ok(None)), "{}: {outcome:?}", entry.name),
+            "reject" => assert!(
+                matches!(&outcome, Err(error) if error.is_invalid_token()),
+                "{}: {outcome:?}",
+                entry.name
+            ),
+            other => panic!("{}: unknown expectation {other}", entry.name),
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_optional_gate_refuses_each_identity_header_without_an_assertion() {
+    let vectors: AnonymousVectors = read_json(&["vectors", "v1", "anonymous.json"]);
+    assert!(!vectors.identity_header_names.is_empty());
+    let gate = vector_issuer("2026-12-20T12:00:10Z")
+        .await
+        .gate(VECTOR_AUDIENCE)
+        .expect("a gate");
+    for name in vectors
+        .identity_header_names
+        .iter()
+        .filter(|name| name.as_str() != "x-isis-assertion")
+    {
+        let headers = HashMap::from([(name.clone(), "value".to_owned())]);
+        let parts = optional_parts("GET", &format!("{VECTOR_AUDIENCE}/library"), &headers);
+        let outcome = gate.verify_request_optional(&parts, None).await;
+        assert!(
+            matches!(&outcome, Err(error) if error.is_invalid_token()),
+            "{name}: {outcome:?}"
+        );
+    }
+}
+
+/// The audience of the anonymous vectors' URL.
+const VECTOR_AUDIENCE: &str = "https://immich.example.test:8443";

@@ -1,16 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
-
-### Breaking
-
-Upgrade the issuer to isis v0.0.28 or newer first. Go, TypeScript and Rust now require `jti`, `htm` and `htu` for every isis gate assertion. Rust `verify` and `verify_from_peer` and header-only TypeScript calls now refuse every isis assertion. Use Rust `verify_request` or pass the full request to TypeScript `gate.verify`. Standard profiles keep their gate behavior. All issuer configurations reject clock leeway over 30 seconds.
-
-### Public paths and replay storage
-
-Trusted proxies that remove a fixed path prefix can use `WithPublicPathPrefix` in Go, `publicPathPrefix` in TypeScript or `with_public_path_prefix` in Rust. Test assertion helpers now default to `GET /`. Use the bound helpers for other requests.
-
-The default replay store still holds 65,536 live entries across gate and DPoP. The language guides explain the 503 response at capacity and how to size a shared store.
+## Unreleased
 
 ### Account deletions feed
 
@@ -26,6 +16,30 @@ Go, TypeScript and Rust: a service account with the `isis.account_deletions` gra
 - The TypeScript feed goes through the issuer's transport, so it has the 10 second timeout (`timeoutMs`) and a 1 MiB response cap. `service.fetch` still sends through the issuer's `fetch` as it is. In Rust, a response body over 1 MiB is now an `Error::Http` for every `ResourceClient::send` call, not only the feed. An oversized feed body is `Error::Http` in Rust, and `invalid_response` in Go and TypeScript, which read the capped body and fail to decode it.
 - Go: the token requests of the feed client do not run under the call's context; only a `Timeout` on the issuer's HTTP client bounds them.
 - New conformance vector `spec/vectors/v1/account_deletions.json`: pages keyed by `after` and the result of following them.
+
+### Optional mode
+
+For a hosted resource that isis serves with anonymous access (`anonymous_access`), the gate sends no assertion to an anonymous request. Each language now has an optional gate that serves both callers:
+
+- Go: `Gate.VerifyOptional` returns `(Caller, bool, error)` and `Gate.OptionalMiddleware` leaves the context without a caller for an anonymous request.
+- Rust: `Gate::verify_request_optional` returns `Result<Option<Caller>, Error>` and `tower::GateLayer::optional` inserts a `Caller` only when there is one.
+- TypeScript: `Gate.verifyOptional` resolves to `Caller | undefined`, `Gate.protectOptional` passes `caller | undefined` to the handler, and `optionalGateMiddleware` (from `@eleven-am/isis-sdk/node`) leaves `callerOf` undefined for an anonymous request.
+
+An absent or empty assertion header is anonymous. A present assertion is verified exactly as in the required mode, so an invalid, expired, replayed or mis-bound one is refused and never downgraded to anonymous. A non-empty identity header (the closed list in `anonymous.json`; the `x-isis-vary` hint and other `x-isis-*` headers are ignored) without an assertion is refused as malformed. The trusted-proxy check runs first, so an untrusted peer is refused even when anonymous. The optional middleware, layer and handler add `Vary: Cookie, Authorization` to every response, refusals included, merged with any `Vary` the application sets. The TypeScript handler passes through a response it cannot rebuild, such as a 101.
+
+New conformance vector `spec/vectors/v1/anonymous.json` lists the identity headers and the cases an optional gate must accept or refuse. `callers.json` and `assertion_positive.json` now match the isis contract vectors (`service_socket`).
+
+## 0.8.0 (2026-12-26)
+
+### Breaking
+
+Upgrade the issuer to isis v0.0.28 or newer first. Go, TypeScript and Rust now require `jti`, `htm` and `htu` for every isis gate assertion. Rust `verify` and `verify_from_peer` and header-only TypeScript calls now refuse every isis assertion. Use Rust `verify_request` or pass the full request to TypeScript `gate.verify`. Standard profiles keep their gate behavior. All issuer configurations reject clock leeway over 30 seconds.
+
+### Public paths and replay storage
+
+Trusted proxies that remove a fixed path prefix can use `WithPublicPathPrefix` in Go, `publicPathPrefix` in TypeScript or `with_public_path_prefix` in Rust. Test assertion helpers now default to `GET /`. Use the bound helpers for other requests.
+
+The default replay store still holds 65,536 live entries across gate and DPoP. The language guides explain the 503 response at capacity and how to size a shared store.
 
 ## 0.7.0
 

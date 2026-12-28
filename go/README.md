@@ -196,6 +196,15 @@ Both checks are off unless you pass them, so existing callers are unchanged. Tur
 - `WithTrustedProxies(prefixes...)` accepts a request only when its peer address (`RemoteAddr`) is inside a listed prefix; any other request fails with `ErrUntrustedSource` (403 from `Middleware`). Behind a load balancer the peer is the balancer, so list it too. An empty list, an invalid prefix, or an IPv4-mapped IPv6 prefix is a configuration error: list IPv4 prefixes as IPv4. A peer that is IPv4-mapped or carries an IPv6 zone is compared without the mapping or zone.
 - `WithSessionOrigins(origins...)` refuses a request whose credential is a session when it carries an `Origin` header that is not one of `origins`, with `ErrCrossOrigin` (403). Each origin must be an absolute `http` or `https` origin without path, query or fragment (one trailing slash is allowed), or the literal `null`; anything else is a configuration error. Origins are compared after `isis.CanonicalOrigin`, which returns `scheme://host[:port]` lower-cased with the default port dropped, for your own comparisons. Bearer-token and key callers are not checked, because the gate reads those only from `Authorization`.
 
+### Anonymous access
+
+For a resource that isis serves to anyone (an anonymous-access resource), the gate sends no assertion to a visitor who is not signed in. `gate.OptionalMiddleware(next)` serves both: a signed-in request reaches `next` with the caller in the context (`isis.CallerFrom`), an anonymous one reaches it with none. `gate.VerifyOptional(r)` returns `(Caller, bool, error)` for the same decision without middleware.
+
+- An absent or empty assertion is anonymous. A present assertion is verified exactly as `Verify` does, so an invalid, expired, replayed or mis-bound one is refused (401) and never downgraded to anonymous.
+- A request with no assertion but a non-empty identity header (the closed list in `spec/vectors/v1/anonymous.json`; the `x-isis-vary` hint is not one) is refused with `ErrMalformed`, because the gate would have sent the assertion with them. `WithTrustedProxies` is checked first.
+- Every response, refusals included, carries `Vary: Cookie, Authorization`, merged at write time with any `Vary` your handler sets.
+- The application still owes the rest: mark responses that differ by caller `Cache-Control: private`, and refuse anonymous writes yourself.
+
 ### Migrating from plain x-isis-* headers
 
 Replace code that reads `X-Isis-User-Id`, `X-Isis-Scopes` and similar headers with `isis.CallerFrom(ctx)`. The mapping is: user id and service id become `Subject`; `X-Isis-Subject-Type` becomes `Kind`; `X-Isis-Scopes` becomes `Scopes`; `X-Isis-Groups` becomes `Groups`; user email and names become `Person`; service name, slug and owner become `Service`. isis still sends the plain headers next to the assertion for now; do not trust them, because only the assertion is signed.
