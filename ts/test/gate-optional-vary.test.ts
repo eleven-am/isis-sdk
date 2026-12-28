@@ -312,6 +312,18 @@ describe('optionalGateMiddleware Vary', () => {
     expect(outcome.withGate.vary).toBe('Cookie, Authorization');
   });
 
+  test('leaves a flat writeHead array of odd length to Node, as without the gate', async () => {
+    const outcome = await outcomeWithAndWithoutGate((response) => {
+      response.writeHead(200, ['X-Other', 'kept', 'Vary']);
+      response.end('ok');
+    });
+    expect([outcome.withGate.status, outcome.withGate.other, outcome.withGate.body]).toEqual([
+      outcome.withoutGate.status,
+      outcome.withoutGate.other,
+      outcome.withoutGate.body,
+    ]);
+  });
+
   test('reads an array of [name, value] pairs as Node does, merging into its Vary', async () => {
     const outcome = await outcomeWithAndWithoutGate((response) => {
       response.writeHead(200, [

@@ -15,10 +15,16 @@ export function readHeader(source: HeaderSource, name: string): string | undefin
   return undefined;
 }
 
-/** The request headers a path varies on when its answer depends on the credential the request carries. */
+/**
+ * The request headers a path varies on when its answer depends on the credential the request
+ * carries.
+ */
 const VARY_ON_CREDENTIALS = ['Cookie', 'Authorization'] as const;
 
-/** The name of a non-empty header listed in `names`, compared in lower case with underscores read as hyphens. */
+/**
+ * The name of a non-empty header listed in `names`, compared in lower case with underscores read
+ * as hyphens.
+ */
 export function headerNamed(source: HeaderSource, names: ReadonlySet<string>): string | undefined {
   const headers = headersOf(source);
   const pairs: Iterable<[string, unknown]> =

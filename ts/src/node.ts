@@ -129,9 +129,10 @@ function varyOnWriteHead(response: ServerResponse): void {
 }
 
 /**
- * The `Vary` lines of a `writeHead` headers argument (an object, a flat name, value array, or an array of [name, value] pairs), and
- * the rest of it. An undefined `Vary` value stays in the rest exactly as given, so Node rejects it
- * as it would without the gate; any other value, null included, is listed as its string form.
+ * The `Vary` lines of a `writeHead` headers argument (an object, a flat name, value array, or an
+ * array of [name, value] pairs), and the rest of it. An undefined `Vary` value, and a flat array of
+ * odd length, stay in the rest exactly as given, so Node rejects them as it would without the gate;
+ * any other value, null included, is listed as its string form.
  */
 function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
   const listed: string[] = [];
@@ -140,6 +141,9 @@ function takeVary(headers: unknown): { listed: string[]; kept: unknown } {
     value !== undefined;
   if (Array.isArray(headers)) {
     const pairs = namesAndValues(headers as unknown[]);
+    if (pairs.length % 2 !== 0) {
+      return { listed, kept: headers };
+    }
     const kept: unknown[] = [];
     for (let at = 0; at < pairs.length; at += 2) {
       if (isVary(pairs[at]) && isListable(pairs[at + 1])) {
