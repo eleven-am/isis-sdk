@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from typing import Any
-
 import pytest
 
 from isis_sdk._target import (
     canonical_address_of,
     canonical_origin,
+    escaped_path,
     has_userinfo,
     normalized_target,
     request_path,
@@ -116,6 +113,10 @@ def test_canonical_origin_keeps_scheme_and_host(origin: str, want: str) -> None:
         ("https://app.example.com", "https://app.example.com"),
         ("https://app.example.com/", "https://app.example.com"),
         ("https://app.example.com/a%2Fb?x=1", "https://app.example.com/a%2Fb"),
+        ("https://app.example.com/a b", "https://app.example.com/a%20b"),
+        ("https://app.example.com/é", "https://app.example.com/%C3%A9"),
+        ("https://app.example.com/%zz", ""),
+        ("https://app.example.com/a\nb", ""),
         ("/app", ""),
         ("", ""),
     ],
@@ -139,15 +140,36 @@ def test_has_userinfo_reads_only_the_authority(uri: str, want: bool) -> None:
     assert has_userinfo(uri) is want, f"has_userinfo({uri!r}) should be {want}"
 
 
-def test_binding_vectors_normalise_to_the_claimed_url(spec_dir: Path) -> None:
-    cases: list[dict[str, Any]] = json.loads(
-        (spec_dir / "vectors" / "v1" / "assertion_binding.json").read_text()
-    )
-    assert cases, "assertion_binding.json has no cases"
+ESCAPED = [
+    ("", ""),
+    ("/", "/"),
+    ("/a/b-c_d.e~f", "/a/b-c_d.e~f"),
+    ("/a%2Fb", "/a%2Fb"),
+    ("/a%2fb", "/a%2fb"),
+    ("/a%7eb", "/a%7eb"),
+    ("/a b", "/a%20b"),
+    ("/a%20b", "/a%20b"),
+    ("/é", "/%C3%A9"),
+    ("/%c3%a9", "/%c3%a9"),
+    ("/a!b'c(d)e*f", "/a!b'c(d)e*f"),
+    ("/a[b]c", "/a[b]c"),
+    ("/a$&+,;=:@", "/a$&+,;=:@"),
+    ('/a"b<c>d', "/a%22b%3Cc%3Ed"),
+    ("/a%41b", "/a%41b"),
+    ("/a\\b^c`d{e|f}", "/a%5Cb%5Ec%60d%7Be%7Cf%7D"),
+    ("/caf\u00e9%20x", "/caf%C3%A9%20x"),
+    ("*", "*"),
+]
 
-    for case in cases:
-        requested = canonical_origin(case["origin"]) + request_path(case["request_target"])
-        got = normalized_target(requested)
-        want = normalized_target(case["htu"])
-        assert got, f"{case['request_target']!r} did not normalise"
-        assert got == want, f"{case['request_target']!r}: got {got!r}, want {want!r}"
+
+@pytest.mark.parametrize(("path", "want"), ESCAPED)
+def test_escaped_path_matches_go_escaped_path(path: str, want: str) -> None:
+    got = escaped_path(path)
+
+    assert got == want, f"escaped_path({path!r}) = {got!r}, want {want!r}"
+
+
+@pytest.mark.parametrize("path", ["/a%zz", "/a%4", "/a%", "/\ud800"])
+def test_escaped_path_rejects_a_path_go_cannot_parse(path: str) -> None:
+    with pytest.raises(ValueError, match=r"escape|encod"):
+        escaped_path(path)

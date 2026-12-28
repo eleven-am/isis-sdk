@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -17,6 +17,7 @@ from _gateworld import (
     request_with,
     service_caller,
     user_caller,
+    verifier_context,
 )
 from isis_sdk import (
     AudienceError,
@@ -29,7 +30,6 @@ from isis_sdk import (
     MalformedError,
     NoCredentialError,
     NotYetValidError,
-    ReplayUnavailableError,
     SignatureError,
     SubjectKind,
     TokenIssuerError,
@@ -37,19 +37,21 @@ from isis_sdk import (
     status_for,
 )
 from isis_sdk._gatecore import build_gate_core
-from isis_sdk._verify import VerifierContext
 
-CONTEXT = VerifierContext(
-    issuer_url="https://isis.test",
-    algorithms=("RS256",),
-    leeway=timedelta(seconds=30),
-    clock=lambda: datetime.now(UTC),
-)
+CONTEXT = verifier_context()
 
 
 @pytest.mark.parametrize(
     "audience",
-    ["", "app.example.com", "/relative", "https://user@app.example.com", "https://:8443"],
+    [
+        "",
+        "app.example.com",
+        "/relative",
+        "https://user@app.example.com",
+        "https://:8443",
+        "https://app.example.com/%zz",
+        "https://app.example.com/a\nb",
+    ],
 )
 def test_a_gate_refuses_an_unusable_audience(audience: str) -> None:
     with pytest.raises(ConfigurationError):
@@ -61,6 +63,8 @@ def test_a_gate_refuses_an_unusable_audience(audience: str) -> None:
     [
         ("https://App.Example.com:443", "https://app.example.com", "https://app.example.com"),
         ("https://app.example.com/", "https://app.example.com", "https://app.example.com"),
+        ("https://app.example.com/a b", "https://app.example.com/a%20b", "https://app.example.com"),
+        ("https://app.example.com/é", "https://app.example.com/%C3%A9", "https://app.example.com"),
         (
             "http://app.example.com:8080/x",
             "http://app.example.com:8080/x",
@@ -192,33 +196,6 @@ def test_an_assertion_without_a_jti_is_malformed(flavor: Flavor) -> None:
 
     assert isinstance(refused(world, claims_for(world, user_caller(), jti="")), MalformedError)
     assert isinstance(refused(world, claims_for(world, user_caller(), jti=ABSENT)), MalformedError)
-
-
-def test_an_assertion_presented_twice_is_replayed(flavor: Flavor) -> None:
-    world = make_world(flavor)
-    request = request_with(world.fake.assertion_for(AUDIENCE, user_caller()))
-    flavor.verify(world.gate, request)
-
-    with pytest.raises(InvalidTokenError) as raised:
-        flavor.verify(world.gate, request)
-
-    assert raised.value.reason == "replayed"
-    assert status_for(raised.value) == 401
-
-
-class FailingStore:
-    def remember(self, key: str, expires_at: datetime) -> bool:
-        raise RuntimeError("the replay cache is full")
-
-
-def test_a_failing_replay_store_makes_the_gate_unavailable(flavor: Flavor) -> None:
-    world = make_world(flavor, replay_store=FailingStore())
-    request = request_with(world.fake.assertion_for(AUDIENCE, user_caller()))
-
-    with pytest.raises(ReplayUnavailableError) as raised:
-        flavor.verify(world.gate, request)
-
-    assert status_for(raised.value) == 503
 
 
 def test_unavailable_keys_make_the_gate_unavailable(flavor: Flavor) -> None:

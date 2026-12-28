@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from isis_sdk import MemoryReplayStore
+from isis_sdk import ConfigurationError, MemoryReplayStore
 from isis_sdk.replay import process_replay_store
 
 START = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
@@ -113,3 +113,9 @@ def test_process_stores_share_one_cache_and_read_their_own_clock() -> None:
 
     second_clock.now = START + 2 * MINUTE
     assert second.remember(key, START + 3 * MINUTE) is True, "the second clock decides expiry"
+
+
+@pytest.mark.parametrize("capacity", [0, -1])
+def test_a_store_without_room_for_a_key_is_a_configuration_error(capacity: int) -> None:
+    with pytest.raises(ConfigurationError, match="capacity"):
+        MemoryReplayStore(capacity)

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Protocol
+
+from isis_sdk.errors import ConfigurationError
+from isis_sdk.options import system_clock
 
 MAX_ENTRIES = 65_536
 
@@ -36,6 +39,8 @@ class _ProofCache:
     """The expiry-ordered table behind every in-memory store, guarded by one lock."""
 
     def __init__(self, capacity: int) -> None:
+        if capacity < 1:
+            raise ConfigurationError(f"the replay store capacity must be positive, got {capacity}")
         self._capacity = capacity
         self._expiries: dict[str, datetime] = {}
         self._earliest_expiry: datetime | None = None
@@ -78,7 +83,7 @@ class _ProofCache:
 class _ClockedStore:
     """A `ReplayStore` that records into a shared `_ProofCache`, reading time from its clock."""
 
-    def __init__(self, cache: _ProofCache, clock: Callable[[], datetime] | None) -> None:
+    def __init__(self, cache: _ProofCache, clock: Callable[[], datetime]) -> None:
         self._cache = cache
         self._clock = clock
 
@@ -88,20 +93,20 @@ class _ClockedStore:
         Raises ``RuntimeError("the replay cache is full")`` when no expired entry can be dropped
         to make room.
         """
-        now = self._clock() if self._clock is not None else datetime.now(UTC)
-        return self._cache.remember(key, expires_at, now)
+        return self._cache.remember(key, expires_at, self._clock())
 
 
 class MemoryReplayStore(_ClockedStore):
     """A thread-safe `ReplayStore` holding at most ``capacity`` live keys in memory.
 
-    ``clock`` returns aware UTC time and defaults to the system clock.
+    ``clock`` returns aware UTC time and defaults to the system clock. Raises
+    ``ConfigurationError`` when ``capacity`` is less than one.
     """
 
     def __init__(
         self, capacity: int = MAX_ENTRIES, *, clock: Callable[[], datetime] | None = None
     ) -> None:
-        super().__init__(_ProofCache(capacity), clock)
+        super().__init__(_ProofCache(capacity), clock or system_clock)
 
 
 _PROCESS_CACHE = _ProofCache(MAX_ENTRIES)

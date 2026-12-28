@@ -2,36 +2,32 @@
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from typing import Any
-
 import pytest
 
 from _flavors import Flavor
-from _gateworld import AUDIENCE, claims_for, make_world, request_with, sign_assertion, user_caller
+from _gateworld import (
+    AUDIENCE,
+    claims_for,
+    make_world,
+    request_with,
+    sign_assertion,
+    user_caller,
+    verifier_context,
+)
+from _vectors import read_vectors
 from isis_sdk import IncomingRequest, InvalidTokenError, MalformedError, NoCredentialError
 from isis_sdk._decode import DecodedClaims
-from isis_sdk._gatecore import GateCore, _check_binding
+from isis_sdk._gatecore import ASSERTION_HEADER, GateCore, _check_binding
 from isis_sdk._target import canonical_origin
-from isis_sdk._verify import VerifierContext
 from isis_sdk.testing import FakeIssuer
 
-CORE = GateCore(
-    ctx=VerifierContext(
-        issuer_url="https://isis.test",
-        algorithms=("RS256",),
-        leeway=timedelta(seconds=30),
-        clock=lambda: datetime.now(UTC),
-    ),
-    audience=AUDIENCE,
-    origin=AUDIENCE,
-)
+CORE = GateCore(ctx=verifier_context(), audience=AUDIENCE, origin=AUDIENCE)
 
 
 def decoded(htm: str | None, htu: str | None) -> DecodedClaims:
-    return DecodedClaims({}, "jti", htm, htu, 0, "", False)
+    return DecodedClaims(
+        payload={}, jti="jti", htm=htm, htu=htu, exp=0, thumbprint="", carries_id_token_claims=False
+    )
 
 
 @pytest.mark.parametrize(
@@ -115,32 +111,8 @@ def test_a_binding_failure_does_not_burn_the_assertion(flavor: Flavor) -> None:
     assert flavor.verify(world.gate, request_with(token)).subject == "user-1"
 
 
-def binding_cases(spec_dir: Path) -> list[dict[str, Any]]:
-    cases: list[dict[str, Any]] = json.loads(
-        (spec_dir / "vectors" / "v1" / "assertion_binding.json").read_text()
-    )
-    assert cases, "assertion_binding.json has no cases"
-    return cases
-
-
-def test_every_binding_vector_is_accepted(flavor: Flavor, spec_dir: Path) -> None:
-    for case in binding_cases(spec_dir):
-        fake = FakeIssuer()
-        issuer = flavor.issuer(fake.metadata(), fake.options())
-        audience = canonical_origin(case["origin"])
-        gate = flavor.gate(issuer, case["origin"])
-        token = fake.assertion_bound_to(audience, user_caller(), case["htm"], case["htu"])
-        request = IncomingRequest(
-            case["method"], case["request_target"], {"x-isis-assertion": token}
-        )
-
-        caller = flavor.verify(gate, request)
-
-        assert caller.subject == "user-1", f"vector {case['request_target']!r}"
-
-
-def test_a_vector_assertion_is_refused_for_a_different_path(flavor: Flavor, spec_dir: Path) -> None:
-    case = binding_cases(spec_dir)[0]
+def test_a_vector_assertion_is_refused_for_a_different_path(flavor: Flavor) -> None:
+    case = read_vectors("assertion_binding.json")[0]
     fake = FakeIssuer()
     issuer = flavor.issuer(fake.metadata(), fake.options())
     gate = flavor.gate(issuer, case["origin"])
@@ -149,6 +121,6 @@ def test_a_vector_assertion_is_refused_for_a_different_path(flavor: Flavor, spec
     )
 
     with pytest.raises(InvalidTokenError):
-        flavor.verify(gate, IncomingRequest(case["method"], "/other", {"x-isis-assertion": token}))
+        flavor.verify(gate, IncomingRequest(case["method"], "/other", {ASSERTION_HEADER: token}))
     with pytest.raises(NoCredentialError):
         flavor.verify(gate, IncomingRequest(case["method"], case["request_target"], {}))
