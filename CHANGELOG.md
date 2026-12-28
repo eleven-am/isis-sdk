@@ -1,6 +1,13 @@
 # Changelog
 
-## Python 0.1.1 (unreleased)
+## Python 0.1.2 (unreleased)
+
+Applies to the Python package only (`python/v0.1.2`).
+
+- The default fetcher sends `User-Agent: isis-sdk-python/<version>` on every request, for both discovery and signing-key downloads. Before, Python sent its default `Python-urllib/3.x`, which a Cloudflare edge in front of an issuer refuses with 403, so discovery failed with "isis is unavailable".
+- The package version has one owner, `pyproject.toml`; `isis_sdk.__version__` reads it from the installed metadata.
+
+## Python 0.1.1 (2026-12-28)
 
 Applies to the Python package only (`python/v0.1.1`). No change in behaviour.
 
