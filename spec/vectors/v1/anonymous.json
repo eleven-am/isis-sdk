@@ -1,0 +1,125 @@
+{
+  "identity_header_names": [
+    "x-isis-subject-type",
+    "x-isis-user-id",
+    "x-isis-user-email",
+    "x-isis-user-name",
+    "x-isis-user-given-name",
+    "x-isis-user-family-name",
+    "x-isis-groups",
+    "x-isis-service-id",
+    "x-isis-service-name",
+    "x-isis-service-slug",
+    "x-isis-service-owner-id",
+    "x-isis-credential",
+    "x-isis-client-id",
+    "x-isis-scopes",
+    "x-isis-credential-expires",
+    "x-isis-assertion"
+  ],
+  "envoy": {
+    "set": {},
+    "removed": [
+      "x-isis-subject-type",
+      "x-isis-user-id",
+      "x-isis-user-email",
+      "x-isis-user-name",
+      "x-isis-user-given-name",
+      "x-isis-user-family-name",
+      "x-isis-groups",
+      "x-isis-service-id",
+      "x-isis-service-name",
+      "x-isis-service-slug",
+      "x-isis-service-owner-id",
+      "x-isis-credential",
+      "x-isis-client-id",
+      "x-isis-scopes",
+      "x-isis-credential-expires",
+      "x-isis-assertion"
+    ],
+    "response_headers_to_add": {
+      "vary": "Cookie, Authorization"
+    }
+  },
+  "forward_auth": {
+    "headers": {
+      "x-isis-subject-type": "",
+      "x-isis-user-id": "",
+      "x-isis-user-email": "",
+      "x-isis-user-name": "",
+      "x-isis-user-given-name": "",
+      "x-isis-user-family-name": "",
+      "x-isis-groups": "",
+      "x-isis-service-id": "",
+      "x-isis-service-name": "",
+      "x-isis-service-slug": "",
+      "x-isis-service-owner-id": "",
+      "x-isis-credential": "",
+      "x-isis-client-id": "",
+      "x-isis-scopes": "",
+      "x-isis-credential-expires": "",
+      "x-isis-assertion": ""
+    },
+    "x-isis-vary": "Cookie, Authorization"
+  },
+  "optional_cases": [
+    {
+      "name": "no_headers",
+      "headers": {},
+      "method": "GET",
+      "url": "https://immich.example.test:8443/library",
+      "expect": "anonymous"
+    },
+    {
+      "name": "empty_assertion",
+      "headers": {
+        "x-isis-assertion": ""
+      },
+      "method": "GET",
+      "url": "https://immich.example.test:8443/library",
+      "expect": "anonymous"
+    },
+    {
+      "name": "forward_auth_empty_identity",
+      "headers": {
+        "x-isis-subject-type": "",
+        "x-isis-user-id": "",
+        "x-isis-user-email": "",
+        "x-isis-user-name": "",
+        "x-isis-user-given-name": "",
+        "x-isis-user-family-name": "",
+        "x-isis-groups": "",
+        "x-isis-service-id": "",
+        "x-isis-service-name": "",
+        "x-isis-service-slug": "",
+        "x-isis-service-owner-id": "",
+        "x-isis-credential": "",
+        "x-isis-client-id": "",
+        "x-isis-scopes": "",
+        "x-isis-credential-expires": "",
+        "x-isis-assertion": ""
+      },
+      "method": "GET",
+      "url": "https://immich.example.test:8443/library",
+      "expect": "anonymous"
+    },
+    {
+      "name": "present_invalid",
+      "headers": {
+        "x-isis-assertion": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiaXNpcy1hc3NlcnRpb24rand0In0.eyJhdWQiOiJodHRwczovL2ltbWljaC5leGFtcGxlLnRlc3Q6ODQ0MyIsImNyZWRlbnRpYWwiOiJzZXNzaW9uIiwiY3JlZGVudGlhbF9leHAiOjE3NjczMjY2NDUsImVtYWlsIjoiYWRhQGV4YW1wbGUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJleHAiOjE3OTc3NjgwNjAsImZhbWlseV9uYW1lIjoiTG92ZWxhY2UiLCJnaXZlbl9uYW1lIjoiQWRhIiwiZ3JvdXBzIjpbImZhbWlseSIsImFkbWlucyJdLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2ltbWljaC5leGFtcGxlLnRlc3Q6ODQ0My9saWJyYXJ5IiwiaWF0IjoxNzk3NzY4MDAwLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwianRpIjoiZGE2MDA1ZjQtN2NlNy00N2U4LTk1MTktOWU3YjM2MDdmYjZkIiwibmFtZSI6IkFkYSBMb3ZlbGFjZSIsIm5iZiI6MTc5Nzc2ODAwMCwicGljdHVyZSI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLnRlc3QvcGljdHVyZXMvcGljdHVyZS0xIiwic2NvcGUiOiJwaG90b3MucmVhZCBwaG90b3Mud3JpdGUiLCJzdWIiOiI2ZjFjMmQzZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJzdWJqZWN0X3R5cGUiOiJ1c2VyIn0.DWGT6YTMK_4UnfVMZiL5W5f8B_YCU4ij3FIBSYQdG1KpgrMlpqMbzK7c9eR3ZJP_1IprNhO04bh5ilsLdrKgHerLtpcKfLramvUi-yEkoV20yX8MveIs1t3_Y2imjnYgwEXRHp-ZtBUZu3PZl6r-IEAtISEDHuOpjNTH8RXBtqliCEy9qNtKYs34a465-NzYvURYEc-8KQtITgc5VQiV3aVbWrOoW7ubjLBr9PobK0rzMMeRlwB8_HVVM86ju6NRAUU_aqNA4Iz5FK-cW9GDZyVx5XOZ4SUKSsoVJd7Xg0dGQNZlNA7ZKtzfxwS0sneIWQtMcB3r6aUB_5xU07eYW05SHJB_YZbmZsg2Jk7ZMRfssKaMQxolzF8XmdGrS6ZHE6NmJoVBrhr7juYXi5Lo7YhvUN3pLBDYjliQGHmsbC-Q-zRbeaEFjI0EtRE0RvHabQ7Y_OwnjkYjsODctWHlFSm1zrzQdI5CKWFphJz5o3RphguMG72MIOUD4-3pKWq-"
+      },
+      "method": "GET",
+      "url": "https://immich.example.test:8443/library",
+      "expect": "reject"
+    },
+    {
+      "name": "identity_without_assertion",
+      "headers": {
+        "x-isis-user-id": "6f1c2d3e-0000-4000-8000-000000000001"
+      },
+      "method": "GET",
+      "url": "https://immich.example.test:8443/library",
+      "expect": "reject"
+    }
+  ]
+}

@@ -158,5 +158,42 @@
       "sub": "6f1c2d3e-0000-4000-8000-0000000000a1",
       "subject_type": "service"
     }
+  },
+  {
+    "name": "service_socket",
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImlzaXMtMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwidHlwIjoiaXNpcy1hc3NlcnRpb24rand0In0.eyJhdWQiOiJodHRwczovL2ltbWljaC5leGFtcGxlLnRlc3Q6ODQ0MyIsImNsaWVudF9pZCI6InN2Y182ZjFjMmQzZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwYTEiLCJjcmVkZW50aWFsIjoib2F1dGgiLCJleHAiOjE3OTc3NjgwNjAsImdyb3VwcyI6WyJzeW5jIl0sImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vaW1taWNoLmV4YW1wbGUudGVzdDo4NDQzL2xpYnJhcnkiLCJpYXQiOjE3OTc3NjgwMDAsImlzcyI6Imh0dHBzOi8vYXV0aC5leGFtcGxlLnRlc3QiLCJqdGkiOiI2MjQyNjczYy04M2VhLTRmOTktOGVjMy00MzExOGEzOTc4M2YiLCJuYmYiOjE3OTc3NjgwMDAsIm93bmVyX2lkIjoiNmYxYzJkM2UtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic2NvcGUiOiJwaG90b3MucmVhZCIsInNlcnZpY2VfbmFtZSI6IlBob3RvIHN5bmMiLCJzZXJ2aWNlX3NsdWciOiJwaG90by1zeW5jIiwic3ViIjoiNmYxYzJkM2UtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGExIiwic3ViamVjdF90eXBlIjoic2VydmljZSJ9.bRVGBrr5c7g9oSY9y0j1XBC-yoG59f1Whlv_yd1uiu9dXGV7l4jt59DHHrXuDUog37ABUMHgkwjmUUaHggpwly9IjJo-z5x7arHaDdczMcUlOKwM9ymf4u0REwGzDiJNWaSGUu-wNWBLH68iVxoATVFkffSin98qEH5-LN-yWl4gk0fya89AFBZ5VKCfeT93JA6wtFnMOdt_R06JqkGmTeGVSDNxuHWZXRpIt6oaTM0EKaUoG8F63sMyKiAL-DDPjSB4tpSG3NJcsV0oXMkwY1fVtVvhM44M7FaaY7gXW10rilWuXhrgtzG_tZWLW8NrM2hyHDcQ-ZU8jb_ghJ-Bqy83Oggjsx7cT1K6RhTJ5Veet63hPhPi_qU4gol-A5M2yZfXptrcIymEZ2KW3OG1UJw8L06Im43XZbx4l_1J_fbo0r_aBYG8QjFvQtvuohyrcc4lL5LfF4UIsLOeqnFlXKC6hkpTegKT90q8rzWNzO92TmT5RLY05BRvUDp5nA2v",
+    "verify": {
+      "iss": "https://auth.example.test",
+      "aud": "https://immich.example.test:8443",
+      "typ": "isis-assertion+jwt",
+      "alg": "RS256",
+      "at": "2026-12-20T12:00:10Z"
+    },
+    "expected_header": {
+      "alg": "RS256",
+      "kid": "isis-00000000-0000-4000-8000-000000000001",
+      "typ": "isis-assertion+jwt"
+    },
+    "expected_claims": {
+      "aud": "https://immich.example.test:8443",
+      "client_id": "svc_6f1c2d3e-0000-4000-8000-0000000000a1",
+      "credential": "oauth",
+      "exp": 1797768060,
+      "groups": [
+        "sync"
+      ],
+      "htm": "GET",
+      "htu": "https://immich.example.test:8443/library",
+      "iat": 1797768000,
+      "iss": "https://auth.example.test",
+      "jti": "6242673c-83ea-4f99-8ec3-43118a39783f",
+      "nbf": 1797768000,
+      "owner_id": "6f1c2d3e-0000-4000-8000-000000000001",
+      "scope": "photos.read",
+      "service_name": "Photo sync",
+      "service_slug": "photo-sync",
+      "sub": "6f1c2d3e-0000-4000-8000-0000000000a1",
+      "subject_type": "service"
+    }
   }
 ]
