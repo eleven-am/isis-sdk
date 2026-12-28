@@ -29,6 +29,10 @@ An absent or empty assertion header is anonymous. A present assertion is verifie
 
 New conformance vector `spec/vectors/v1/anonymous.json` lists the identity headers and the cases an optional gate must accept or refuse. `callers.json` and `assertion_positive.json` now match the isis contract vectors (`service_socket`).
 
+### Publishing
+
+The crate and the npm package are published from GitHub Actions with trusted publishing, after approval in the `release` environment. Publishing no longer uses a stored crates.io token.
+
 ## 0.8.0 (2026-12-26)
 
 ### Breaking
