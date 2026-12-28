@@ -1,1 +1,169 @@
-# isis-sdk (Python)
+# isis-sdk for Python
+
+Verify what [isis](https://github.com/eleven-am/isis), the identity provider and access gate, sends to your Python service. It implements the gate role (the signed assertion the isis proxy forwards in `X-Isis-Assertion`) and the resource role (isis `at+jwt` access tokens sent as `Authorization: Bearer`). Both return the same `Caller`.
+
+It follows the Go, Rust and TypeScript SDKs rule for rule and passes the same conformance vectors in `spec/`. Python 3.11 to 3.15. The only runtime dependencies are PyJWT and cryptography.
+
+```
+pip install isis-sdk
+```
+
+## Start
+
+Create one issuer per process. `Issuer.discover` fetches the discovery document once; `Issuer(metadata)` builds one from known metadata with no network request. The issuer keeps one signing-key cache and one replay store for everything built from it.
+
+```python
+from isis_sdk import IncomingRequest, Issuer, status_for, IsisError
+
+issuer = Issuer.discover("https://auth.example.com")
+gate = issuer.gate("https://app.example.com")
+
+
+def handle(method: str, target: str, headers: dict[str, str]):
+    try:
+        caller = gate.verify(IncomingRequest(method, target, headers))
+    except IsisError as error:
+        return status_for(error), error.reason
+    return 200, caller.subject
+```
+
+`issuer.ready()` loads the keys at startup so a misconfiguration fails then and not on the first request. The sync classes (`Issuer`, `Gate`, `Resource`) block while they fetch keys. For asyncio use `isis_sdk.aio`, which has the same API with `await`:
+
+```python
+from isis_sdk.aio import AsyncIssuer
+
+issuer = await AsyncIssuer.discover("https://auth.example.com")
+caller = await issuer.gate("https://app.example.com").verify(request)
+```
+
+The async classes run only the rare key download in a worker thread. Verification itself is CPU-bound and cheap, and one lock per issuer stops a burst of unknown key ids from causing a stampede of downloads.
+
+`IncomingRequest` has three fields: the exact `method`, the request `target` as received (percent-encoded and never decoded; a path with an optional query, or an absolute URL whose scheme and authority are ignored) and `headers`, a mapping or an iterable of `(name, value)` pairs. Names are case-insensitive and the first value wins.
+
+## Role: an app behind the gate
+
+`issuer.gate(audience)` takes the public origin of your app. `gate.verify(request)` requires a signed assertion and checks:
+
+- the signature, the type `isis-assertion+jwt`, the issuer, the audience, expiry and not-before, with the clock leeway;
+- `htm` equal to the request method, and `htu` equal to the public URL of the request with query and fragment ignored, both normalised;
+- a non-empty `jti`, accepted once (see Replay).
+
+`gate.verify_optional(request)` is for paths where signing in is optional. An absent or empty assertion is anonymous and returns `None`. A present assertion is verified exactly as `verify` does, so an invalid one is refused, never downgraded. A non-empty identity header (`x-isis-user-id` and the rest of the closed list in `spec/vectors/v1/anonymous.json`) without an assertion is refused as malformed.
+
+## Role: a protected resource
+
+```python
+resource = issuer.resource("https://api.example.com/mcp")
+caller = resource.verify(request)  # reads Authorization
+caller = resource.verify_authorization("Bearer ey...")
+```
+
+It checks the signature, the type `at+jwt`, the issuer, the audience (the resource URI, or `audience=` when you pass one), expiry and leeway. A token with no `credential` claim gets `Credential.OAUTH`. A `DPoP` authorization header or a token with `cnf.jkt` is refused, because DPoP is not supported yet (see below). There is no binding or replay check on access tokens.
+
+## The caller
+
+`Caller` is a frozen dataclass built only from a token that passed every check.
+
+| Field | Meaning |
+| --- | --- |
+| `subject` | `sub`, never empty |
+| `kind` | `SubjectKind.USER` or `SubjectKind.SERVICE` |
+| `credential` | `Credential.SESSION`, `USER_KEY` or `OAUTH` |
+| `client_id` | OAuth client, or empty |
+| `scopes` | the `scope` claim split on whitespace, kept verbatim |
+| `groups`, `groups_stated` | group names, and whether the token carried a `groups` claim at all |
+| `person` | `Person` (email, `email_verified`, name, given and family name, picture) for users, `None` when all are empty |
+| `service` | `Service` (name, slug, `owner_id`) for service accounts |
+| `actor` | `act.sub`, or empty |
+| `token_id`, `expires` | `jti` and `exp` |
+| `credential_expires`, `auth_time` | datetimes, or `None` |
+| `acr`, `amr` | authentication context and methods |
+| `claims` | the token payload as received; not compared |
+
+`caller.has_scope(name)` and `caller.has_group(name)` test membership. Scopes such as `ai:budget:25` are returned as they are; the SDK never interprets them, so budget enforcement stays in your service.
+
+## Errors
+
+Every error is an `IsisError` with a stable `reason` and a `status`. `status_for(error)` returns 503 for `KeysUnavailableError` and `ReplayUnavailableError` and 401 for everything else.
+
+| Error | Reason |
+| --- | --- |
+| `NoCredentialError` | `no_credential` |
+| `InvalidTokenError` | `invalid_token`, `replayed`, `wrong_htm`, `wrong_htu`, `unsupported_scheme` |
+| `MalformedError`, `DisallowedAlgorithmError` | `malformed`, `disallowed_alg` |
+| `WrongTypeError`, `ExpiredError`, `NotYetValidError`, `AudienceError` | `wrong_typ`, `expired`, `not_yet_valid`, `wrong_aud` |
+| `SignatureError` | `unknown_kid`, `bad_signature` |
+| `SenderConstrainedError` | `sender_constrained` |
+| `KeysUnavailableError`, `ReplayUnavailableError` | 503 |
+| `ConfigurationError`, `DiscoveryError`, `IssuerMismatchError` | construction and discovery |
+
+Everything that refuses a token is an `InvalidTokenError` (401) except `NoCredentialError`, also 401, and the two 503 errors.
+
+## Signing keys, outage and leeway
+
+`IssuerOptions` holds the settings. Keys are cached and reloaded after `key_max_age` (5 minutes). An unknown key id triggers one reload, at most one per `key_refetch_interval` (30 seconds). During an isis outage verification continues on the last fetched keys for `key_expiry` (10 minutes) after the last successful fetch, then fails closed with `KeysUnavailableError`. `leeway` defaults to 30 seconds; values outside 0 to 30 seconds are a `ConfigurationError`. `clock` and `fetcher` can be replaced, which is how the tests run without a network. Without `allow_insecure_requests`, the issuer and its endpoints must use https.
+
+## Replay
+
+The gate accepts each assertion once, keyed by issuer and `jti` and remembered until its `exp` plus the leeway. By default every issuer in the process shares one in-memory store of 65,536 entries. At capacity, or when a store fails, the request is refused with `ReplayUnavailableError` (503); the store fails closed.
+
+**With several workers or processes the default store is not enough.** An assertion lives 60 seconds and could be replayed once against another worker that has not seen it. Pass a shared store in `IssuerOptions(replay_store=...)`. A store has one method that must check and record atomically and return `False` when the key is already held:
+
+```python
+class ReplayStore(Protocol):
+    def remember(self, key: str, expires_at: datetime) -> bool: ...
+```
+
+`AsyncReplayStore` is the same with `async def`. The sync `Issuer` refuses an async store and `AsyncIssuer` accepts either. A Redis store is one command, `SET key 1 NX PXAT <milliseconds>`:
+
+```python
+class RedisReplayStore:
+    def __init__(self, client):  # redis.asyncio.Redis
+        self._client = client
+
+    async def remember(self, key: str, expires_at: datetime) -> bool:
+        stored = await self._client.set(key, 1, nx=True, pxat=int(expires_at.timestamp() * 1000))
+        return bool(stored)
+```
+
+Size the store for peak traffic: with a 60-second assertion and 30 seconds of leeway, about 730 new requests a second held for 90 seconds fill 65,536 entries.
+
+## LiteLLM
+
+`examples/litellm_auth.py` is a `custom_auth` hook for LiteLLM behind the isis gate. It builds an `AsyncGate` from `ISIS_ISSUER` and `ISIS_PUBLIC_ORIGIN`, verifies the request, and returns `UserAPIKeyAuth` with `user_id` set to the subject and the scopes, groups, kind, credential and owner id in `metadata`. A verification error becomes a `ProxyException` with the code from `status_for`. The request maps to the SDK as:
+
+```python
+IncomingRequest(
+    method=request.method,
+    target=(request.scope.get("raw_path") or request.url.path.encode()).decode("latin-1"),
+    headers=request.headers.items(),
+)
+```
+
+## Testing your app
+
+`isis_sdk.testing.FakeIssuer` is an in-memory issuer: it serves discovery and keys through a fetcher, rotates keys, can simulate an outage, and mints tokens, so your tests need no hand-written JWTs.
+
+```python
+from isis_sdk import Caller, Credential, Issuer, SubjectKind
+from isis_sdk.testing import FakeIssuer
+
+fake = FakeIssuer()
+gate = Issuer(fake.metadata(), fake.options()).gate("https://app.example.com")
+caller = Caller(subject="user-1", kind=SubjectKind.USER, credential=Credential.SESSION)
+assertion = fake.assertion_bound_to(
+    "https://app.example.com", caller, "GET", "https://app.example.com/library"
+)
+```
+
+`assertion_for(audience, caller)` binds to `GET {audience}/`. `access_token(resource, caller)` mints an `at+jwt`. `fail_jwks(status)` makes key downloads answer `status`, or raise `OSError` for `None`, and `fail_jwks(200)` restores them. `sign(typ, claims)` signs arbitrary claims for negative tests. `jwks_fetches` counts key requests.
+
+## Not supported yet
+
+- Gate options of the other SDKs: `public_path_prefix`, `trusted_proxies` and `session_origins`. The gate expects to sit directly behind the isis proxy and to see the public path.
+- The application role (sign-in, PKCE, refresh, logout), the calling role (client credentials, DPoP client, token exchange), DPoP verification, introspection, back-channel logout and the account-deletions feed.
+- Standard (non-isis) profiles. This package verifies isis tokens only.
+
+## Licence
+
+GPL-3.0-only. See `LICENSE`.

@@ -22,6 +22,7 @@ One `Discover` per process builds an `Issuer` (or `NewIssuer` / `createIssuer` /
 | Go         | available | `go/` |
 | Rust       | available | `rust/` |
 | TypeScript | available | `ts/` |
+| Python     | available (gate and resource roles) | `python/` |
 
 ## Contract
 
@@ -29,7 +30,7 @@ Supported contract version: see `spec/VERSION`. The conformance vectors in `spec
 
 ## Releasing
 
-Each package is released by its own tag, `<directory>/vX.Y.Z`: `go/v…` for the Go module, `rust/v…` for the crate and `ts/v…` for the npm package. The tag must match the manifest version. Go needs nothing more. A `rust/` or `ts/` tag starts `publish-rust.yml` or `publish-ts.yml`, which checks the version, runs the package's full checks, builds, and publishes from the `release` environment, which only these tags may use. Pushing the tag is the release decision; there is no further approval. Publishing uses trusted publishing (OpenID Connect) on crates.io and npm, so it needs no stored registry token, and npm adds provenance. The registries accept only these workflows running in the `release` environment.
+Each package is released by its own tag, `<directory>/vX.Y.Z`: `go/v…` for the Go module, `rust/v…` for the crate, `ts/v…` for the npm package and `python/v…` for the PyPI package `isis-sdk`. The tag must match the manifest version. Go needs nothing more. A `rust/`, `ts/` or `python/` tag starts `publish-rust.yml`, `publish-ts.yml` or `publish-python.yml`, which checks the version, runs the package's full checks, builds, and publishes from the `release` environment, which only these tags may use. Pushing the tag is the release decision; there is no further approval. Publishing uses trusted publishing (OpenID Connect) on crates.io, npm and PyPI, so it needs no stored registry token, and npm adds provenance. The registries accept only these workflows running in the `release` environment.
 
 ## Standards followed
 
