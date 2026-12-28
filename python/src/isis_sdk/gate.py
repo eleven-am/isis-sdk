@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from isis_sdk._gatecore import GateCore
+from isis_sdk._effects import run
+from isis_sdk._gatecore import GateCore, build_gate_core, gate_verify, gate_verify_optional
 from isis_sdk.caller import Caller
 from isis_sdk.request import IncomingRequest
 
@@ -26,12 +27,13 @@ class Gate:
 
         Raises ``ConfigurationError`` as `Issuer.gate` does.
         """
-        raise NotImplementedError
+        self._issuer = issuer
+        self._core = build_gate_core(issuer._context, audience)
 
     @property
     def audience(self) -> str:
         """The canonical address assertions must be issued for."""
-        raise NotImplementedError
+        return self._core.audience
 
     def verify(self, request: IncomingRequest) -> Caller:
         """Return the caller of ``request``.
@@ -40,7 +42,7 @@ class Gate:
         bad one, and ``KeysUnavailableError`` or ``ReplayUnavailableError`` on an outage; see
         `status_for` for the HTTP status.
         """
-        raise NotImplementedError
+        return run(gate_verify(self._core, request), self._issuer._keys, self._issuer._replays)
 
     def verify_optional(self, request: IncomingRequest) -> Caller | None:
         """Return the caller of ``request``, or None when the request is anonymous.
@@ -48,4 +50,6 @@ class Gate:
         Errors are those of `verify`, except that a missing assertion is anonymous, unless an
         identity header is present, which raises ``MalformedError``.
         """
-        raise NotImplementedError
+        return run(
+            gate_verify_optional(self._core, request), self._issuer._keys, self._issuer._replays
+        )

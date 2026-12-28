@@ -26,9 +26,18 @@ class IncomingRequest:
 
 def header_pairs(headers: Headers) -> Iterator[tuple[str, str]]:
     """Yield every (name, value) pair of ``headers``, whether a mapping or an iterable of pairs."""
-    raise NotImplementedError
+    if isinstance(headers, Mapping):
+        yield from headers.items()
+        return
+    yield from headers
 
 
 def first_header(headers: Headers, name: str) -> str | None:
-    """Return the first value of header ``name`` (case-insensitive), or None when absent."""
-    raise NotImplementedError
+    """Return the first value of header ``name`` (case-insensitive), or None when absent.
+
+    ``name`` must be lower-case.
+    """
+    for header_name, value in header_pairs(headers):
+        if header_name.lower() == name:
+            return value
+    return None
