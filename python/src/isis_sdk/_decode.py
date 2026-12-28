@@ -3,54 +3,21 @@
 from __future__ import annotations
 
 import copy
-import math
-import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
+from isis_sdk._registered import EPOCH, numeric_date
+from isis_sdk._spaces import split_fields
 from isis_sdk.caller import Caller, Credential, Person, Service, SubjectKind
 from isis_sdk.errors import MalformedError
 
-_SPACE_CODES = (
-    0x09,
-    0x0A,
-    0x0B,
-    0x0C,
-    0x0D,
-    0x20,
-    0x85,
-    0xA0,
-    0x1680,
-    *range(0x2000, 0x200B),
-    0x2028,
-    0x2029,
-    0x202F,
-    0x205F,
-    0x3000,
-)
-SPACE_CHARACTERS = "".join(chr(code) for code in _SPACE_CODES)
-_SPACE_RUN = re.compile("[" + re.escape(SPACE_CHARACTERS) + "]+")
-_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _MIN_CREDENTIAL_EXPIRY = -62135596800
 _MAX_CREDENTIAL_EXPIRY = 253402300799
 _ID_TOKEN_MEMBERS = ("nonce", "at_hash", "c_hash")
 _TRUE_FLAGS = (True, "true")
 _FALSE_FLAGS = (False, "false", None)
-
-
-def split_fields(text: str) -> tuple[str, ...]:
-    """Split ``text`` on runs of the white space Go's ``unicode.IsSpace`` recognises.
-
-    Python's ``str.split`` also splits on U+001C to U+001F, which the isis contract does not.
-    """
-    return tuple(field for field in _SPACE_RUN.split(text) if field)
-
-
-def trim_space(text: str) -> str:
-    """Remove the white space of `split_fields` from both ends of ``text``."""
-    return text.strip(SPACE_CHARACTERS)
 
 
 @dataclass(frozen=True)
@@ -185,18 +152,13 @@ def _credential(value: str, fallback: Credential | None) -> Credential:
 
 def _instant(seconds: int) -> datetime:
     try:
-        return _EPOCH + timedelta(seconds=seconds)
+        return EPOCH + timedelta(seconds=seconds)
     except OverflowError:
         raise MalformedError("a time claim is out of range") from None
 
 
 def _text(payload: dict[str, Any], name: str) -> str:
-    value = payload.get(name)
-    if value is None:
-        return ""
-    if not isinstance(value, str):
-        raise MalformedError(f"{name} must be a string")
-    return value
+    return _optional_text(payload, name) or ""
 
 
 def _lenient_text(payload: dict[str, Any], name: str) -> str:
@@ -284,24 +246,16 @@ def _scopes(payload: dict[str, Any]) -> tuple[str, ...]:
     return split_fields(value)
 
 
-def _truncated(value: Any, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise MalformedError(f"{name} must be a number")
-    if not math.isfinite(value):
-        raise MalformedError(f"{name} must be a finite number")
-    return int(value)
-
-
 def _whole_seconds(payload: dict[str, Any], name: str) -> int:
     if name not in payload:
         return 0
-    return _truncated(payload[name], name)
+    return numeric_date(payload[name], name)
 
 
 def _credential_expires(payload: dict[str, Any]) -> datetime | None:
     if "credential_exp" not in payload:
         return None
-    seconds = _truncated(payload["credential_exp"], "credential_exp")
+    seconds = numeric_date(payload["credential_exp"], "credential_exp")
     if not _MIN_CREDENTIAL_EXPIRY <= seconds <= _MAX_CREDENTIAL_EXPIRY:
         raise MalformedError("credential_exp is out of range")
     return _instant(seconds) if seconds else None

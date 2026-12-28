@@ -8,12 +8,13 @@ from typing import Any
 
 import pytest
 
+from _claims import refused
 from _flavors import Flavor
 from isis_sdk import (
+    AudienceError,
     Credential,
     IncomingRequest,
     InvalidTokenError,
-    MalformedError,
     NoCredentialError,
     SenderConstrainedError,
     SubjectKind,
@@ -91,6 +92,7 @@ def test_dpop_scheme_is_unsupported(value: str) -> None:
     with pytest.raises(InvalidTokenError) as raised:
         read_credential(value)
     assert raised.value.reason == "unsupported_scheme"
+    assert raised.value.detail
     assert raised.value.status == 401
 
 
@@ -115,17 +117,19 @@ def test_credential_claim_overrides_the_oauth_fallback(monkeypatch: pytest.Monke
 
 @pytest.mark.parametrize("name", ["nonce", "at_hash", "c_hash"])
 def test_identity_token_members_are_refused(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    with pytest.raises(MalformedError):
+    with refused():
         step(monkeypatch, access_payload(**{name: None}), f"Bearer {TOKEN}")
 
 
 def test_dpop_bound_token_is_sender_constrained(monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(SenderConstrainedError):
+    with pytest.raises(SenderConstrainedError) as raised:
         step(monkeypatch, access_payload(cnf={"jkt": "abc"}), f"Bearer {TOKEN}")
+    assert raised.value.reason == "sender_constrained"
+    assert raised.value.detail
 
 
 def test_invalid_claims_are_malformed(monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(MalformedError):
+    with refused():
         step(monkeypatch, access_payload(groups="admins"), f"Bearer {TOKEN}")
 
 
@@ -185,6 +189,42 @@ def test_resource_audience_is_the_canonical_address(flavor: Flavor) -> None:
     assert resource.audience == RESOURCE
 
 
+@pytest.mark.parametrize(
+    ("uri", "audience"),
+    [
+        ("https://library.example.test/mcp/", "https://library.example.test/mcp/"),
+        ("https://library.example.test/", "https://library.example.test/"),
+        ("https://Library.Example.Test:443", "https://library.example.test"),
+        ("https://library.example.test/a%2Fb/?x=1#top", "https://library.example.test/a%2Fb/"),
+    ],
+)
+def test_resource_audience_keeps_the_path_exactly(flavor: Flavor, uri: str, audience: str) -> None:
+    world = World(flavor)
+    assert flavor.resource(world.issuer, uri).audience == audience
+
+
+@pytest.mark.parametrize(
+    ("uri", "token_aud", "accepted"),
+    [
+        ("https://library.example.test/mcp/", "https://library.example.test/mcp/", True),
+        ("https://library.example.test/mcp/", "https://library.example.test/mcp", False),
+        ("https://library.example.test/mcp", "https://library.example.test/mcp/", False),
+        ("https://library.example.test/", "https://library.example.test/", True),
+        ("https://library.example.test/", "https://library.example.test", False),
+    ],
+)
+def test_resource_accepts_only_the_audience_with_the_same_trailing_slash(
+    flavor: Flavor, uri: str, token_aud: str, accepted: bool
+) -> None:
+    world = World(flavor)
+    authorization = f"Bearer {world.token(aud=token_aud)}"
+    if accepted:
+        assert world.verify(authorization, uri).subject == "user-1"
+        return
+    with pytest.raises(AudienceError):
+        world.verify(authorization, uri)
+
+
 def test_resource_audience_can_be_overridden(flavor: Flavor) -> None:
     world = World(flavor)
     resource = flavor.resource(world.issuer, RESOURCE, audience="urn:library")
@@ -218,13 +258,14 @@ def test_resource_refuses_dpop_scheme(flavor: Flavor) -> None:
 
 def test_resource_refuses_a_dpop_bound_token(flavor: Flavor) -> None:
     world = World(flavor)
-    with pytest.raises(SenderConstrainedError):
+    with pytest.raises(SenderConstrainedError) as raised:
         world.verify(f"Bearer {world.token(cnf={'jkt': 'abc'})}")
+    assert raised.value.reason == "sender_constrained"
 
 
 def test_resource_refuses_an_identity_token(flavor: Flavor) -> None:
     world = World(flavor)
-    with pytest.raises(MalformedError):
+    with refused():
         world.verify(f"Bearer {world.token(nonce='n')}")
 
 
@@ -241,3 +282,11 @@ def test_resource_rejects_a_uri_without_a_host(flavor: Flavor) -> None:
     world = World(flavor)
     with pytest.raises(ConfigurationError):
         flavor.resource(world.issuer, "/api")
+
+
+def test_resource_rejects_a_uri_with_an_invalid_escape(flavor: Flavor) -> None:
+    from isis_sdk import ConfigurationError
+
+    world = World(flavor)
+    with pytest.raises(ConfigurationError):
+        flavor.resource(world.issuer, "https://host/%zz")

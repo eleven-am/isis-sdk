@@ -50,13 +50,38 @@ def test_token_error_default_reason_and_status(
 
 @pytest.mark.parametrize("reason", ["replayed", "wrong_htm", "wrong_htu", "unsupported_scheme"])
 def test_invalid_token_error_carries_a_given_reason(reason: str) -> None:
-    error = InvalidTokenError(reason, "detail text")
+    error = InvalidTokenError("detail text", reason=reason)
     assert error.reason == reason
     assert str(error) == f"isis: {reason}: detail text"
 
 
 def test_signature_error_reason_can_be_unknown_kid() -> None:
-    assert SignatureError("unknown_kid").reason == "unknown_kid"
+    assert SignatureError("no key matches", reason="unknown_kid").reason == "unknown_kid"
+
+
+def test_a_fixed_reason_error_takes_the_detail_positionally() -> None:
+    error = MalformedError("sub is required")
+    assert (error.reason, error.detail) == ("malformed", "sub is required")
+    assert str(error) == "isis: malformed: sub is required"
+
+
+@pytest.mark.parametrize(
+    "error_type",
+    [type_ for type_, _ in TOKEN_ERRORS]
+    + [IsisError, KeysUnavailableError, DiscoveryError, ConfigurationError],
+)
+def test_every_error_takes_a_detail_and_a_keyword_reason(error_type: type[IsisError]) -> None:
+    plain = error_type("why")
+    assert plain.detail == "why"
+    assert error_type("why", reason="custom").reason == "custom"
+    assert error_type(reason="custom").detail == ""
+
+
+def test_status_follows_the_class_status_alone() -> None:
+    class Busy(IsisError):
+        status = 503
+
+    assert status_for(Busy()) == 503
 
 
 def test_message_without_detail_is_the_reason() -> None:
