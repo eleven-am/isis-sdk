@@ -14,6 +14,7 @@ from isis_sdk.gate import Gate
 from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.replay import ReplayStore
 from isis_sdk.resource import Resource
+from isis_sdk.service import ServiceClient
 from isis_sdk.service_auth import (
     ClientSecret,
     PostForm,
@@ -21,7 +22,6 @@ from isis_sdk.service_auth import (
     PrivateSigningKey,
     ServiceAuthentication,
 )
-from isis_sdk.streams import ServiceClient
 
 
 class Issuer:

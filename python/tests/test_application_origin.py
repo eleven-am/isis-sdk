@@ -43,8 +43,8 @@ def test_service_lookup_reuses_a_normal_bearer_token(monkeypatch: pytest.MonkeyP
 
     from isis_sdk.fetch import UrllibFetcher
     from isis_sdk.options import IssuerMetadata
+    from isis_sdk.service import ServiceClient
     from isis_sdk.service_auth import ClientSecret, ServiceAuthentication
-    from isis_sdk.streams import ServiceClient
 
     issuer = "https://isis.example.test"
 

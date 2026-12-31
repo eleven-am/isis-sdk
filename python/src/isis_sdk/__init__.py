@@ -31,6 +31,7 @@ from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.replay import AsyncReplayStore, MemoryReplayStore, ReplayStore
 from isis_sdk.request import IncomingRequest
 from isis_sdk.resource import Resource
+from isis_sdk.service import ServiceClient
 from isis_sdk.service_auth import (
     AsyncPostForm,
     ClientSecret,
@@ -40,7 +41,6 @@ from isis_sdk.service_auth import (
 )
 from isis_sdk.streams import (
     IssuedStreamTicket,
-    ServiceClient,
     valid_stream_id,
     valid_stream_namespace,
 )
