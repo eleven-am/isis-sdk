@@ -94,6 +94,12 @@ func (gate *Gate) verifyAssertion(request *http.Request, assertion string) (Call
 	if err != nil {
 		return Caller{}, err
 	}
+	if !gate.profile.isStandard() {
+		caller.Namespaces, err = claims.gateNamespaces(caller)
+		if err != nil {
+			return Caller{}, err
+		}
+	}
 	if err := gate.checks.checkOrigin(request, caller); err != nil {
 		return Caller{}, err
 	}

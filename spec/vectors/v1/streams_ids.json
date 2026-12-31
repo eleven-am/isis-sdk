@@ -1,0 +1,46 @@
+{
+  "namespace": {
+    "valid": [
+      "readable",
+      "a",
+      "00",
+      "a-",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "invalid": [
+      "",
+      "Readable",
+      "-a",
+      "one_two",
+      "a b",
+      "a\n",
+      "é",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  },
+  "stream_id": {
+    "valid": [
+      "readable/feed",
+      "a/a",
+      "0/a_feed",
+      "a/a-b_c",
+      "a/99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+    ],
+    "invalid": [
+      "",
+      "readable",
+      "/feed",
+      "readable/",
+      "readable//feed",
+      "readable/feed/more",
+      "readable/Feed",
+      "readable/.",
+      "readable/../feed",
+      "readable/%66eed",
+      "readable/féed",
+      "readable/a\n",
+      "readable/ a",
+      "a/999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+    ]
+  }
+}
