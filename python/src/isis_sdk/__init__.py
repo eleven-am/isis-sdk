@@ -31,16 +31,22 @@ from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.replay import AsyncReplayStore, MemoryReplayStore, ReplayStore
 from isis_sdk.request import IncomingRequest
 from isis_sdk.resource import Resource
-from isis_sdk.streams import (
+from isis_sdk.service_auth import (
+    AsyncPostForm,
     ClientSecret,
-    IssuedStreamTicket,
+    PostForm,
     PrivateKey,
+    PrivateSigningKey,
+)
+from isis_sdk.streams import (
+    IssuedStreamTicket,
     ServiceClient,
     valid_stream_id,
     valid_stream_namespace,
 )
 
 __all__ = [
+    "AsyncPostForm",
     "AsyncReplayStore",
     "AudienceError",
     "Caller",
@@ -67,7 +73,9 @@ __all__ = [
     "NoCredentialError",
     "NotYetValidError",
     "Person",
+    "PostForm",
     "PrivateKey",
+    "PrivateSigningKey",
     "ReplayStore",
     "ReplayUnavailableError",
     "Resource",

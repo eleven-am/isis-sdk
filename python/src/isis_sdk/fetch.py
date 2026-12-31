@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import http.client
 import socket
@@ -57,7 +58,7 @@ class _Deadline:
     def __init__(self, seconds: float) -> None:
         self._sockets: list[socket.socket] = []
         self._lock = threading.Lock()
-        self._timer = threading.Timer(seconds, self._expire)
+        self._timer = threading.Timer(seconds, self.abort)
         self.expired = False
 
     def start(self) -> None:
@@ -75,7 +76,8 @@ class _Deadline:
             if self.expired:
                 _cut(connection)
 
-    def _expire(self) -> None:
+    def abort(self) -> None:
+        """Stop the HTTP exchange and cut any socket that arrives later."""
         with self._lock:
             self.expired = True
             for connection in self._sockets:
@@ -162,12 +164,34 @@ class UrllibFetcher:
             body,
         )
 
+    async def post_form_async(
+        self, url: str, body: bytes, headers: Mapping[str, str]
+    ) -> FetchResponse:
+        """Post a bounded form and abort its socket when the caller cancels."""
+        deadline = _Deadline(self._timeout)
+        request_headers = {
+            **REQUEST_HEADERS,
+            "Content-Type": "application/x-www-form-urlencoded",
+            **headers,
+        }
+        try:
+            return await asyncio.to_thread(self._send, url, request_headers, body, deadline)
+        except asyncio.CancelledError:
+            deadline.abort()
+            raise
+
     def _send(
-        self, url: str, headers: Mapping[str, str], body: bytes | None = None
+        self,
+        url: str,
+        headers: Mapping[str, str],
+        body: bytes | None = None,
+        deadline: _Deadline | None = None,
     ) -> FetchResponse:
         if not url.lower().startswith(tuple(f"{scheme}://" for scheme in ALLOWED_SCHEMES)):
             raise OSError(f"unsupported URL scheme in {url!r}")
-        deadline = _Deadline(self._timeout)
+        deadline = deadline or _Deadline(self._timeout)
+        if deadline.expired:
+            raise OSError("the request was cancelled")
         deadline.start()
         try:
             request = urllib.request.Request(url, data=body, headers=dict(headers))  # noqa: S310

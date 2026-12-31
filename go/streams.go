@@ -84,10 +84,16 @@ func (client *ServiceClient) StreamTicket(ctx context.Context, resourceURI, stre
 	if response.status != http.StatusOK {
 		return IssuedStreamTicket{}, response.failure()
 	}
-	var decoded tokenResponse
+	var decoded struct {
+		AccessToken  string          `json:"access_token"`
+		TokenType    string          `json:"token_type"`
+		ExpiresIn    int64           `json:"expires_in"`
+		RefreshToken json.RawMessage `json:"refresh_token"`
+		IDToken      json.RawMessage `json:"id_token"`
+	}
 	if err := json.Unmarshal(response.body, &decoded); err != nil ||
 		decoded.TokenType != streamResponseType || decoded.AccessToken == "" ||
-		decoded.RefreshToken != "" || decoded.IDToken != "" ||
+		decoded.RefreshToken != nil || decoded.IDToken != nil ||
 		decoded.ExpiresIn <= 0 || decoded.ExpiresIn > int64(streamTicketMaximum/time.Second) {
 		return IssuedStreamTicket{}, &OAuthError{Code: "invalid_response", Description: "the Streams ticket response is invalid", Status: response.status}
 	}
@@ -160,9 +166,12 @@ func (tickets *StreamTicketVerifier) Verify(ctx context.Context, raw string, str
 	if claims.StreamID != streamID {
 		return StreamReadGrant{}, fmt.Errorf("%w: wrong stream", ErrInvalidToken)
 	}
-	var identity jwt.Claims
-	if !reader.gateVerified || reader.Kind != SubjectUser || reader.Subject != claims.Subject ||
-		reader.Claims(&identity) != nil || identity.Subject != reader.Subject || identity.Issuer != verifier.issuer.url ||
+	var identity struct {
+		jwt.Claims
+		Kind SubjectKind `json:"subject_type"`
+	}
+	if !reader.isisGateVerified || reader.Subject != claims.Subject ||
+		reader.Claims(&identity) != nil || identity.Kind != SubjectUser || identity.Subject != reader.Subject || identity.Issuer != verifier.issuer.url ||
 		!slices.Contains(identity.Audience, verifier.audience) {
 		return StreamReadGrant{}, fmt.Errorf("%w: %w", ErrInvalidToken, ErrSubjectMismatch)
 	}

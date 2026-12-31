@@ -201,5 +201,4 @@ send_to_reader(ticket.value, ticket.expires_at)
 ```
 
 Handle `IsisError` before delivering a ticket. The default HTTP transport uses a bounded timeout.
-Cancelling the async caller stops its wait. The in-flight synchronous transport can finish by
-its timeout and the ticket can still be recorded by isis.
+Cancelling the async request closes the default transport socket, and the same timeout bounds connection setup. Isis can still record a request that reached it before cancellation. For a custom async transport, supply an `AsyncPostForm` that respects cancellation.

@@ -11,14 +11,14 @@ from isis_sdk._issuercore import prepare_discovery, resolve_settings
 from isis_sdk._keycache import AsyncKeyCache
 from isis_sdk.fetch import try_fetch
 from isis_sdk.options import IssuerMetadata, IssuerOptions
-from isis_sdk.streams import (
-    AsyncServiceClient,
+from isis_sdk.service_auth import (
+    AsyncPostForm,
     ClientSecret,
-    PostForm,
     PrivateKey,
     PrivateSigningKey,
-    ServiceClient,
+    ServiceAuthentication,
 )
+from isis_sdk.streams import AsyncServiceClient
 
 
 class AsyncIssuer:
@@ -90,17 +90,12 @@ class AsyncIssuer:
         client_id: str,
         auth: ClientSecret | PrivateKey,
         *,
-        post_form: PostForm | None = None,
+        post_form: AsyncPostForm | None = None,
         dpop_key: PrivateSigningKey | None = None,
     ) -> AsyncServiceClient:
         """Create a service client for Streams ticket requests."""
-        return AsyncServiceClient(
-            ServiceClient(
-                self._metadata,
-                self._verification.context.clock,
-                client_id,
-                auth,
-                post_form=post_form,
-                dpop_key=dpop_key,
-            )
+        clock = self._verification.context.clock
+        authentication = ServiceAuthentication(
+            self._metadata, clock, client_id, auth, dpop_key=dpop_key
         )
+        return AsyncServiceClient(authentication, clock, post_form)

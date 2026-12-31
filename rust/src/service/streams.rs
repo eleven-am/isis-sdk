@@ -26,8 +26,14 @@ struct TicketResponse {
     access_token: String,
     token_type: String,
     expires_in: u64,
-    refresh_token: Option<String>,
-    id_token: Option<String>,
+    #[serde(default, deserialize_with = "present_field")]
+    refresh_token: bool,
+    #[serde(default, deserialize_with = "present_field")]
+    id_token: bool,
+}
+
+fn present_field<'de, D: serde::Deserializer<'de>>(field: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(field).map(|_| true)
 }
 
 fn invalid_response(status: StatusCode) -> Error {
@@ -81,8 +87,8 @@ impl ServiceClient {
             .map_err(|_| invalid_response(response.status))?;
         if token.access_token.is_empty()
             || token.token_type != RESPONSE_TYPE
-            || token.refresh_token.is_some()
-            || token.id_token.is_some()
+            || token.refresh_token
+            || token.id_token
             || !(1..=MAXIMUM_SECONDS).contains(&token.expires_in)
         {
             return Err(invalid_response(response.status));

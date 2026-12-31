@@ -14,7 +14,14 @@ from isis_sdk.gate import Gate
 from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.replay import ReplayStore
 from isis_sdk.resource import Resource
-from isis_sdk.streams import ClientSecret, PostForm, PrivateKey, PrivateSigningKey, ServiceClient
+from isis_sdk.service_auth import (
+    ClientSecret,
+    PostForm,
+    PrivateKey,
+    PrivateSigningKey,
+    ServiceAuthentication,
+)
+from isis_sdk.streams import ServiceClient
 
 
 class Issuer:
@@ -91,11 +98,8 @@ class Issuer:
         dpop_key: PrivateSigningKey | None = None,
     ) -> ServiceClient:
         """Create a service client for Streams ticket requests."""
-        return ServiceClient(
-            self._metadata,
-            self._verification.context.clock,
-            client_id,
-            auth,
-            post_form=post_form,
-            dpop_key=dpop_key,
+        clock = self._verification.context.clock
+        authentication = ServiceAuthentication(
+            self._metadata, clock, client_id, auth, dpop_key=dpop_key
         )
+        return ServiceClient(authentication, clock, post_form)

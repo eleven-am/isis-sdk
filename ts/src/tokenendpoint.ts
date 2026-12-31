@@ -12,7 +12,7 @@ import {
 } from './errors.js';
 import { checkIdToken } from './idtoken.js';
 import type { Issuer } from './issuer.js';
-import { issuedStreamTicket, STREAM_RESPONSE_TYPE } from './streams.js';
+import { issuedStreamTicket } from './streams.js';
 import type { IssuedStreamTicket } from './streams.js';
 import { oauthClient, requestOptions } from './oauth.js';
 
@@ -199,13 +199,15 @@ export class TokenEndpoint {
           parameters,
           options,
         ),
-      async (response, client) =>
-        issuedStreamTicket(
-          await oauth.processGenericTokenEndpointResponse(this.#issuer.metadata, client, response, {
-            recognizedTokenTypes: { [STREAM_RESPONSE_TYPE]: () => undefined },
-          }),
-          this.#issuer.now(),
-        ),
+      async (response, client) => {
+        if (response.status !== 200) {
+          await oauth.processGenericTokenEndpointResponse(this.#issuer.metadata, client, response);
+          return issuedStreamTicket(undefined, this.#issuer.now());
+        }
+        // Validate the wire fields before the generic OAuth parser can normalize their types.
+        const raw: unknown = await response.json().catch(() => undefined);
+        return issuedStreamTicket(raw, this.#issuer.now());
+      },
     );
   }
 

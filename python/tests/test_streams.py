@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from isis_sdk import (
     valid_stream_id,
     valid_stream_namespace,
 )
+from isis_sdk.aio import AsyncIssuer
 
 RESOURCE = "https://streams.maix.ovh"
 ISSUER = "https://isis.example.test"
@@ -94,6 +96,25 @@ def test_private_key_authentication_signs_a_fresh_assertion_on_the_dpop_nonce_re
     assert len(set(assertions)) == 2
 
 
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"expires_in": 0},
+        {"expires_in": 3601},
+        {"refresh_token": ""},
+        {"refresh_token": None},
+    ],
+)
+def test_ticket_rejects_an_invalid_response(override: dict[str, object]) -> None:
+    def post(url: str, body: bytes, headers: Mapping[str, str]) -> FetchResponse:
+        reply = {"access_token": "ticket", "token_type": RESPONSE_TYPE, "expires_in": 900}
+        return FetchResponse(200, json.dumps({**reply, **override}).encode())
+
+    service = _issuer().service("svc_example", ClientSecret("fixture"), post_form=post)
+    with pytest.raises(IsisError, match="invalid_response"):
+        service.stream_ticket(RESOURCE, "readable/feed", RECIPIENT)
+
+
 def _answer(token_type: str) -> FetchResponse:
     return FetchResponse(
         200,
@@ -108,3 +129,48 @@ def _issuer() -> Issuer:
         IssuerMetadata(issuer=ISSUER, jwks_uri=ISSUER + "/jwks", token_endpoint=ISSUER + "/token"),
         IssuerOptions(clock=lambda: NOW),
     )
+
+
+def test_cancelling_async_ticket_request_closes_the_socket() -> None:
+    async def scenario() -> None:
+        received = asyncio.Event()
+        disconnected = asyncio.Event()
+
+        async def token_endpoint(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            try:
+                head = await reader.readuntil(b"\r\n\r\n")
+                headers = dict(
+                    (name.lower(), value.strip())
+                    for line in head.split(b"\r\n")[1:]
+                    if b":" in line
+                    for name, value in [line.split(b":", 1)]
+                )
+                await reader.readexactly(int(headers[b"content-length"]))
+                received.set()
+                if await reader.read(1) == b"":
+                    disconnected.set()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async with await asyncio.start_server(token_endpoint, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            metadata = IssuerMetadata(
+                issuer=ISSUER,
+                jwks_uri=ISSUER + "/jwks",
+                token_endpoint=f"http://127.0.0.1:{port}/token",
+            )
+            issuer = AsyncIssuer(
+                metadata, IssuerOptions(clock=lambda: NOW, allow_insecure_requests=True)
+            )
+            service = issuer.service("svc_example", ClientSecret("fixture"))
+            call = asyncio.create_task(service.stream_ticket(RESOURCE, "readable/feed", RECIPIENT))
+            await asyncio.wait_for(received.wait(), timeout=3)
+            call.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await call
+            await asyncio.wait_for(disconnected.wait(), timeout=3)
+
+    asyncio.run(scenario())

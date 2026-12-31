@@ -32,6 +32,7 @@ struct Server {
     token_type: &'static str,
     expires_in: u64,
     demand_nonce: bool,
+    extra_token_json: &'static str,
     token_requests: AtomicU64,
     seen: Mutex<Seen>,
 }
@@ -79,8 +80,8 @@ impl HttpClient for Server {
                 answer(400, true, "", r#"{"error":"use_dpop_nonce"}"#)
             } else {
                 let body = format!(
-                    r#"{{"access_token":"token-1","token_type":"{}","expires_in":{}}}"#,
-                    self.token_type, self.expires_in
+                    r#"{{"access_token":"token-1","token_type":"{}","expires_in":{}{}}}"#,
+                    self.token_type, self.expires_in, self.extra_token_json
                 );
                 answer(200, false, "", &body)
             }
@@ -112,6 +113,7 @@ fn server(token_type: &'static str, expires_in: u64, demand_nonce: bool) -> Arc<
         token_type,
         expires_in,
         demand_nonce,
+        extra_token_json: "",
         token_requests: AtomicU64::new(0),
         seen: Mutex::default(),
     })
@@ -342,5 +344,37 @@ fn stream_identifier_grammar_matches_the_shared_spec() {
                 assert_eq!(validate(value), accepted, "{group}: {value:?}");
             }
         }
+    }
+}
+
+#[tokio::test]
+async fn stream_ticket_refuses_bearer_bad_lifetimes_and_refresh_fields() {
+    const TYPE: &str = "https://isis.maix.ovh/token-types/isis-stream-read";
+    for (token_type, expires_in, extra) in [
+        ("Bearer", 900, ""),
+        (TYPE, 0, ""),
+        (TYPE, 3601, ""),
+        (TYPE, 900, r#","refresh_token":"""#),
+        (TYPE, 900, r#","refresh_token":null"#),
+    ] {
+        let mut endpoint = server(token_type, expires_in, false);
+        Arc::get_mut(&mut endpoint)
+            .expect("one reference")
+            .extra_token_json = extra;
+        let seconds = Arc::new(AtomicU64::new(1_000));
+        let client = issuer_over(&endpoint, &seconds)
+            .service(ServiceConfig::new("svc", secret()))
+            .expect("a service");
+        let result = client
+            .stream_ticket(
+                RESOURCE,
+                "readable/feed",
+                "c3b4ced8-ecdc-4dec-8929-b04a951214dc",
+            )
+            .await;
+        assert!(
+            matches!(result, Err(Error::OAuth(error)) if error.code == "invalid_response"),
+            "{token_type}, {expires_in}, {extra}: want invalid_response"
+        );
     }
 }

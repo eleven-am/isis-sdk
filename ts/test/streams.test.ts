@@ -60,3 +60,35 @@ test('requests the exact Streams read ticket without putting it into ordinary to
     code: 'invalid_response',
   });
 });
+
+test.each([
+  { expires_in: 0 },
+  { expires_in: 3601 },
+  { expires_in: '900' },
+  { token_type: tokenType.toUpperCase() },
+  { refresh_token: '' },
+  { refresh_token: null },
+])('refuses a response outside the exact Streams profile (%j)', async (override) => {
+  const issuer = createIssuer(
+    {
+      issuer: 'https://isis.example.test',
+      jwksUri: 'https://isis.example.test/keys',
+      tokenEndpoint: 'https://isis.example.test/token',
+    },
+    {
+      fetch: () =>
+        Promise.resolve(
+          Response.json({
+            access_token: 'ticket',
+            token_type: tokenType,
+            expires_in: 900,
+            ...override,
+          }),
+        ),
+    },
+  );
+  const service = issuer.service({ clientId: 'svc_fixture', auth: clientSecret('fixture') });
+  await expect(service.streamTicket(resource, 'readable/feed', recipient)).rejects.toMatchObject({
+    code: 'invalid_response',
+  });
+});

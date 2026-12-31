@@ -3,6 +3,7 @@ package isis_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -62,6 +63,38 @@ func TestStreamReadTicketBindsTheAuthenticatedPersonAndExactStream(t *testing.T)
 	if _, err := tickets.Verify(t.Context(), w.fake.Sign("at+jwt", fields), "readable/feed", reader); !errors.Is(err, isis.ErrWrongType) {
 		t.Fatalf("ordinary access token returned %v, want ErrWrongType", err)
 	}
+	serviceReader, err := gate.Verify(boundRequest(http.MethodGet, streamsOrigin+"/service", w.fake.AssertionBoundTo(
+		streamsOrigin, isis.Caller{Subject: streamRecipient, Kind: isis.SubjectService, Credential: isis.CredentialOAuth}, http.MethodGet, streamsOrigin+"/service",
+	)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	serviceReader.Kind = isis.SubjectUser
+	if _, err := tickets.Verify(t.Context(), raw, "readable/feed", serviceReader); !errors.Is(err, isis.ErrSubjectMismatch) {
+		t.Fatalf("service reader returned %v, want ErrSubjectMismatch", err)
+	}
+	if _, err := gate.Verify(boundRequest(http.MethodGet, streamsOrigin+"/live", raw)); !errors.Is(err, isis.ErrWrongType) {
+		t.Fatalf("ticket as a gate assertion returned %v, want ErrWrongType", err)
+	}
+	standard := mustStandard(t, isis.StandardProfile{
+		AssertionType: "JWT", AssertionHeader: "X-Isis-Assertion",
+	})
+	standardIssuer, err := isis.Discover(t.Context(), w.fake.URL(),
+		isis.WithAllowInsecureRequests(), isis.WithHTTPClient(w.fake.HTTPClient()), isis.WithProfile(standard))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unboundClaims := w.fake.StandardClaims(streamsOrigin, time.Minute)
+	unboundClaims["sub"], unboundClaims["subject_type"] = streamRecipient, "user"
+	unboundReader, err := gateOf(t, standardIssuer, streamsOrigin).Verify(
+		boundRequest(http.MethodGet, streamsOrigin+"/live", w.fake.Sign("JWT", unboundClaims)),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tickets.Verify(t.Context(), raw, "readable/feed", unboundReader); !errors.Is(err, isis.ErrSubjectMismatch) {
+		t.Fatalf("unbound standard reader returned %v, want ErrSubjectMismatch", err)
+	}
 	resource, err := w.issuer.Resource(isis.ResourceConfig{URI: streamsOrigin})
 	if err != nil {
 		t.Fatal(err)
@@ -109,6 +142,8 @@ func TestStreamReadTicketSpec(t *testing.T) {
 	failures := map[string]error{
 		"": nil, "wrong_typ": isis.ErrWrongType, "wrong_aud": isis.ErrAudience,
 		"wrong_stream": isis.ErrInvalidToken, "expired": isis.ErrExpired,
+		"malformed": isis.ErrMalformed, "wrong_subject": isis.ErrSubjectMismatch,
+		"not_yet_valid": isis.ErrNotYetValid,
 	}
 	for _, vector := range vectors.Cases {
 		t.Run(vector.Name, func(t *testing.T) {
@@ -174,6 +209,7 @@ func TestStreamIdentifierSpec(t *testing.T) {
 type streamTokenTransport struct {
 	t         *testing.T
 	tokenType string
+	extra     string
 }
 
 func (transport streamTokenTransport) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -190,22 +226,24 @@ func (transport streamTokenTransport) RoundTrip(request *http.Request) (*http.Re
 			transport.t.Fatal("no service authentication")
 		}
 	}
-	body := `{"access_token":"read-ticket","expires_in":900,"token_type":"` + transport.tokenType + `"}`
+	body := `{"access_token":"read-ticket","expires_in":900,"token_type":"` + transport.tokenType + `"` + transport.extra + `}`
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}, Request: request}, nil
 }
 
 func TestServiceRequestUsesASeparateStreamsResult(t *testing.T) {
 	for _, test := range []struct {
-		name, responseType string
-		wantTicket         bool
+		name, responseType, extra string
+		wantTicket                bool
 	}{
-		{"custom response", "https://isis.maix.ovh/token-types/isis-stream-read", true},
-		{"ordinary bearer response", "Bearer", false},
+		{"custom response", "https://isis.maix.ovh/token-types/isis-stream-read", "", true},
+		{"ordinary bearer response", "Bearer", "", false},
+		{"empty refresh", "https://isis.maix.ovh/token-types/isis-stream-read", `,"refresh_token":""`, false},
+		{"null refresh", "https://isis.maix.ovh/token-types/isis-stream-read", `,"refresh_token":null`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			issuer, err := isis.NewIssuer(isis.IssuerMetadata{
 				Issuer: "https://auth.example.test", JWKSURI: "https://auth.example.test/jwks", TokenEndpoint: "https://auth.example.test/token",
-			}, isis.WithHTTPClient(&http.Client{Transport: streamTokenTransport{t: t, tokenType: test.responseType}}))
+			}, isis.WithHTTPClient(&http.Client{Transport: streamTokenTransport{t: t, tokenType: test.responseType, extra: test.extra}}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +260,44 @@ func TestServiceRequestUsesASeparateStreamsResult(t *testing.T) {
 					t.Fatal("ordinary token source accepted a Streams ticket")
 				}
 			} else if err == nil {
-				t.Fatal("Streams request accepted an ordinary token")
+				t.Fatal("Streams request accepted a response outside the ticket profile")
+			}
+		})
+	}
+}
+
+func TestGateRefusesInvalidSignedStreamNamespaces(t *testing.T) {
+	w := newWorld(t)
+	gate := gateOf(t, w.issuer, streamsOrigin)
+	tooMany := make([]string, 33)
+	for index := range tooMany {
+		tooMany[index] = fmt.Sprintf("namespace-%02d", index)
+	}
+	for _, test := range []struct {
+		name, kind, scope string
+		expiry            int64
+		namespaces        any
+	}{
+		{"unsorted", "service", "streams:write", 1, []string{"zeta", "alpha"}},
+		{"duplicate", "service", "streams:write", 1, []string{"alpha", "alpha"}},
+		{"over capacity", "service", "streams:write", 1, tooMany},
+		{"invalid slug", "service", "streams:write", 1, []string{"Alpha"}},
+		{"non-service", "user", "streams:write", 1, []string{"alpha"}},
+		{"missing scope", "service", "read", 1, []string{"alpha"}},
+		{"unknown expiry", "service", "streams:write", 0, []string{"alpha"}},
+		{"wrong JSON type", "service", "streams:write", 1, "alpha"},
+		{"empty list", "service", "streams:write", 1, []string{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			target := streamsOrigin + "/write"
+			claims := w.fake.StandardClaims(streamsOrigin, time.Minute)
+			claims["htm"], claims["htu"], claims["jti"] = http.MethodPost, target, test.name
+			claims["sub"], claims["subject_type"], claims["credential"] = streamRecipient, test.kind, "oauth"
+			claims["groups"], claims["scope"], claims["isis_namespaces"] = []string{}, test.scope, test.namespaces
+			claims["credential_exp"] = test.expiry * time.Now().Add(time.Minute).Unix()
+			request := boundRequest(http.MethodPost, target, w.fake.Sign("isis-assertion+jwt", claims))
+			if _, err := gate.Verify(request); !errors.Is(err, isis.ErrMalformed) {
+				t.Fatalf("namespace assertion error = %v, want ErrMalformed", err)
 			}
 		})
 	}

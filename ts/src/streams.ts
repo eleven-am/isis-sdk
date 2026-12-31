@@ -1,3 +1,4 @@
+/** The dedicated Streams ticket profile, including canonical identifiers and exact response fields. */
 import { IsisError, OAuthError } from './errors.js';
 
 export const STREAM_RESPONSE_TYPE = 'https://isis.maix.ovh/token-types/isis-stream-read';
@@ -67,17 +68,19 @@ export function streamParameters(
   };
 }
 
-export function issuedStreamTicket(
-  response: import('oauth4webapi').TokenEndpointResponse,
-  now: Date,
-): IssuedStreamTicket {
+export function issuedStreamTicket(input: unknown, now: Date): IssuedStreamTicket {
+  const response =
+    typeof input === 'object' && input !== null && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
   const seconds = response.expires_in;
   if (
     response.token_type !== STREAM_RESPONSE_TYPE ||
+    typeof response.access_token !== 'string' ||
     response.access_token === '' ||
-    response.refresh_token !== undefined ||
-    response.id_token !== undefined ||
-    seconds === undefined ||
+    'refresh_token' in response ||
+    'id_token' in response ||
+    typeof seconds !== 'number' ||
     !Number.isInteger(seconds) ||
     seconds <= 0 ||
     seconds > MAXIMUM_TICKET_SECONDS
