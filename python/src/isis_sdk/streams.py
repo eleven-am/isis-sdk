@@ -10,6 +10,13 @@ from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
 from isis_sdk._target import canonical_origin
+from isis_sdk.application_origin import (
+    OriginToken,
+    origin_form,
+    origin_token,
+    origin_url,
+    registered_origin,
+)
 from isis_sdk.errors import ConfigurationError, IsisError
 from isis_sdk.fetch import FetchResponse, UrllibFetcher
 from isis_sdk.service_auth import AsyncPostForm, PostForm, ServiceAuthentication, token_body
@@ -111,7 +118,25 @@ class ServiceClient:
     ) -> None:
         self._auth = auth
         self._clock = clock
-        self._post = post_form or UrllibFetcher().post_form
+        self._fetch = UrllibFetcher()
+        self._origin_token: OriginToken | None = None
+        self._post = post_form or self._fetch.post_form
+
+    def is_registered_application_origin(self, origin: str) -> bool:
+        """Check an exact public application origin using the service's dedicated grant."""
+        token = self._origin_token
+        if token is None or token.renew_at <= self._clock():
+            form = origin_form(self._auth.issuer)
+            response = self._post(*self._auth.form_request(form))
+            decoded = token_body(response)
+            if self._auth.proves_key and (nonce := _nonce(response, decoded)):
+                response = self._post(*self._auth.form_request(form, nonce))
+                decoded = token_body(response)
+            token = origin_token(response, decoded, self._auth, self._clock())
+            self._origin_token = token
+        url = origin_url(self._auth.issuer, origin)
+        response = self._fetch.get(url, self._auth.resource_headers(url, token.value))
+        return registered_origin(response)
 
     def stream_ticket(self, resource: str, stream_id: str, recipient: str) -> IssuedStreamTicket:
         """Request one read ticket for a canonical stream and a stable person ID."""
@@ -135,7 +160,25 @@ class AsyncServiceClient:
     ) -> None:
         self._auth = auth
         self._clock = clock
-        self._post = post_form or UrllibFetcher().post_form_async
+        self._fetch = UrllibFetcher()
+        self._origin_token: OriginToken | None = None
+        self._post = post_form or self._fetch.post_form_async
+
+    async def is_registered_application_origin(self, origin: str) -> bool:
+        """Check an exact public application origin using the service's dedicated grant."""
+        token = self._origin_token
+        if token is None or token.renew_at <= self._clock():
+            form = origin_form(self._auth.issuer)
+            response = await self._post(*self._auth.form_request(form))
+            decoded = token_body(response)
+            if self._auth.proves_key and (nonce := _nonce(response, decoded)):
+                response = await self._post(*self._auth.form_request(form, nonce))
+                decoded = token_body(response)
+            token = origin_token(response, decoded, self._auth, self._clock())
+            self._origin_token = token
+        url = origin_url(self._auth.issuer, origin)
+        response = await self._fetch.get_async(url, self._auth.resource_headers(url, token.value))
+        return registered_origin(response)
 
     async def stream_ticket(
         self, resource: str, stream_id: str, recipient: str

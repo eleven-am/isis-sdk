@@ -186,3 +186,7 @@ Use `ServiceClient::stream_ticket(resource, stream_id, recipient).await` with th
     send_to_reader(ticket.value, ticket.expires_at).await?;
 
 Drop the in-flight future to cancel the request. Handle a refused request before delivering a ticket.
+
+## Registered application origins
+
+Call `service.is_registered_application_origin(origin).await` to check one canonical browser-serialized origin with isis v0.0.38 or later. The service uses its existing credential and needs the dedicated `isis.application_origins:read` grant for the issuer's built-in resource. A positive result establishes application registration. Access to an application's own data still requires that application's authorization. A refusal or malformed response is an error. The SDK caches the service token and checks the origin with the issuer on each call.

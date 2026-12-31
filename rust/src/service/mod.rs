@@ -6,6 +6,7 @@
 //! with the `isis.account_deletions` grant also reads the feed of deleted people
 //! ([`ServiceClient::deleted_accounts`]).
 
+mod application_origin;
 mod deletions;
 mod grant;
 mod resource_client;
@@ -82,6 +83,7 @@ pub struct ServiceClient {
     prover: Option<Arc<Prover>>,
     shape: Arc<GrantShape>,
     deletions: ResourceClient,
+    origins: ResourceClient,
 }
 
 impl Issuer {
@@ -129,12 +131,24 @@ impl Issuer {
             prover.clone(),
             &feed,
         );
+        let origins = ResourceClient::new(
+            self.clone(),
+            TokenSource::new(
+                endpoint.clone(),
+                shape.clone(),
+                &feed,
+                &[application_origin::SCOPE.to_owned()],
+            ),
+            prover.clone(),
+            &feed,
+        );
         Ok(ServiceClient {
             issuer: self.clone(),
             endpoint,
             prover,
             shape,
             deletions,
+            origins,
         })
     }
 }

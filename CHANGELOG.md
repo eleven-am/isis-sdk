@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add exact application-origin lookup for authorized services in Go, TypeScript, Rust and Python. Requires isis v0.0.38 or later.
+
 ## 0.9.1 (2026-12-31)
 
 Applies to the Go module (`go/v0.9.1`), the TypeScript package (`ts/v0.9.1`) and the Rust crate (`rust/v0.9.1`).

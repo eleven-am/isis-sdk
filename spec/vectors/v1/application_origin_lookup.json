@@ -1,0 +1,17 @@
+{
+  "origin": "https://app.example.test:8443",
+  "responses": [
+    {"name":"registered","status":200,"body":"{\"registered\":true}","registered":true},
+    {"name":"unknown","status":200,"body":"{\"registered\":false}","registered":false},
+    {"name":"string","status":200,"body":"{\"registered\":\"true\"}"},
+    {"name":"null","status":200,"body":"{\"registered\":null}"},
+    {"name":"missing","status":200,"body":"{}"},
+    {"name":"extra field","status":200,"body":"{\"registered\":true,\"other\":true}"},
+    {"name":"redirect","status":302,"body":"{\"registered\":true}"},
+    {"name":"invalid origin","status":400,"body":"{\"error\":\"invalid_request\"}"},
+    {"name":"authentication failed","status":401,"body":"{\"error\":\"invalid_token\"}"},
+    {"name":"grant missing","status":403,"body":"{\"error\":\"insufficient_scope\"}"},
+    {"name":"quota exhausted","status":429,"body":"{\"error\":\"too_many_attempts\"}"},
+    {"name":"unavailable","status":503,"body":"{\"error\":\"temporarily_unavailable\"}"}
+  ]
+}

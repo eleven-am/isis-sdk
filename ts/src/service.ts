@@ -1,3 +1,4 @@
+import { APPLICATION_ORIGIN_SCOPE, readApplicationOrigin } from './application-origin.js';
 import * as oauth from 'oauth4webapi';
 import type { CryptoKeyPair } from 'oauth4webapi';
 import { parseAddress } from './address.js';
@@ -120,6 +121,7 @@ export class ServiceClient {
   readonly #dpop: oauth.DPoPHandle | undefined;
   readonly #shape: GrantShape;
   readonly #deletions: ResourceFetch;
+  readonly #origins: ResourceFetch;
 
   constructor(issuer: Issuer, config: ServiceConfig) {
     if (config.clientId === '') {
@@ -144,6 +146,9 @@ export class ServiceClient {
     this.#endpoint = new TokenEndpoint(issuer, config.clientId, config.auth, this.#dpop);
     this.#deletions = this.#authorizedFetch(issuer.transport, issuer.url + BUILT_IN_RESOURCE_PATH, [
       ACCOUNT_DELETIONS_SCOPE,
+    ]);
+    this.#origins = this.#authorizedFetch(issuer.transport, issuer.url + BUILT_IN_RESOURCE_PATH, [
+      APPLICATION_ORIGIN_SCOPE,
     ]);
   }
 
@@ -177,6 +182,14 @@ export class ServiceClient {
       await first.response.body?.cancel();
       return (await this.#deliver(transport, outgoing, tokens)).response;
     };
+  }
+
+  /** Checks an exact public application origin using the service's dedicated grant. */
+  async isRegisteredApplicationOrigin(
+    origin: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<boolean> {
+    return readApplicationOrigin(this.#origins, this.#issuer.url, origin, options.signal);
   }
 
   /** Request a read ticket using this service's configured Isis client authentication. */

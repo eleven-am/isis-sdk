@@ -11,6 +11,7 @@ IN_SCOPE = {
     "vectors/v1": {
         "access_token_positive.json",
         "anonymous.json",
+        "application_origin_lookup.json",
         "assertion_binding.json",
         "assertion_positive.json",
         "callers.json",

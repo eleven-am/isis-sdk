@@ -498,3 +498,7 @@ await sendToReader(value, expiresAt);
 
 Await the request and handle its rejection before delivering any ticket. The service uses the
 issuer's configured transport and timeout.
+
+## Registered application origins
+
+Call `service.isRegisteredApplicationOrigin(origin, { signal })` to check one canonical browser-serialized origin with isis v0.0.38 or later. The service uses its existing credential and needs the dedicated `isis.application_origins:read` grant for the issuer's built-in resource. A positive result establishes application registration. Access to an application's own data still requires that application's authorization. A refusal or malformed response is an error. The SDK caches the service token and checks the origin with the issuer on each call.

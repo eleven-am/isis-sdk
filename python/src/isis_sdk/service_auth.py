@@ -7,6 +7,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from hashlib import sha256
 from typing import Protocol, TypeAlias
 from urllib.parse import quote_plus, urlencode
 from uuid import uuid4
@@ -97,6 +98,24 @@ class ServiceAuthentication:
         self._dpop_jwk = self._public_jwk(dpop_key) if dpop_key is not None else None
 
     @property
+    def issuer(self) -> str:
+        """The configured issuer identifier."""
+        return self._metadata.issuer
+
+    def resource_headers(self, url: str, token: str, nonce: str = "") -> dict[str, str]:
+        """Build a Bearer or proof-bound authorization for a resource GET."""
+        if self._dpop_key is None:
+            return {"Authorization": f"Bearer {token}"}
+        digest = base64.urlsafe_b64encode(sha256(token.encode()).digest()).rstrip(b"=").decode()
+        proof = self._dpop_proof(
+            self._dpop_key,
+            int(self._clock().timestamp()),
+            nonce,
+            {"htm": "GET", "htu": normalized_target(url), "ath": digest},
+        )
+        return {"Authorization": f"DPoP {token}", "DPoP": proof}
+
+    @property
     def proves_key(self) -> bool:
         """Whether the service has a DPoP key for token requests."""
         return self._dpop_key is not None
@@ -138,12 +157,19 @@ class ServiceAuthentication:
             encoded = ECAlgorithm.to_jwk(key.public_key())
         return dict(json.loads(encoded))
 
-    def _dpop_proof(self, key: PrivateSigningKey, now: int, nonce: str) -> str:
+    def _dpop_proof(
+        self,
+        key: PrivateSigningKey,
+        now: int,
+        nonce: str,
+        target: dict[str, str] | None = None,
+    ) -> str:
         claims = {
             "htm": "POST",
             "htu": normalized_target(self._metadata.token_endpoint),
             "iat": now,
             "jti": str(uuid4()),
+            **(target or {}),
         }
         return jwt.encode(
             {**claims, **({"nonce": nonce} if nonce else {})},
