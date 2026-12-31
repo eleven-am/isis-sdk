@@ -8,6 +8,8 @@ import type { ClientAuth } from './clientauth.js';
 import { IsisError, TargetOutsideResourceError } from './errors.js';
 import type { Issuer } from './issuer.js';
 import { oauthClient, requestOptions } from './oauth.js';
+import { streamParameters } from './streams.js';
+import type { IssuedStreamTicket } from './streams.js';
 import { TokenEndpoint } from './tokenendpoint.js';
 import { outgoingOf } from './outgoing.js';
 import type { Outgoing } from './outgoing.js';
@@ -175,6 +177,18 @@ export class ServiceClient {
       await first.response.body?.cancel();
       return (await this.#deliver(transport, outgoing, tokens)).response;
     };
+  }
+
+  /** Request a read ticket using this service's configured Isis client authentication. */
+  async streamTicket(
+    resource: string,
+    streamId: string,
+    recipient: string,
+  ): Promise<IssuedStreamTicket> {
+    if (this.#issuer.profile.name !== 'isis') {
+      throw new IsisError('isis: Streams tickets need the Isis profile');
+    }
+    return this.#endpoint.streamTicket(streamParameters(resource, streamId, recipient));
   }
 
   exchange(subjectToken: string, targetUri: string, ...scopes: string[]): Promise<Tokens> {

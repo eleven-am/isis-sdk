@@ -481,3 +481,20 @@ Release checklist: run the suite under Bun as well, with the same `ISIS_SDK_IT_*
     bun --bun x vitest run --project integration
 
 Prerequisites: Docker with the isis image pulled, Go 1.26+, Bun, and free ports 18080, 18443, 18090 and 18091. Expect 15 passing tests.
+
+## Streams read tickets
+
+Use `service.streamTicket(resource, streamId, recipient)` with the owning service's existing client authentication, the registered Streams resource, an exact canonical stream ID and an active Isis person ID. The dedicated result provides the ticket value and expiry. Send the ticket to Streams over TLS outside URLs and logs. Use the normal service token method for OAuth Bearer access.
+
+```ts
+const service = issuer.service({ clientId, auth: privateKey(signingKey, kid) });
+const { value, expiresAt } = await service.streamTicket(
+  streamsOrigin,
+  'readable/feed',
+  recipientId,
+);
+await sendToReader(value, expiresAt);
+```
+
+Await the request and handle its rejection before delivering any ticket. The service uses the
+issuer's configured transport and timeout.

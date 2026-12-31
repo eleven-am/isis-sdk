@@ -25,12 +25,14 @@ struct Seen {
     token_proofs: Vec<Map<String, Value>>,
     resource_proofs: Vec<Map<String, Value>>,
     resource_schemes: Vec<String>,
+    token_forms: Vec<String>,
 }
 
 struct Server {
     token_type: &'static str,
     expires_in: u64,
     demand_nonce: bool,
+    extra_token_json: &'static str,
     token_requests: AtomicU64,
     seen: Mutex<Seen>,
 }
@@ -66,6 +68,11 @@ impl HttpClient for Server {
             .is_some_and(|claims| claims.get("nonce").and_then(Value::as_str) == Some(NONCE));
         let reply = if request.uri().path() == "/token" {
             self.token_requests.fetch_add(1, Ordering::SeqCst);
+            self.seen
+                .lock()
+                .expect("the log")
+                .token_forms
+                .push(String::from_utf8_lossy(request.body()).into_owned());
             if let Some(claims) = proof {
                 self.seen.lock().expect("the log").token_proofs.push(claims);
             }
@@ -73,8 +80,8 @@ impl HttpClient for Server {
                 answer(400, true, "", r#"{"error":"use_dpop_nonce"}"#)
             } else {
                 let body = format!(
-                    r#"{{"access_token":"token-1","token_type":"{}","expires_in":{}}}"#,
-                    self.token_type, self.expires_in
+                    r#"{{"access_token":"token-1","token_type":"{}","expires_in":{}{}}}"#,
+                    self.token_type, self.expires_in, self.extra_token_json
                 );
                 answer(200, false, "", &body)
             }
@@ -106,6 +113,7 @@ fn server(token_type: &'static str, expires_in: u64, demand_nonce: bool) -> Arc<
         token_type,
         expires_in,
         demand_nonce,
+        extra_token_json: "",
         token_requests: AtomicU64::new(0),
         seen: Mutex::default(),
     })
@@ -281,4 +289,92 @@ async fn a_bound_token_without_a_dpop_key_is_refused() {
             .resource_schemes
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn stream_ticket_has_a_separate_response_type_and_form() {
+    let endpoint = server(
+        "https://isis.maix.ovh/token-types/isis-stream-read",
+        900,
+        false,
+    );
+    let seconds = Arc::new(AtomicU64::new(1_000));
+    let service = issuer_over(&endpoint, &seconds)
+        .service(ServiceConfig::new("svc", secret()))
+        .expect("a service");
+    let recipient = "c3b4ced8-ecdc-4dec-8929-b04a951214dc";
+    let ticket = service
+        .stream_ticket(RESOURCE, "readable/feed", recipient)
+        .await
+        .expect("a ticket");
+    assert_eq!(ticket.value, "token-1");
+    assert_eq!(ticket.expires_at, UNIX_EPOCH + Duration::from_secs(1_900));
+    {
+        let seen = endpoint.seen.lock().expect("the log");
+        let body = form_urlencoded::parse(seen.token_forms[0].as_bytes())
+            .into_owned()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(body["grant_type"], "client_credentials");
+        assert_eq!(body["resource"], RESOURCE);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body["authorization_details"]).expect("details"),
+            serde_json::json!([{"type":"isis_stream_read","stream_id":"readable/feed","recipient":recipient}]),
+        );
+    }
+    assert!(matches!(
+        service.token_source(RESOURCE, &[]).token().await,
+        Err(Error::OAuth(_))
+    ));
+}
+
+#[test]
+fn stream_identifier_grammar_matches_the_shared_spec() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../spec/vectors/v1/streams_ids.json"))
+            .expect("vectors");
+    type ValidationCase = (&'static str, fn(&str) -> bool);
+    let tests: [ValidationCase; 2] = [
+        ("namespace", isis_sdk::valid_stream_namespace),
+        ("stream_id", isis_sdk::valid_stream_id),
+    ];
+    for (group, validate) in tests {
+        for (cases, accepted) in [("valid", true), ("invalid", false)] {
+            for value in vectors[group][cases].as_array().expect("cases") {
+                let value = value.as_str().expect("string");
+                assert_eq!(validate(value), accepted, "{group}: {value:?}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn stream_ticket_refuses_bearer_bad_lifetimes_and_refresh_fields() {
+    const TYPE: &str = "https://isis.maix.ovh/token-types/isis-stream-read";
+    for (token_type, expires_in, extra) in [
+        ("Bearer", 900, ""),
+        (TYPE, 0, ""),
+        (TYPE, 3601, ""),
+        (TYPE, 900, r#","refresh_token":"""#),
+        (TYPE, 900, r#","refresh_token":null"#),
+    ] {
+        let mut endpoint = server(token_type, expires_in, false);
+        Arc::get_mut(&mut endpoint)
+            .expect("one reference")
+            .extra_token_json = extra;
+        let seconds = Arc::new(AtomicU64::new(1_000));
+        let client = issuer_over(&endpoint, &seconds)
+            .service(ServiceConfig::new("svc", secret()))
+            .expect("a service");
+        let result = client
+            .stream_ticket(
+                RESOURCE,
+                "readable/feed",
+                "c3b4ced8-ecdc-4dec-8929-b04a951214dc",
+            )
+            .await;
+        assert!(
+            matches!(result, Err(Error::OAuth(error)) if error.code == "invalid_response"),
+            "{token_type}, {expires_in}, {extra}: want invalid_response"
+        );
+    }
 }

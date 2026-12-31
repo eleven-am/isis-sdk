@@ -14,6 +14,14 @@ from isis_sdk.gate import Gate
 from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.replay import ReplayStore
 from isis_sdk.resource import Resource
+from isis_sdk.service_auth import (
+    ClientSecret,
+    PostForm,
+    PrivateKey,
+    PrivateSigningKey,
+    ServiceAuthentication,
+)
+from isis_sdk.streams import ServiceClient
 
 
 class Issuer:
@@ -80,3 +88,18 @@ class Issuer:
         when ``uri`` has no scheme or host.
         """
         return Resource(self._verification, uri, audience)
+
+    def service(
+        self,
+        client_id: str,
+        auth: ClientSecret | PrivateKey,
+        *,
+        post_form: PostForm | None = None,
+        dpop_key: PrivateSigningKey | None = None,
+    ) -> ServiceClient:
+        """Create a service client for Streams ticket requests."""
+        clock = self._verification.context.clock
+        authentication = ServiceAuthentication(
+            self._metadata, clock, client_id, auth, dpop_key=dpop_key
+        )
+        return ServiceClient(authentication, clock, post_form)

@@ -187,3 +187,18 @@ The rules are the same; these are the places where Python behaves differently on
 ## Licence
 
 GPL-3.0-only. See `LICENSE`.
+
+## Streams read tickets
+
+Use `issuer.service(client_id, ClientSecret(secret)).stream_ticket(resource, stream_id, recipient)` with the owning service's existing client authentication, the registered Streams resource, an exact canonical stream ID and an active Isis person ID. The dedicated result provides `IssuedStreamTicket.value` and `IssuedStreamTicket.expires_at`. Send the ticket to Streams over TLS outside URLs and logs. Use the normal service token method for OAuth Bearer access.
+
+The async issuer exposes the same service constructor with an awaitable `stream_ticket`. A registered key can be used via the `PrivateKey(key, kid)` option in place of a shared secret.
+
+```python
+service = issuer.service(client_id, PrivateKey(signing_key, kid))
+ticket = service.stream_ticket(streams_origin, "readable/feed", recipient_id)
+send_to_reader(ticket.value, ticket.expires_at)
+```
+
+Handle `IsisError` before delivering a ticket. The default HTTP transport uses a bounded timeout.
+Cancelling the async request closes the default transport socket, and the same timeout bounds connection setup. Isis can still record a request that reached it before cancellation. For a custom async transport, supply an `AsyncPostForm` that respects cancellation.

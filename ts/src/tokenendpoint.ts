@@ -12,6 +12,8 @@ import {
 } from './errors.js';
 import { checkIdToken } from './idtoken.js';
 import type { Issuer } from './issuer.js';
+import { issuedStreamTicket } from './streams.js';
+import type { IssuedStreamTicket } from './streams.js';
 import { oauthClient, requestOptions } from './oauth.js';
 
 export const GRANT_TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
@@ -184,6 +186,28 @@ export class TokenEndpoint {
         this.#tokens(
           await oauth.processClientCredentialsResponse(this.#issuer.metadata, client, response),
         ),
+    );
+  }
+
+  streamTicket(parameters: Readonly<Record<string, string>>): Promise<IssuedStreamTicket> {
+    return this.#request(
+      ({ client, options }) =>
+        oauth.clientCredentialsGrantRequest(
+          this.#issuer.metadata,
+          client,
+          this.#auth,
+          parameters,
+          options,
+        ),
+      async (response, client) => {
+        if (response.status !== 200) {
+          await oauth.processGenericTokenEndpointResponse(this.#issuer.metadata, client, response);
+          return issuedStreamTicket(undefined, this.#issuer.now());
+        }
+        // Validate the wire fields before the generic OAuth parser can normalize their types.
+        const raw: unknown = await response.json().catch(() => undefined);
+        return issuedStreamTicket(raw, this.#issuer.now());
+      },
     );
   }
 

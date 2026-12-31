@@ -56,3 +56,6 @@ export type { Introspection } from './introspection.js';
 export { Requirement, requireAnyScope, requireScope, Resource } from './resource.js';
 export type { ResourceConfig, ResourceHandler } from './resource.js';
 export type { FetchLike, ResourceFetch } from './transport.js';
+
+export { validStreamId, validStreamNamespace } from './streams.js';
+export type { IssuedStreamTicket } from './streams.js';

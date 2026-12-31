@@ -87,15 +87,17 @@ func (static staticIssuer) RoundTrip(request *http.Request) (*http.Response, err
 	return recorder.Result(), nil
 }
 
-func vectorIssuerAt(t *testing.T, at time.Time) *isis.Issuer {
+func vectorIssuerAt(t *testing.T, at time.Time, options ...isis.Option) *isis.Issuer {
 	t.Helper()
 	keySet, err := os.ReadFile(filepath.Join("..", "spec", "vectors", "v1", "jwks.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	issuer, err := isis.Discover(context.Background(), vectorIssuer,
+	options = append([]isis.Option{
 		isis.WithHTTPClient(&http.Client{Transport: staticIssuer{keySet: keySet}}),
-		isis.WithClock(func() time.Time { return at }))
+		isis.WithClock(func() time.Time { return at }),
+	}, options...)
+	issuer, err := isis.Discover(context.Background(), vectorIssuer, options...)
 	if err != nil {
 		t.Fatal(err)
 	}

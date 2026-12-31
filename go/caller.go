@@ -51,11 +51,13 @@ type Caller struct {
 	Scopes       []string
 	Groups       []string
 	GroupsStated bool
-	Person       *Person
-	Service      *Service
-	Actor        string
-	TokenID      string
-	Expires      time.Time
+	// Namespaces holds canonical ownership slugs from a verified Isis gate assertion.
+	Namespaces []string
+	Person     *Person
+	Service    *Service
+	Actor      string
+	TokenID    string
+	Expires    time.Time
 	// CredentialExpires is the latest moment a gate assertion allows the credential to be trusted
 	// without asking isis again, from the credential_exp claim. isis sends credential_exp only in gate
 	// assertions; zero means unknown, never "does not expire". A standard profile never sets it, and
@@ -65,8 +67,9 @@ type Caller struct {
 	ACR               string
 	// AMR holds the amr claim: the RFC 8176 authentication method references of the sign-in. It is nil
 	// when the token carries none, as access tokens and gate assertions do.
-	AMR    []string
-	claims json.RawMessage
+	AMR              []string
+	claims           json.RawMessage
+	isisGateVerified bool
 }
 
 func (caller Caller) Claims(into any) error {
@@ -161,6 +164,7 @@ type callerClaims struct {
 	Target        *string            `json:"htu"`
 	Expiry        jwt.NumericDate    `json:"exp"`
 	CredentialExp json.RawMessage    `json:"credential_exp"`
+	Namespaces    json.RawMessage    `json:"isis_namespaces"`
 	AuthTime      jwt.NumericDate    `json:"auth_time"`
 	ACR           string             `json:"acr"`
 	AMR           json.RawMessage    `json:"amr"`
