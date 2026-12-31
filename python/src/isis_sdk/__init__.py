@@ -31,11 +31,20 @@ from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.replay import AsyncReplayStore, MemoryReplayStore, ReplayStore
 from isis_sdk.request import IncomingRequest
 from isis_sdk.resource import Resource
+from isis_sdk.streams import (
+    ClientSecret,
+    IssuedStreamTicket,
+    PrivateKey,
+    ServiceClient,
+    valid_stream_id,
+    valid_stream_namespace,
+)
 
 __all__ = [
     "AsyncReplayStore",
     "AudienceError",
     "Caller",
+    "ClientSecret",
     "ConfigurationError",
     "Credential",
     "DisallowedAlgorithmError",
@@ -47,6 +56,7 @@ __all__ = [
     "IncomingRequest",
     "InvalidTokenError",
     "IsisError",
+    "IssuedStreamTicket",
     "Issuer",
     "IssuerMetadata",
     "IssuerMismatchError",
@@ -57,11 +67,13 @@ __all__ = [
     "NoCredentialError",
     "NotYetValidError",
     "Person",
+    "PrivateKey",
     "ReplayStore",
     "ReplayUnavailableError",
     "Resource",
     "SenderConstrainedError",
     "Service",
+    "ServiceClient",
     "SignatureError",
     "SubjectKind",
     "TokenIssuerError",
@@ -69,4 +81,6 @@ __all__ = [
     "WrongTypeError",
     "__version__",
     "status_for",
+    "valid_stream_id",
+    "valid_stream_namespace",
 ]

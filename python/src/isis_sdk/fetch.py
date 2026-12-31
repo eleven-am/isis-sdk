@@ -9,7 +9,8 @@ import ssl
 import threading
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from isis_sdk._version import __version__
@@ -28,6 +29,7 @@ class FetchResponse:
 
     status: int
     body: bytes
+    headers: Mapping[str, str] = field(default_factory=dict, compare=False)
 
 
 class Fetcher(Protocol):
@@ -150,12 +152,26 @@ class UrllibFetcher:
 
     def __call__(self, url: str) -> FetchResponse:
         """Fetch ``url`` as `Fetcher` requires; only http and https URLs are accepted."""
+        return self._send(url, REQUEST_HEADERS)
+
+    def post_form(self, url: str, body: bytes, headers: Mapping[str, str]) -> FetchResponse:
+        """Post a bounded form without following redirects."""
+        return self._send(
+            url,
+            {**REQUEST_HEADERS, "Content-Type": "application/x-www-form-urlencoded", **headers},
+            body,
+        )
+
+    def _send(
+        self, url: str, headers: Mapping[str, str], body: bytes | None = None
+    ) -> FetchResponse:
         if not url.lower().startswith(tuple(f"{scheme}://" for scheme in ALLOWED_SCHEMES)):
             raise OSError(f"unsupported URL scheme in {url!r}")
         deadline = _Deadline(self._timeout)
         deadline.start()
         try:
-            response = self._exchange(url, deadline)
+            request = urllib.request.Request(url, data=body, headers=dict(headers))  # noqa: S310
+            response = self._exchange(request, deadline)
         except (OSError, http.client.HTTPException, ValueError) as error:
             if deadline.expired:
                 raise OSError(f"the request timed out after {self._timeout}s") from error
@@ -168,8 +184,7 @@ class UrllibFetcher:
             raise OSError(f"the request timed out after {self._timeout}s")
         return response
 
-    def _exchange(self, url: str, deadline: _Deadline) -> FetchResponse:
-        request = urllib.request.Request(url, headers=REQUEST_HEADERS)  # noqa: S310 - the scheme is checked above
+    def _exchange(self, request: urllib.request.Request, deadline: _Deadline) -> FetchResponse:
         opener = urllib.request.build_opener(
             _RefuseRedirects(),
             _HTTPHandler(deadline),
@@ -177,10 +192,14 @@ class UrllibFetcher:
         )
         try:
             with opener.open(request, timeout=self._timeout) as response:
-                return FetchResponse(response.status, self._read_limited(response))
+                return FetchResponse(
+                    response.status, self._read_limited(response), dict(response.headers.items())
+                )
         except urllib.error.HTTPError as error:
             with error:
-                return FetchResponse(error.code, self._read_limited(error))
+                return FetchResponse(
+                    error.code, self._read_limited(error), dict(error.headers.items())
+                )
 
     def _read_limited(self, response: Any) -> bytes:
         limited: bytes = response.read(DEFAULT_MAX_BYTES + 1)

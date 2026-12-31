@@ -329,3 +329,21 @@ For `Standard` profiles the fake adds options and minting helpers:
 - `fake.StandardAccessToken(typ, audience, claims)`, `fake.StandardAssertion(typ, audience, claims)` and `fake.StandardIDToken(clientID, claims)` mint tokens with those claims merged over the registered ones.
 
 The fake serves plain http, so every issuer built against it needs `isis.WithAllowInsecureRequests()`.
+
+## Streams read tickets
+
+Use `ServiceClient.StreamTicket(ctx, resource, streamID, recipient)` with the owning service's existing client authentication, the registered Streams resource, an exact canonical stream ID and an active Isis person ID. The dedicated result provides `IssuedStreamTicket.Value` and `IssuedStreamTicket.Expires`. Send the ticket to Streams over TLS outside URLs and logs. Use the normal service token method for OAuth Bearer access.
+
+Streams readers use `Issuer.StreamTickets(audience)` and `Verify(ctx, ticket, streamID, caller)` with a separately verified person caller. Writers use the gate-verified `Caller.Namespaces` and `Caller.CredentialExpires` and check for the exact namespace and write scope.
+
+    service, err := issuer.Service(isis.ServiceConfig{ClientID: clientID, Auth: isis.PrivateKey(signer, kid)})
+    if err != nil {
+        return err
+    }
+    ticket, err := service.StreamTicket(ctx, streamsOrigin, "readable/feed", recipientID)
+    if err != nil {
+        return err
+    }
+    return sendToReader(ticket.Value, ticket.Expires)
+
+Use a request-scoped context to cancel discovery and ticket requests.

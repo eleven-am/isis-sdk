@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add Streams read-ticket requests in Go, TypeScript, Rust and Python. Go also verifies read tickets and exposes signed namespace ownership on gate callers.
+
 ## Python 0.1.2 (unreleased)
 
 Applies to the Python package only (`python/v0.1.2`).

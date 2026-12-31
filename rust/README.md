@@ -176,3 +176,13 @@ With the `testing` feature, `FakeIssuer` is an in-memory issuer with discovery, 
     let assertion = fake.assertion_for("https://app.example.com", &Caller::new("u1", SubjectKind::User, Credential::Session))?;
 
 `fake.access_token_for`, `fake.sign`, `fake.standard_claims`, `fake.rotate_key`, `fake.set_available` and `testing::dpop_proof` cover the other roles. Integration tests against a real isis stack live in `tests/integration` and skip unless `ISIS_SDK_IT_ISSUER` is set; `go/integration/README.md` describes the stack.
+
+## Streams read tickets
+
+Use `ServiceClient::stream_ticket(resource, stream_id, recipient).await` with the owning service's existing client authentication, the registered Streams resource, an exact canonical stream ID and an active Isis person ID. The dedicated result provides the ticket value and expiry. Send the ticket to Streams over TLS outside URLs and logs. Use the normal service token method for OAuth Bearer access.
+
+    let service = issuer.service(ServiceConfig::new(client_id, ClientAuth::PrivateKey(signing_key)))?;
+    let ticket = service.stream_ticket(streams_origin, "readable/feed", recipient_id).await?;
+    send_to_reader(ticket.value, ticket.expires_at).await?;
+
+Drop the in-flight future to cancel the request. Handle a refused request before delivering a ticket.

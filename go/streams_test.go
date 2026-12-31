@@ -48,6 +48,17 @@ func TestStreamReadTicketBindsTheAuthenticatedPersonAndExactStream(t *testing.T)
 	if _, err := tickets.Verify(t.Context(), raw, "readable/feed", other); !errors.Is(err, isis.ErrSubjectMismatch) {
 		t.Fatalf("other person returned %v, want ErrSubjectMismatch", err)
 	}
+	const anotherAudience = "https://other.example.test"
+	wrongGate := gateOf(t, w.issuer, anotherAudience)
+	wrongReader, err := wrongGate.Verify(boundRequest(http.MethodGet, anotherAudience+"/live", w.fake.AssertionBoundTo(
+		anotherAudience, isis.Caller{Subject: streamRecipient, Kind: isis.SubjectUser, Credential: isis.CredentialSession}, http.MethodGet, anotherAudience+"/live",
+	)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tickets.Verify(t.Context(), raw, "readable/feed", wrongReader); !errors.Is(err, isis.ErrSubjectMismatch) {
+		t.Fatalf("reader authenticated for another audience returned %v, want ErrSubjectMismatch", err)
+	}
 	if _, err := tickets.Verify(t.Context(), w.fake.Sign("at+jwt", fields), "readable/feed", reader); !errors.Is(err, isis.ErrWrongType) {
 		t.Fatalf("ordinary access token returned %v, want ErrWrongType", err)
 	}
@@ -75,6 +86,53 @@ func TestGateExposesSignedServiceNamespacesAndCredentialDeadline(t *testing.T) {
 	caller, err := gate.Verify(request)
 	if err != nil || len(caller.Namespaces) != 1 || caller.Namespaces[0] != "readable" || caller.CredentialExpires.Unix() != claims["credential_exp"] {
 		t.Fatalf("verified namespaces = %v deadline = %v error = %v", caller.Namespaces, caller.CredentialExpires, err)
+	}
+}
+
+func TestStreamReadTicketSpec(t *testing.T) {
+	raw, err := os.ReadFile("../spec/vectors/v1/streams_tickets.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors struct {
+		Audience        string
+		ReaderAssertion string `json:"reader_assertion"`
+		Cases           []struct {
+			Name, Token, Failure string
+			StreamID             string    `json:"stream_id"`
+			VerifyAt             time.Time `json:"verify_at"`
+		}
+	}
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	failures := map[string]error{
+		"": nil, "wrong_typ": isis.ErrWrongType, "wrong_aud": isis.ErrAudience,
+		"wrong_stream": isis.ErrInvalidToken, "expired": isis.ErrExpired,
+	}
+	for _, vector := range vectors.Cases {
+		t.Run(vector.Name, func(t *testing.T) {
+			clock := func() time.Time { return vector.VerifyAt }
+			issuer := vectorIssuerAt(t, vector.VerifyAt, isis.WithReplayStore(isis.NewCappedReplayStore(1, clock)))
+			reader, err := gateOf(t, issuer, vectors.Audience).Verify(
+				boundRequest(http.MethodGet, vectors.Audience+"/sse", vectors.ReaderAssertion),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tickets, err := issuer.StreamTickets(vectors.Audience)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := tickets.Verify(t.Context(), vector.Token, vector.StreamID, reader)
+			want, known := failures[vector.Failure]
+			if !known || !errors.Is(err, want) {
+				t.Fatalf("ticket verification error = %v, want %v (%s)", err, want, vector.Failure)
+			}
+			if want == nil && (got.StreamID != vector.StreamID || got.Subject != reader.Subject) {
+				t.Fatalf("grant = %+v, want stream %q and reader %q", got, vector.StreamID, reader.Subject)
+			}
+		})
 	}
 }
 

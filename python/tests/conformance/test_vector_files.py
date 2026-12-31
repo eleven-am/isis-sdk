@@ -16,11 +16,12 @@ IN_SCOPE = {
         "callers.json",
         "jwks.json",
         "negative.json",
+        "streams_ids.json",
     },
 }
 
 OUT_OF_SCOPE = {
-    "vectors/v1": {"account_deletions.json", "logout_token_positive.json"},
+    "vectors/v1": {"account_deletions.json", "logout_token_positive.json", "streams_tickets.json"},
     "dpop/v1": {"proofs.json"},
     "profiles/v1": {
         "README.md",

@@ -161,8 +161,9 @@ func (tickets *StreamTicketVerifier) Verify(ctx context.Context, raw string, str
 		return StreamReadGrant{}, fmt.Errorf("%w: wrong stream", ErrInvalidToken)
 	}
 	var identity jwt.Claims
-	if reader.Kind != SubjectUser || reader.Subject != claims.Subject || reader.Claims(&identity) != nil ||
-		identity.Subject != reader.Subject || identity.Issuer != verifier.issuer.url {
+	if !reader.gateVerified || reader.Kind != SubjectUser || reader.Subject != claims.Subject ||
+		reader.Claims(&identity) != nil || identity.Subject != reader.Subject || identity.Issuer != verifier.issuer.url ||
+		!slices.Contains(identity.Audience, verifier.audience) {
 		return StreamReadGrant{}, fmt.Errorf("%w: %w", ErrInvalidToken, ErrSubjectMismatch)
 	}
 	return StreamReadGrant{Subject: claims.Subject, ClientID: claims.ClientID, StreamID: claims.StreamID, TokenID: claims.ID, Expires: expiry}, nil

@@ -67,8 +67,9 @@ type Caller struct {
 	ACR               string
 	// AMR holds the amr claim: the RFC 8176 authentication method references of the sign-in. It is nil
 	// when the token carries none, as access tokens and gate assertions do.
-	AMR    []string
-	claims json.RawMessage
+	AMR          []string
+	claims       json.RawMessage
+	gateVerified bool
 }
 
 func (caller Caller) Claims(into any) error {

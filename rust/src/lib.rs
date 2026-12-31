@@ -78,7 +78,7 @@ pub use refusal::Refusal;
 pub use replay::{CappedReplayStore, ReplayStore};
 pub use resource::{Introspection, PublicUrl, Requirement, Resource, ResourceConfig};
 pub use service::{
-    AccountDeletion, DeletionsPage, HandleDeletionsError, ResourceClient, ServiceClient,
-    ServiceConfig, TokenSource,
+    AccountDeletion, DeletionsPage, HandleDeletionsError, IssuedStreamTicket, ResourceClient,
+    ServiceClient, ServiceConfig, TokenSource, valid_stream_id, valid_stream_namespace,
 };
 pub use token_endpoint::{TokenType, Tokens};

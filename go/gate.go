@@ -103,6 +103,7 @@ func (gate *Gate) verifyAssertion(request *http.Request, assertion string) (Call
 	if err := gate.checks.checkOrigin(request, caller); err != nil {
 		return Caller{}, err
 	}
+	caller.gateVerified = true
 	return caller, nil
 }
 

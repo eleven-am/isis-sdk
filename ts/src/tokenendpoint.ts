@@ -12,6 +12,8 @@ import {
 } from './errors.js';
 import { checkIdToken } from './idtoken.js';
 import type { Issuer } from './issuer.js';
+import { issuedStreamTicket, STREAM_RESPONSE_TYPE } from './streams.js';
+import type { IssuedStreamTicket } from './streams.js';
 import { oauthClient, requestOptions } from './oauth.js';
 
 export const GRANT_TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
@@ -183,6 +185,26 @@ export class TokenEndpoint {
       async (response, client) =>
         this.#tokens(
           await oauth.processClientCredentialsResponse(this.#issuer.metadata, client, response),
+        ),
+    );
+  }
+
+  streamTicket(parameters: Readonly<Record<string, string>>): Promise<IssuedStreamTicket> {
+    return this.#request(
+      ({ client, options }) =>
+        oauth.clientCredentialsGrantRequest(
+          this.#issuer.metadata,
+          client,
+          this.#auth,
+          parameters,
+          options,
+        ),
+      async (response, client) =>
+        issuedStreamTicket(
+          await oauth.processGenericTokenEndpointResponse(this.#issuer.metadata, client, response, {
+            recognizedTokenTypes: { [STREAM_RESPONSE_TYPE]: () => undefined },
+          }),
+          this.#issuer.now(),
         ),
     );
   }

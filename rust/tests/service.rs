@@ -25,6 +25,7 @@ struct Seen {
     token_proofs: Vec<Map<String, Value>>,
     resource_proofs: Vec<Map<String, Value>>,
     resource_schemes: Vec<String>,
+    token_forms: Vec<String>,
 }
 
 struct Server {
@@ -66,6 +67,11 @@ impl HttpClient for Server {
             .is_some_and(|claims| claims.get("nonce").and_then(Value::as_str) == Some(NONCE));
         let reply = if request.uri().path() == "/token" {
             self.token_requests.fetch_add(1, Ordering::SeqCst);
+            self.seen
+                .lock()
+                .expect("the log")
+                .token_forms
+                .push(String::from_utf8_lossy(request.body()).into_owned());
             if let Some(claims) = proof {
                 self.seen.lock().expect("the log").token_proofs.push(claims);
             }
@@ -281,4 +287,60 @@ async fn a_bound_token_without_a_dpop_key_is_refused() {
             .resource_schemes
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn stream_ticket_has_a_separate_response_type_and_form() {
+    let endpoint = server(
+        "https://isis.maix.ovh/token-types/isis-stream-read",
+        900,
+        false,
+    );
+    let seconds = Arc::new(AtomicU64::new(1_000));
+    let service = issuer_over(&endpoint, &seconds)
+        .service(ServiceConfig::new("svc", secret()))
+        .expect("a service");
+    let recipient = "c3b4ced8-ecdc-4dec-8929-b04a951214dc";
+    let ticket = service
+        .stream_ticket(RESOURCE, "readable/feed", recipient)
+        .await
+        .expect("a ticket");
+    assert_eq!(ticket.value, "token-1");
+    assert_eq!(ticket.expires_at, UNIX_EPOCH + Duration::from_secs(1_900));
+    {
+        let seen = endpoint.seen.lock().expect("the log");
+        let body = form_urlencoded::parse(seen.token_forms[0].as_bytes())
+            .into_owned()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(body["grant_type"], "client_credentials");
+        assert_eq!(body["resource"], RESOURCE);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body["authorization_details"]).expect("details"),
+            serde_json::json!([{"type":"isis_stream_read","stream_id":"readable/feed","recipient":recipient}]),
+        );
+    }
+    assert!(matches!(
+        service.token_source(RESOURCE, &[]).token().await,
+        Err(Error::OAuth(_))
+    ));
+}
+
+#[test]
+fn stream_identifier_grammar_matches_the_shared_spec() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../spec/vectors/v1/streams_ids.json"))
+            .expect("vectors");
+    type ValidationCase = (&'static str, fn(&str) -> bool);
+    let tests: [ValidationCase; 2] = [
+        ("namespace", isis_sdk::valid_stream_namespace),
+        ("stream_id", isis_sdk::valid_stream_id),
+    ];
+    for (group, validate) in tests {
+        for (cases, accepted) in [("valid", true), ("invalid", false)] {
+            for value in vectors[group][cases].as_array().expect("cases") {
+                let value = value.as_str().expect("string");
+                assert_eq!(validate(value), accepted, "{group}: {value:?}");
+            }
+        }
+    }
 }
