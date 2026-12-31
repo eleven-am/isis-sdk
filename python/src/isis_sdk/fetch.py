@@ -156,6 +156,21 @@ class UrllibFetcher:
         """Fetch ``url`` as `Fetcher` requires; only http and https URLs are accepted."""
         return self._send(url, REQUEST_HEADERS)
 
+    def get(self, url: str, headers: Mapping[str, str]) -> FetchResponse:
+        """Get a bounded response without following redirects."""
+        return self._send(url, {**REQUEST_HEADERS, **headers})
+
+    async def get_async(self, url: str, headers: Mapping[str, str]) -> FetchResponse:
+        """Get a bounded response and abort its socket on cancellation."""
+        deadline = _Deadline(self._timeout)
+        try:
+            return await asyncio.to_thread(
+                self._send, url, {**REQUEST_HEADERS, **headers}, None, deadline
+            )
+        except asyncio.CancelledError:
+            deadline.abort()
+            raise
+
     def post_form(self, url: str, body: bytes, headers: Mapping[str, str]) -> FetchResponse:
         """Post a bounded form without following redirects."""
         return self._send(

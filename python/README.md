@@ -202,3 +202,7 @@ send_to_reader(ticket.value, ticket.expires_at)
 
 Handle `IsisError` before delivering a ticket. The default HTTP transport uses a bounded timeout.
 Cancelling the async request closes the default transport socket, and the same timeout bounds connection setup. Isis can still record a request that reached it before cancellation. For a custom async transport, supply an `AsyncPostForm` that respects cancellation.
+
+## Registered application origins
+
+Call `service.is_registered_application_origin(origin)` (await it on the async service client) to check one canonical browser-serialized origin with isis v0.0.38 or later. The service uses its existing credential and needs the dedicated `isis.application_origins:read` grant for the issuer's built-in resource. A positive result establishes application registration. Access to an application's own data still requires that application's authorization. A refusal or malformed response is an error. The SDK caches the service token and checks the origin with the issuer on each call.

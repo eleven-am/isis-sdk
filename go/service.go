@@ -48,6 +48,7 @@ type ServiceClient struct {
 	shape    grantShape
 
 	deletions *http.Client
+	origins   *http.Client
 }
 
 type grantShape struct {
@@ -110,6 +111,7 @@ func (issuer *Issuer) Service(config ServiceConfig) (*ServiceClient, error) {
 	}
 	client := &ServiceClient{issuer: issuer, endpoint: tokenEndpoint, prover: prover, shape: shape}
 	client.deletions = client.Client(context.Background(), issuer.url+builtInResourcePath, accountDeletionsScope)
+	client.origins = client.Client(context.Background(), issuer.url+builtInResourcePath, applicationOriginScope)
 	return client, nil
 }
 

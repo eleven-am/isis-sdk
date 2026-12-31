@@ -11,6 +11,7 @@ from isis_sdk._issuercore import prepare_discovery, resolve_settings
 from isis_sdk._keycache import AsyncKeyCache
 from isis_sdk.fetch import try_fetch
 from isis_sdk.options import IssuerMetadata, IssuerOptions
+from isis_sdk.service import AsyncServiceClient
 from isis_sdk.service_auth import (
     AsyncPostForm,
     ClientSecret,
@@ -18,7 +19,6 @@ from isis_sdk.service_auth import (
     PrivateSigningKey,
     ServiceAuthentication,
 )
-from isis_sdk.streams import AsyncServiceClient
 
 
 class AsyncIssuer:

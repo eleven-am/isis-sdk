@@ -347,3 +347,7 @@ Streams readers use `Issuer.StreamTickets(audience)` and `Verify(ctx, ticket, st
     return sendToReader(ticket.Value, ticket.Expires)
 
 Use a request-scoped context to cancel discovery and ticket requests.
+
+## Registered application origins
+
+Call `service.IsRegisteredApplicationOrigin(ctx, origin)` to check one canonical browser-serialized origin with isis v0.0.38 or later. The service uses its existing credential and needs the dedicated `isis.application_origins:read` grant for the issuer's built-in resource. A positive result establishes application registration. Access to an application's own data still requires that application's authorization. A refusal or malformed response is an error. The SDK caches the service token and checks the origin with the issuer on each call.
