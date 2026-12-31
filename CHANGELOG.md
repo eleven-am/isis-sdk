@@ -1,8 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 (2026-12-31)
 
-- Add Streams read-ticket requests in Go, TypeScript, Rust and Python. Go also verifies read tickets and exposes signed namespace ownership on gate callers.
+Applies to the Go module (`go/v0.9.1`), the TypeScript package (`ts/v0.9.1`) and the Rust crate (`rust/v0.9.1`).
+
+- Add Streams read-ticket requests in Go, TypeScript and Rust. Go also verifies read tickets and exposes signed namespace ownership on gate callers.
+
+## Python 0.1.3 (2026-12-31)
+
+Applies to the Python package only (`python/v0.1.3`).
+
+- Add Streams read-ticket requests in the synchronous and asynchronous clients.
 
 ## Python 0.1.2 (unreleased)
 
