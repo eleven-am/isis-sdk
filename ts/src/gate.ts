@@ -1,5 +1,6 @@
 import type { Caller, Claims } from './caller.js';
 import { callerFromClaims } from './caller.js';
+import { withGateConfirmation } from './gateconfirmation.js';
 import { protectRequests } from './admission.js';
 import type { Admitting, CallerHandler } from './admission.js';
 import {
@@ -142,7 +143,7 @@ export class Gate {
     }
     const caller = callerFromClaims(claims, this.#profile, this.#profile.gateCredential);
     this.#checks.checkOrigin(headerSourceOf(source), caller);
-    return caller;
+    return this.#profile.name === 'isis' ? withGateConfirmation(caller, claims) : caller;
   }
 
   #checkBinding(claims: Claims, source: HeaderSource | ResourceRequest): void {

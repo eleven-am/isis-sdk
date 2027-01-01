@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Expose live passkey confirmation on verified Isis gate callers in Go, TypeScript, Rust and Python. Add freshness and issuer confirmation URL helpers. Requires Isis v0.0.40 or later.
+
 ## 0.9.2 (2026-12-31)
 
 Applies to the Go module (`go/v0.9.2`), the TypeScript package (`ts/v0.9.2`) and the Rust crate (`rust/v0.9.2`).

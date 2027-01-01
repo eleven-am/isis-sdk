@@ -1,0 +1,125 @@
+{
+  "issuer": "https://isis.example.test",
+  "origin": "https://app.example.test",
+  "return_to": "/profiles?tab=run",
+  "now": 1700000030,
+  "window_seconds": 60,
+  "cases": [
+    {
+      "name": "agent before confirming",
+      "claims": {
+        "credential": "oauth",
+        "subject_type": "user",
+        "confirmation_kind": "assistant",
+        "client_id": "agent-1"
+      },
+      "confirmed": false,
+      "url": "https://isis.example.test/confirm?return=%2F%3Fconfirm_for_assistant%3Dagent-1"
+    },
+    {
+      "name": "agent after confirming",
+      "claims": {
+        "credential": "oauth",
+        "subject_type": "user",
+        "confirmation_kind": "assistant",
+        "client_id": "agent+%~*",
+        "passkey_confirmed_at": 1700000000
+      },
+      "confirmed": true,
+      "url": "https://isis.example.test/confirm?return=%2F%3Fconfirm_for_assistant%3Dagent%252B%2525~%252A"
+    },
+    {
+      "name": "browser after confirming",
+      "claims": {
+        "credential": "session",
+        "subject_type": "user",
+        "confirmation_kind": "session",
+        "confirmation_app_id": "app-1",
+        "passkey_confirmed_at": 1700000000
+      },
+      "confirmed": true,
+      "url": "https://isis.example.test/confirm?passkey=true&return=%2F%3Fconfirm_for_app%3Dapp-1%26return%3Dhttps%253A%252F%252Fapp.example.test%252Fprofiles%253Ftab%253Drun"
+    },
+    {
+      "name": "clock skew within boundary",
+      "claims": {
+        "credential": "oauth",
+        "subject_type": "user",
+        "confirmation_kind": "assistant",
+        "client_id": "agent-2",
+        "passkey_confirmed_at": 1700000090
+      },
+      "confirmed": true,
+      "url": "https://isis.example.test/confirm?return=%2F%3Fconfirm_for_assistant%3Dagent-2"
+    },
+    {
+      "name": "future beyond skew",
+      "claims": {
+        "credential": "oauth",
+        "subject_type": "user",
+        "confirmation_kind": "assistant",
+        "client_id": "agent-2",
+        "passkey_confirmed_at": 1700000091
+      },
+      "confirmed": false,
+      "url": "https://isis.example.test/confirm?return=%2F%3Fconfirm_for_assistant%3Dagent-2"
+    },
+    {
+      "name": "expired window",
+      "claims": {
+        "credential": "oauth",
+        "subject_type": "user",
+        "confirmation_kind": "assistant",
+        "client_id": "agent-2",
+        "passkey_confirmed_at": 1699999970
+      },
+      "confirmed": false,
+      "url": "https://isis.example.test/confirm?return=%2F%3Fconfirm_for_assistant%3Dagent-2"
+    },
+    {
+      "name": "personal key cannot confirm",
+      "claims": {
+        "credential": "user_key",
+        "subject_type": "user",
+        "confirmation_kind": "session",
+        "confirmation_app_id": "app-1",
+        "passkey_confirmed_at": 1700000000
+      },
+      "confirmed": false,
+      "url": null
+    },
+    {
+      "name": "service cannot confirm",
+      "claims": {
+        "credential": "oauth",
+        "subject_type": "service",
+        "confirmation_kind": "assistant",
+        "client_id": "svc-test",
+        "passkey_confirmed_at": 1700000000
+      },
+      "confirmed": false,
+      "url": null
+    },
+    {
+      "name": "older assertion",
+      "claims": {
+        "credential": "session",
+        "subject_type": "user"
+      },
+      "confirmed": false,
+      "url": null
+    },
+    {
+      "name": "fractional time cannot confirm",
+      "claims": {
+        "credential": "oauth",
+        "subject_type": "user",
+        "confirmation_kind": "assistant",
+        "client_id": "agent-2",
+        "passkey_confirmed_at": 1700000000.5
+      },
+      "confirmed": false,
+      "url": "https://isis.example.test/confirm?return=%2F%3Fconfirm_for_assistant%3Dagent-2"
+    }
+  ]
+}

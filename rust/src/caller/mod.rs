@@ -2,6 +2,7 @@
 
 mod amr;
 mod decode;
+mod gate_confirmation;
 mod groups;
 pub(crate) mod members;
 
@@ -117,6 +118,9 @@ pub struct Caller {
     /// again, from the `credential_exp` claim. isis sends it only in gate assertions; `None` means
     /// unknown (an older isis, an access token, or a standards profile).
     pub credential_expires: Option<SystemTime>,
+    /// The live passkey confirmation from a verified Isis gate assertion.
+    pub passkey_confirmed_at: Option<SystemTime>,
+    pub(crate) confirmation_issuer: Option<String>,
     pub(crate) claims: Arc<Map<String, Value>>,
 }
 
@@ -141,6 +145,8 @@ impl Caller {
             acr: String::new(),
             amr: Vec::new(),
             credential_expires: None,
+            passkey_confirmed_at: None,
+            confirmation_issuer: None,
             claims: Arc::new(Map::new()),
         }
     }

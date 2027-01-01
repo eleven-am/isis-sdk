@@ -1,0 +1,28 @@
+[
+  {
+    "name": "browser default HTTPS port",
+    "claims": {
+      "credential": "session",
+      "subject_type": "user",
+      "confirmation_kind": "session",
+      "confirmation_app_id": "app-1",
+      "passkey_confirmed_at": 1700000000,
+      "htu": "https://app.example.test:443/"
+    },
+    "confirmed": true,
+    "url": "https://isis.example.test/confirm?passkey=true&return=%2F%3Fconfirm_for_app%3Dapp-1%26return%3Dhttps%253A%252F%252Fapp.example.test%252Fprofiles%253Ftab%253Drun"
+  },
+  {
+    "name": "browser userinfo cannot build a return",
+    "claims": {
+      "credential": "session",
+      "subject_type": "user",
+      "confirmation_kind": "session",
+      "confirmation_app_id": "app-1",
+      "passkey_confirmed_at": 1700000000,
+      "htu": "https://test@app.example.test/"
+    },
+    "confirmed": true,
+    "url": null
+  }
+]
