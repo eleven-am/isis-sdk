@@ -524,3 +524,51 @@ async fn capped_store_returns_http_503_after_its_last_slot_is_used() {
         }
     }
 }
+
+#[tokio::test]
+async fn verifies_shared_gate_confirmation_vectors() {
+    let vectors: serde_json::Value =
+        serde_json::from_str(include_str!("../../spec/vectors/v1/gate_confirmation.json")).unwrap();
+    let origin = vectors["origin"].as_str().unwrap();
+    let fake = FakeIssuer::new().unwrap();
+    let gate = fake
+        .issuer(IssuerOptions::default())
+        .await
+        .unwrap()
+        .gate(origin)
+        .unwrap();
+    let window = Duration::from_secs(vectors["window_seconds"].as_u64().unwrap());
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(vectors["now"].as_u64().unwrap());
+    let target = format!("{origin}/");
+    let origins: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../spec/vectors/v1/gate_confirmation_origins.json"
+    ))
+    .unwrap();
+    for entry in vectors["cases"].as_array().unwrap().iter().chain(&origins) {
+        let mut claims = fake.standard_claims(origin, Duration::from_secs(60));
+        claims.extend(entry["claims"].as_object().unwrap().clone());
+        claims.insert("sub".into(), json!("subject"));
+        claims.insert("htm".into(), json!("GET"));
+        claims.entry("htu").or_insert_with(|| json!(target));
+        let signed = fake.sign(TYPE_ASSERTION, claims).unwrap();
+        let caller = gate
+            .verify_request(&request_to(Method::GET, &target, &signed), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            caller.confirmed_within(window, now),
+            entry["confirmed"].as_bool().unwrap(),
+            "{:?}",
+            entry["name"]
+        );
+        let expected = entry["url"]
+            .as_str()
+            .map(|value| value.replacen(vectors["issuer"].as_str().unwrap(), fake.url(), 1));
+        assert_eq!(
+            caller.confirm_url(vectors["return_to"].as_str()),
+            expected,
+            "{:?}",
+            entry["name"]
+        );
+    }
+}

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,6 +18,7 @@ from _gateworld import (
     make_world,
     request_with,
     service_caller,
+    sign_assertion,
     user_caller,
     verifier_context,
 )
@@ -230,3 +233,30 @@ def test_claims_that_break_the_caller_rules_are_malformed(flavor: Flavor) -> Non
         error = refused(world, claims_for(world, user_caller(), **extra))
         assert isinstance(error, MalformedError), f"{name}: got {error!r}"
         assert error.reason == "malformed", f"{name}: got {error!r}"
+
+
+def test_shared_gate_confirmation_vectors(flavor: Flavor) -> None:
+    vectors = json.loads(
+        (Path(__file__).resolve().parents[2] / "spec/vectors/v1/gate_confirmation.json").read_text()
+    )
+    world = make_world(flavor)
+    gate = flavor.gate(world.issuer, vectors["origin"])
+    origins = json.loads(
+        (
+            Path(__file__).resolve().parents[2] / "spec/vectors/v1/gate_confirmation_origins.json"
+        ).read_text()
+    )
+    for entry in [*vectors["cases"], *origins]:
+        claims = world.fake.standard_claims(vectors["origin"], timedelta(seconds=60))
+        claims.update(sub="subject", htm="GET", htu=vectors["origin"] + "/")
+        claims.update(entry["claims"])
+        caller = flavor.verify(gate, request_with(sign_assertion(world, claims)))
+        now = datetime.fromtimestamp(vectors["now"], UTC)
+        assert (
+            caller.confirmed_within(timedelta(seconds=vectors["window_seconds"]), now)
+            == entry["confirmed"]
+        ), entry["name"]
+        expected = entry["url"]
+        if expected is not None:
+            expected = expected.replace(vectors["issuer"], str(claims["iss"]), 1)
+        assert caller.confirm_url(vectors["return_to"]) == expected, entry["name"]

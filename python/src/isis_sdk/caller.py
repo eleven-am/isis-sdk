@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
+from urllib.parse import urlencode
+
+from isis_sdk._target import canonical_origin, has_userinfo
 
 
 class SubjectKind(StrEnum):
@@ -71,6 +74,8 @@ class Caller:
     token_id: str = ""
     expires: datetime | None = None
     credential_expires: datetime | None = None
+    passkey_confirmed_at: datetime | None = None
+    _confirmation_issuer: str = field(default="", repr=False, compare=False)
     auth_time: datetime | None = None
     acr: str = ""
     amr: tuple[str, ...] | None = None
@@ -85,3 +90,61 @@ class Caller:
     def has_group(self, name: str) -> bool:
         """Report whether ``name`` is among the caller's groups (exact match)."""
         return name in self.groups
+
+    def confirmed_within(self, window: timedelta, now: datetime) -> bool:
+        """Whether the verified gate passkey confirmation is younger than window at now."""
+        if (
+            not self._confirmation_issuer
+            or self.passkey_confirmed_at is None
+            or window <= timedelta()
+        ):
+            return False
+        return -timedelta(seconds=60) <= now - self.passkey_confirmed_at < window
+
+    def confirm_url(self, return_to: str | None = None) -> str | None:
+        """Build the Isis confirmation page URL. Assistant callers ignore return_to."""
+        if not self._confirmation_issuer:
+            return None
+        screen = self._confirmation_issuer + "/confirm?"
+        if self.credential == Credential.OAUTH:
+            local = "/?" + urlencode({"confirm_for_assistant": self.client_id})
+            return screen + urlencode({"return": local})
+        target = str(self.claims.get("htu", ""))
+        origin = canonical_origin(target)
+        if not origin or has_userinfo(target):
+            return None
+        back = return_to or origin + "/"
+        if back.startswith("/") and not back.startswith("//"):
+            back = origin + back
+        local = "/?" + urlencode(
+            {"confirm_for_app": self.claims["confirmation_app_id"], "return": back}
+        )
+        return screen + urlencode({"passkey": "true", "return": local})
+
+
+def gate_confirmation(caller: Caller) -> Caller:
+    """Attach confirmation metadata from the verified Isis gate path."""
+    if caller.kind != SubjectKind.USER:
+        return caller
+    kind = caller.claims.get("confirmation_kind")
+    app_id = caller.claims.get("confirmation_app_id")
+    assistant = kind == "assistant" and caller.credential == Credential.OAUTH and caller.client_id
+    browser = (
+        kind == "session"
+        and caller.credential == Credential.SESSION
+        and isinstance(app_id, str)
+        and app_id
+    )
+    issuer = caller.claims.get("iss")
+    if not (assistant or browser) or not isinstance(issuer, str):
+        return caller
+    seconds = caller.claims.get("passkey_confirmed_at")
+    at = None
+    if (
+        isinstance(seconds, (int, float))
+        and not isinstance(seconds, bool)
+        and 0 < seconds <= 253402300799
+        and seconds % 1 == 0
+    ):
+        at = datetime.fromtimestamp(seconds, UTC)
+    return replace(caller, passkey_confirmed_at=at, _confirmation_issuer=issuer)

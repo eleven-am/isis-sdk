@@ -16,7 +16,7 @@ from isis_sdk._target import (
     request_path,
 )
 from isis_sdk._verify import TYPE_ASSERTION, VerifierContext, verify_token
-from isis_sdk.caller import Caller
+from isis_sdk.caller import Caller, gate_confirmation
 from isis_sdk.errors import ConfigurationError, InvalidTokenError, MalformedError, NoCredentialError
 from isis_sdk.request import Headers, IncomingRequest, first_header, header_pairs
 
@@ -112,7 +112,7 @@ def _verify_assertion(core: GateCore, request: IncomingRequest, assertion: str) 
     expires_at = verified.claims.expires_at
     _check_binding(core, decoded, request)
     yield from _remember_assertion(core, decoded, expires_at)
-    return caller_from(decoded, expires_at, None)
+    return gate_confirmation(caller_from(decoded, expires_at, None))
 
 
 def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequest) -> None:

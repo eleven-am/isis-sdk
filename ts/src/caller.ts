@@ -40,6 +40,8 @@ export interface Caller {
    * unknown (an older isis, an access token, or a standard profile).
    */
   readonly credentialExpires?: Date;
+  /** Live passkey confirmation, present only on an eligible verified Isis gate assertion. */
+  readonly passkeyConfirmedAt?: Date;
   readonly acr?: string;
   /**
    * The `amr` claim: the RFC 8176 authentication method references of the sign-in, undefined when

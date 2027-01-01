@@ -104,6 +104,9 @@ func (gate *Gate) verifyAssertion(request *http.Request, assertion string) (Call
 		return Caller{}, err
 	}
 	caller.isisGateVerified = !gate.profile.isStandard()
+	if caller.isisGateVerified {
+		caller.readGateConfirmation(gate.issuerURL)
+	}
 	return caller, nil
 }
 
