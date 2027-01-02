@@ -26,6 +26,7 @@ from isis_sdk.approval_protocol import (
     PASSKEY_ACR,
     TOKEN_PATH,
     TOKEN_PREFIX,
+    ApprovalActionNotEnabled,
     ApprovalInvalidState,
     ApprovalOwnerRequired,
     ApprovalUnavailable,
@@ -95,6 +96,8 @@ class ApprovalClient:
         if not is_verified_approval_caller(caller) or caller.claims.get("iss") != self._auth.issuer:
             raise ApprovalUnavailable("isis approvals: request unavailable")
         if not isinstance(evidence, str) or not evidence:
+            if caller.claims.get("approval_action_not_enabled") is True:
+                raise ApprovalActionNotEnabled("isis approvals: action not enabled")
             raise ApprovalOwnerRequired("isis approvals: owner required")
         try:
             binding = await self._binding(evidence)

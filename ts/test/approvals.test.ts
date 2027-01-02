@@ -9,16 +9,20 @@ import {
 } from '../src/index.js';
 import type {
   ApprovalBinding,
+  ApprovalEffectResult,
+  ApprovalExecution,
   ApprovalRecord,
   ApprovalStore,
   ApprovalTransport,
 } from '../src/index.js';
+import { runApprovalStoreTests } from '../src/testing/index.js';
 import { approvalLive, approvalPollDisposition } from '../src/approvals/digest.js';
 
 const vectors = JSON.parse(
   readFileSync(new URL('../../spec/vectors/v1/approval_guard.json', import.meta.url), 'utf8'),
 ) as {
   digests: { action: string; version: string; arguments: string; digest: string }[];
+  pending_outcomes: Record<'ready' | 'started', { phase: string; has_expires_at: boolean }>;
   deadlines: { now_ms: number; deadline_ms: number; live: boolean }[];
   poll: {
     response: string;
@@ -74,6 +78,9 @@ class LocalStore implements ApprovalStore {
     return Promise.resolve(true);
   }
 }
+
+it('runs the exported conformance suite against the local store', () =>
+  runApprovalStoreTests(() => new LocalStore()));
 
 const initiator: ApprovalBinding = {
   issuer: 'https://issuer.example.test',
@@ -146,7 +153,13 @@ const execution = { id: 'c0d3a443-515c-4c64-bc97-40adb02c1044', expiresAtMs: 301
 function scenario(overrides: Partial<ApprovalTransport> = {}) {
   const store = new LocalStore();
   const clock = { now: 1000 };
-  const effect = vi.fn(() => Promise.resolve({ status: 'completed' } as const));
+  const effect = vi.fn<
+    (
+      execution: ApprovalExecution,
+      args: Uint8Array,
+      signal?: AbortSignal,
+    ) => Promise<ApprovalEffectResult>
+  >(() => Promise.resolve({ status: 'completed' }));
   const guard = new ApprovalGuard(
     {
       actionType: 'profile.open',
@@ -246,6 +259,95 @@ it.each([301000, 301001])('refuses to start at %s', async (now) => {
   clock.now = now;
   expect(await guard.step(id)).toMatchObject({ status: 'expired' });
   expect(effect).not.toHaveBeenCalled();
+});
+
+it('rechecks the deadline after winning the start claim', async () => {
+  const { guard, store, begin, clock, effect } = scenario();
+  const id = await begin();
+  await guard.step(id);
+  await guard.step(id);
+  const save = store.compareAndSwap.bind(store);
+  vi.spyOn(store, 'compareAndSwap').mockImplementation(async (revision, row) => {
+    const won = await save(revision, row);
+    if (won && row.stage === 'started') clock.now = execution.expiresAtMs;
+    return won;
+  });
+  expect(await guard.step(id)).toMatchObject({ status: 'expired' });
+  expect(effect).not.toHaveBeenCalled();
+});
+
+it('publishes the running phase and records completion after the start deadline', async () => {
+  const { guard, begin, clock, effect } = scenario();
+  const id = await begin();
+  await guard.step(id);
+  const ready = await guard.step(id);
+  expect(ready.phase).toBe(vectors.pending_outcomes.ready.phase);
+  expect(ready.expiresAtMs !== undefined).toBe(vectors.pending_outcomes.ready.has_expires_at);
+  effect.mockImplementation(async (current) => {
+    await Promise.resolve();
+    clock.now = current.expiresAtMs + 1;
+    const running = await guard.outcome(id, initiator);
+    expect(running).toMatchObject({
+      status: 'pending',
+      phase: vectors.pending_outcomes.started.phase,
+      retryAfterSeconds: 5,
+    });
+    expect(running.expiresAtMs !== undefined).toBe(vectors.pending_outcomes.started.has_expires_at);
+    return { status: 'completed' };
+  });
+  expect(await guard.step(id)).toMatchObject({ status: 'completed' });
+  expect(await guard.outcome(id, initiator)).toMatchObject({ status: 'completed' });
+});
+
+it('forwards worker shutdown to an admitted callback', async () => {
+  const { guard, begin, effect } = scenario();
+  const id = await begin();
+  await guard.step(id);
+  await guard.step(id);
+  const worker = new AbortController();
+  let notify: () => void = () => undefined;
+  const entered = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  effect.mockImplementation((_execution, _args, signal) => {
+    notify();
+    return new Promise((_resolve, reject) => {
+      signal?.addEventListener(
+        'abort',
+        () => {
+          reject(new Error('worker stopped'));
+        },
+        { once: true },
+      );
+    });
+  });
+  const result = guard.step(id, worker.signal);
+  await entered;
+  expect(effect.mock.calls[0]?.[2]).toBe(worker.signal);
+  worker.abort();
+  await expect(result).rejects.toThrow('worker stopped');
+});
+
+it('lets the effect classify a shutdown that arrives during its start claim', async () => {
+  const { guard, store, begin, effect } = scenario();
+  const id = await begin();
+  await guard.step(id);
+  await guard.step(id);
+  const worker = new AbortController();
+  const save = store.compareAndSwap.bind(store);
+  vi.spyOn(store, 'compareAndSwap').mockImplementation(async (revision, row) => {
+    const won = await save(revision, row);
+    if (won && row.stage === 'started') worker.abort();
+    return won;
+  });
+  effect.mockImplementation((_execution, _args, signal) => {
+    expect(signal?.aborted).toBe(true);
+    return Promise.resolve({ status: 'failed_before_side_effect' });
+  });
+  expect(await guard.step(id, worker.signal)).toMatchObject({
+    status: 'failed_before_side_effect',
+  });
+  expect(effect).toHaveBeenCalledOnce();
 });
 
 it('reports a lost poll cause and persists unknown', async () => {

@@ -219,10 +219,16 @@ func view(record Record, now time.Time) Outcome {
 	}
 	expiry := record.ApprovalExpiry
 	retry := max(InitialPollSeconds, int((record.PollAfter.Sub(now)+time.Second-1)/time.Second))
+	result.RetryAfterSeconds = &retry
+	if record.Stage == Started {
+		result.Phase = Executing
+		return result
+	}
+	result.Phase = AwaitingStart
 	if record.Execution != nil {
 		expiry = record.Execution.ExpiresAt
 	}
-	result.ExpiresAt, result.RetryAfterSeconds = &expiry, &retry
+	result.ExpiresAt = &expiry
 	return result
 }
 

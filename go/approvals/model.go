@@ -51,6 +51,8 @@ var (
 	ErrUnavailable = errors.New("isis approvals: request unavailable")
 	// ErrOwnerRequired indicates the verified caller has no approval evidence.
 	ErrOwnerRequired = errors.New("isis approvals: owner required")
+	// ErrActionNotEnabled indicates the resource has not registered this approval action.
+	ErrActionNotEnabled = errors.New("isis approvals: action not enabled")
 	// ErrInvalidState indicates invalid storage or issuer state.
 	ErrInvalidState = errors.New("isis approvals: invalid state")
 )
@@ -202,7 +204,7 @@ type PollReply struct {
 	RetryAfter   time.Duration
 }
 
-// Execution is the issuer's consumed approval and exact deadline.
+// Execution is the issuer's consumed approval and exclusive start deadline.
 type Execution struct {
 	ID        string
 	ExpiresAt time.Time
@@ -223,14 +225,29 @@ type EffectResult struct {
 	Value  []byte
 }
 
-// Effect receives the frozen bytes and opaque execution fence. Returning an error leaves an unknown
+// Effect receives the worker context, frozen bytes and opaque execution fence. The issuer
+// deadline applies to starting, and the worker context still controls cancellation. An error leaves an unknown
 // outcome. An effect that can safely recover by ID still must arrange that recovery outside Guard.
 type Effect func(context.Context, Execution, []byte) (EffectResult, error)
 
-// Outcome is safe to return to the initiating agent. It contains no OAuth artifacts.
+// Phase describes a pending outcome without exposing durable stages.
+type Phase string
+
+const (
+	// AwaitingStart covers the time before the app has claimed the effect.
+	AwaitingStart Phase = "awaiting_start"
+	// Executing means the app has claimed the effect and may be running it.
+	Executing Phase = "executing"
+)
+
+// Outcome is safe to return to the initiating agent and contains no OAuth artifacts.
+// A pending AwaitingStart outcome has an expiry and retry interval. A pending
+// Executing outcome has a retry interval and no expiry. Terminal outcomes omit
+// the phase, expiry and retry interval.
 type Outcome struct {
 	Status            Status     `json:"status"`
 	RequestID         string     `json:"request_id"`
+	Phase             Phase      `json:"phase,omitempty"`
 	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
 	RetryAfterSeconds *int       `json:"retry_after_seconds,omitempty"`
 	Value             []byte     `json:"value,omitempty"`

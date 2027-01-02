@@ -9,11 +9,13 @@ pub use digest::action_digest;
 pub use guard::{Guard, GuardConfig};
 pub use model::{
     Acknowledgment, Binding, DecisionMethod, Effect, EffectResult, Execution, Intent, Outcome,
-    PollReply, PollState, Record, Stage, Status, Store, TerminalStatus, Transport, VerifiedBinding,
+    Phase, PollReply, PollState, Record, Stage, Status, Store, TerminalStatus, Transport,
+    VerifiedBinding,
 };
 
 /// An approval lifecycle or transport operation failed.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ApprovalError {
     /// The issuer, app, or stored intent supplied malformed state.
     #[error("invalid approval state")]
@@ -24,6 +26,9 @@ pub enum ApprovalError {
     /// The caller has no original human approval evidence.
     #[error("approval owner required")]
     OwnerRequired,
+    /// The resource has not registered the approval action.
+    #[error("approval action not enabled")]
+    ActionNotEnabled,
     /// Local configuration prevented the request from being sent.
     #[error("approval request could not be prepared")]
     Local,

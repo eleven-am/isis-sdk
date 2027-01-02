@@ -11,8 +11,15 @@ use super::*;
 struct Vectors {
     digests: Vec<Digest>,
     deadlines: Vec<Deadline>,
+    pending_outcomes: BTreeMap<String, PendingOutcome>,
     poll: Vec<Poll>,
     consume: Vec<Consume>,
+}
+
+#[derive(Deserialize)]
+struct PendingOutcome {
+    phase: Phase,
+    has_expires_at: bool,
 }
 
 #[derive(Deserialize)]
@@ -68,7 +75,7 @@ fn approval_guard_matches_shared_vectors() {
 }
 
 #[derive(Default)]
-struct LocalStore(Mutex<BTreeMap<String, Record>>);
+struct LocalStore(Mutex<BTreeMap<String, Record>>, Mutex<Option<fn()>>);
 
 impl Store for &LocalStore {
     async fn create(&self, draft: Record) -> Result<Record, ApprovalError> {
@@ -93,7 +100,11 @@ impl Store for &LocalStore {
         {
             return Ok(false);
         }
+        let started = matches!(next.stage, Stage::Started(_));
         rows.insert(next.request_id.clone(), next);
+        if started && let Some(hook) = *self.1.lock().unwrap() {
+            hook();
+        }
         Ok(true)
     }
 }
@@ -123,6 +134,12 @@ impl Transport for TestIssuer {
             expires_at_ms: 301_000,
         })
     }
+}
+
+#[tokio::test]
+async fn local_store_conforms() {
+    let store = LocalStore::default();
+    crate::testing::run_approval_store_tests(|| &store).await;
 }
 
 #[tokio::test]
@@ -165,33 +182,33 @@ async fn approval_guard_starts_once_when_two_workers_share_storage() {
         .await
         .unwrap();
     let retry = guard.request(intent, "synthetic-retry").await.unwrap();
-    assert_eq!(pending.request_id, retry.request_id);
+    assert_eq!(pending.request_id(), retry.request_id());
     assert_eq!(effects.load(Ordering::SeqCst), 0);
     TIME.fetch_add(5_000, Ordering::SeqCst);
-    guard.step(&pending.request_id).await.unwrap();
+    guard.step(pending.request_id()).await.unwrap();
     assert!(matches!(
-        store.0.lock().unwrap()[&pending.request_id].stage,
+        store.0.lock().unwrap()[pending.request_id()].stage,
         Stage::Issued(_)
     ));
-    guard.step(&pending.request_id).await.unwrap();
+    guard.step(pending.request_id()).await.unwrap();
     assert!(matches!(
-        store.0.lock().unwrap()[&pending.request_id].stage,
+        store.0.lock().unwrap()[pending.request_id()].stage,
         Stage::Ready(_)
     ));
     let restarted = Guard::new(config(), effect).unwrap();
     let (a, b) = tokio::join!(
-        guard.step(&pending.request_id),
-        restarted.step(&pending.request_id)
+        guard.step(pending.request_id()),
+        restarted.step(pending.request_id())
     );
     a.unwrap();
     b.unwrap();
     assert_eq!(effects.load(Ordering::SeqCst), 1);
     assert_eq!(
         guard
-            .outcome(&pending.request_id, &VerifiedBinding(binding))
+            .outcome(pending.request_id(), &VerifiedBinding(binding))
             .await
             .unwrap()
-            .status,
+            .status(),
         Status::Completed
     );
 }
@@ -277,16 +294,21 @@ async fn poll_backoff_and_final_status_follow_the_vectors() {
         issuer.now.store(1_000, Ordering::SeqCst);
         let store = LocalStore::default();
         let guard = scenario(&store, &issuer);
-        let id = guard.request(intent(), "fixture").await.unwrap().request_id;
+        let id = guard
+            .request(intent(), "fixture")
+            .await
+            .unwrap()
+            .request_id()
+            .to_owned();
         issuer.now.store(6_000, Ordering::SeqCst);
         *issuer.poll.lock().unwrap() = Some(Ok(PollReply::Code {
             code: case.response.clone(),
             retry_after_seconds: case.retry_after_seconds.unwrap_or(0),
         }));
         let result = guard.step(&id).await.unwrap();
-        assert_eq!(result.status, case.status);
+        assert_eq!(result.status(), case.status);
         if let Some(delay) = case.next_delay_seconds {
-            assert_eq!(result.retry_after_seconds, Some(delay));
+            assert_eq!(result.retry_after_seconds(), Some(delay));
         }
         if case.response == "slow_down" {
             let rows = store.0.lock().unwrap();
@@ -308,7 +330,12 @@ async fn consume_failures_and_same_operation_retry() {
         issuer.now.store(1_000, Ordering::SeqCst);
         let store = LocalStore::default();
         let guard = scenario(&store, &issuer);
-        let id = guard.request(intent(), "fixture").await.unwrap().request_id;
+        let id = guard
+            .request(intent(), "fixture")
+            .await
+            .unwrap()
+            .request_id()
+            .to_owned();
         issuer.now.store(6_000, Ordering::SeqCst);
         guard.step(&id).await.unwrap();
         *issuer.consume.lock().unwrap() = Some(ApprovalError::Issuer {
@@ -319,14 +346,14 @@ async fn consume_failures_and_same_operation_retry() {
         if case.status == Status::Pending {
             assert!(matches!(result, Err(ApprovalError::Issuer { .. })));
         } else {
-            assert_eq!(result.unwrap().status, case.status);
+            assert_eq!(result.unwrap().status(), case.status);
         }
         assert_eq!(
             guard
                 .outcome(&id, &VerifiedBinding(intent().initiator))
                 .await
                 .unwrap()
-                .status,
+                .status(),
             case.status
         );
         if case.status == Status::Pending {
@@ -340,25 +367,8 @@ async fn consume_failures_and_same_operation_retry() {
                 panic!("missing execution")
             };
             assert_eq!(execution.id, "c5e85de8-f651-4fde-a056-480c1ff68fa4");
+            assert_eq!(execution.expires_at_ms, 301_000);
         }
-    }
-}
-
-#[tokio::test]
-async fn no_start_at_or_after_expiry() {
-    for now in [301_000, 301_001] {
-        let issuer = ScriptIssuer::default();
-        issuer.now.store(1_000, Ordering::SeqCst);
-        let store = LocalStore::default();
-        let guard = scenario(&store, &issuer);
-        let id = guard.request(intent(), "fixture").await.unwrap().request_id;
-        issuer.now.store(6_000, Ordering::SeqCst);
-        guard.step(&id).await.unwrap();
-        let ready = guard.step(&id).await.unwrap();
-        assert_eq!(ready.expires_at_ms, Some(301_000));
-        assert_eq!(ready.retry_after_seconds, Some(5));
-        issuer.now.store(now, Ordering::SeqCst);
-        assert_eq!(guard.step(&id).await.unwrap().status, Status::Expired);
     }
 }
 
@@ -368,7 +378,12 @@ async fn lost_poll_is_unknown_and_local_error_preserves_waiting() {
     issuer.now.store(1_000, Ordering::SeqCst);
     let store = LocalStore::default();
     let guard = scenario(&store, &issuer);
-    let id = guard.request(intent(), "fixture").await.unwrap().request_id;
+    let id = guard
+        .request(intent(), "fixture")
+        .await
+        .unwrap()
+        .request_id()
+        .to_owned();
     issuer.now.store(6_000, Ordering::SeqCst);
     *issuer.poll.lock().unwrap() = Some(Err(ApprovalError::Local));
     assert!(matches!(guard.step(&id).await, Err(ApprovalError::Local)));
@@ -386,7 +401,7 @@ async fn lost_poll_is_unknown_and_local_error_preserves_waiting() {
             .outcome(&id, &VerifiedBinding(intent().initiator))
             .await
             .unwrap()
-            .status,
+            .status(),
         Status::Unknown
     );
 }
@@ -406,7 +421,12 @@ async fn recovery_requires_current_revision_and_collect_refuses_missing_ids() {
         guard.request(intent(), "").await,
         Err(ApprovalError::OwnerRequired)
     ));
-    let id = guard.request(intent(), "fixture").await.unwrap().request_id;
+    let id = guard
+        .request(intent(), "fixture")
+        .await
+        .unwrap()
+        .request_id()
+        .to_owned();
     let revision = {
         let mut rows = store.0.lock().unwrap();
         let row = rows.get_mut(&id).unwrap();
@@ -422,7 +442,7 @@ async fn recovery_requires_current_revision_and_collect_refuses_missing_ids() {
         Err(ApprovalError::Unavailable)
     ));
     assert_eq!(
-        guard.recover_lost(&id, revision).await.unwrap().status,
+        guard.recover_lost(&id, revision).await.unwrap().status(),
         Status::Unknown
     );
 }
@@ -435,3 +455,5 @@ fn rejects_a_pre_epoch_clock() {
         Err(ApprovalError::Clock)
     ));
 }
+
+mod deadline;

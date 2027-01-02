@@ -19,6 +19,10 @@
       "digest": "sghm-7BK3qtNQ6PMcnjT_5ABX-3sgicxhZjD8El0znU"
     }
   ],
+  "pending_outcomes": {
+    "ready": { "phase": "awaiting_start", "has_expires_at": true },
+    "started": { "phase": "executing", "has_expires_at": false }
+  },
   "deadlines": [
     {
       "now_ms": 299999,

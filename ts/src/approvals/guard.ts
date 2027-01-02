@@ -45,7 +45,11 @@ export interface ApprovalGuardOptions {
   readonly now?: () => number;
 }
 
-type Effect = (execution: ApprovalExecution, args: Uint8Array) => Promise<ApprovalEffectResult>;
+type Effect = (
+  execution: ApprovalExecution,
+  args: Uint8Array,
+  signal?: AbortSignal,
+) => Promise<ApprovalEffectResult>;
 const text = new TextEncoder();
 
 function displayValid(value: string): boolean {
@@ -151,8 +155,9 @@ export class ApprovalGuard {
     return this.#view(record);
   }
 
-  /** Advances one due transition. Issued and ready records should be stepped immediately. */
-  async step(requestId: string): Promise<ApprovalOutcome> {
+  /** Advances one due transition and passes the worker's optional shutdown signal to the effect. */
+  async step(requestId: string, signal?: AbortSignal): Promise<ApprovalOutcome> {
+    signal?.throwIfAborted();
     const record = await this.#read(requestId);
     if (record.proofKeyId !== this.#options.issuer.proofKeyId)
       throw new ApprovalUnavailable('isis approvals: proof key changed');
@@ -162,7 +167,7 @@ export class ApprovalGuard {
       case 'issued':
         return this.#consume(record);
       case 'ready':
-        return this.#start(record);
+        return this.#start(record, signal);
       case 'draft':
       case 'polling':
       case 'started':
@@ -237,7 +242,10 @@ export class ApprovalGuard {
     return this.#save(record, { ...approvalBase(record), stage: 'ready', execution });
   }
 
-  async #start(record: ApprovalRecord & ExecutionState): Promise<ApprovalOutcome> {
+  async #start(
+    record: ApprovalRecord & ExecutionState,
+    signal?: AbortSignal,
+  ): Promise<ApprovalOutcome> {
     const { execution } = record;
     if (!canonicalUUID.test(execution.id) || !Number.isSafeInteger(execution.expiresAtMs))
       throw new ApprovalInvalidState('isis approvals: invalid execution');
@@ -255,7 +263,7 @@ export class ApprovalGuard {
     if (!approvalLive(execution.expiresAtMs, this.#now())) return this.#finish(claimed, 'expired');
     let result: ApprovalEffectResult;
     try {
-      result = await this.#effect(execution, record.intent.arguments.slice());
+      result = await this.#effect(execution, record.intent.arguments.slice(), signal);
       if (!isEffectStatus(result.status))
         throw new ApprovalInvalidState('isis approvals: invalid effect result');
     } catch (error) {
@@ -311,10 +319,15 @@ export class ApprovalGuard {
         status: record.terminalStatus,
         value: record.result?.slice(),
       };
+    if (record.stage === 'started')
+      return {
+        requestId: record.requestId,
+        status: 'pending',
+        phase: 'executing',
+        retryAfterSeconds: pollSeconds,
+      };
     const expiry =
-      record.stage === 'ready' || record.stage === 'started'
-        ? record.execution.expiresAtMs
-        : record.approvalExpiryMs;
+      record.stage === 'ready' ? record.execution.expiresAtMs : record.approvalExpiryMs;
     const retry =
       record.stage === 'waiting' || record.stage === 'polling'
         ? Math.ceil((record.pollAfterMs - this.#now()) / 1000)
@@ -322,6 +335,7 @@ export class ApprovalGuard {
     return {
       requestId: record.requestId,
       status: 'pending',
+      phase: 'awaiting_start',
       expiresAtMs: expiry,
       retryAfterSeconds: Math.max(pollSeconds, retry),
     };

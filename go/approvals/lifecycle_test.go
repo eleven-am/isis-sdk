@@ -1,11 +1,15 @@
 package approvals
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -15,11 +19,8 @@ func TestApprovalGuardRecoversConsumptionAndStartsOneEffect(t *testing.T) {
 	store := &testApprovalStore{rows: map[string]Record{}}
 	config := Config{ActionType: "profile.open", Version: "1", Store: store, Issuer: client, Now: func() time.Time { return clock }}
 	var calls atomic.Int32
-	effect := func(ctx context.Context, execution Execution, args []byte) (EffectResult, error) {
+	effect := func(_ context.Context, execution Execution, args []byte) (EffectResult, error) {
 		calls.Add(1)
-		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(execution.ExpiresAt) {
-			t.Error("effect context is not bounded by the issuer deadline")
-		}
 		if execution.ID != testExecutionID || string(args) != "shopping" {
 			t.Error("effect received a different execution or arguments")
 		}
@@ -55,6 +56,11 @@ func TestApprovalGuardRecoversConsumptionAndStartsOneEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertStage(t, store, restarted, first.RequestID, Ready)
+	ready, err := store.Read(t.Context(), first.RequestID)
+	if err != nil || ready.Execution == nil || ready.Execution.ID != testExecutionID ||
+		!ready.Execution.ExpiresAt.Equal(client.deadline) {
+		t.Fatalf("consume retry did not retain the original execution fence and deadline: %v", err)
+	}
 	var workers sync.WaitGroup
 	for _, worker := range []*Guard{guard, restarted} {
 		workers.Go(func() {
@@ -70,9 +76,135 @@ func TestApprovalGuardRecoversConsumptionAndStartsOneEffect(t *testing.T) {
 	}
 }
 
+func TestStartedEffectOutlivesApprovalDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		deadline := time.Now().Add(time.Second)
+		guard := readyGuard(t, time.Now(), deadline)
+		assertPendingPhase(t, guard, Ready)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		guard.config.Now = time.Now
+		guard.effect = func(effectContext context.Context, execution Execution, _ []byte) (EffectResult, error) {
+			if effectContext != ctx {
+				t.Error("effect did not receive the worker context")
+			}
+			assertPendingPhase(t, guard, Started)
+			time.Sleep(time.Until(execution.ExpiresAt) + time.Millisecond)
+			assertPendingPhase(t, guard, Started)
+			if err := effectContext.Err(); err != nil {
+				return EffectResult{}, err
+			}
+			return EffectResult{Status: Completed}, nil
+		}
+		result, err := guard.Step(ctx, "intent")
+		if err != nil || result.Status != Completed {
+			t.Fatalf("effect after deadline: %v, %v", result.Status, err)
+		}
+	})
+}
+
+func TestApprovalGuardRechecksDeadlineAfterStartClaim(t *testing.T) {
+	clock := time.Now()
+	deadline := clock.Add(time.Second)
+	guard := readyGuard(t, clock, deadline)
+	guard.config.Now = func() time.Time { return clock }
+	guard.config.Store = startHookStore{Store: guard.config.Store, afterStart: func() { clock = deadline }}
+	result, err := guard.Step(t.Context(), "intent")
+	if err != nil || result.Status != Expired {
+		t.Fatalf("effect after start claim deadline: %v, %v", result.Status, err)
+	}
+}
+
+func TestStartedEffectObservesWorkerCancellation(t *testing.T) {
+	clock := time.Now()
+	guard := readyGuard(t, clock, clock.Add(time.Minute))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	guard.effect = func(effectContext context.Context, _ Execution, _ []byte) (EffectResult, error) {
+		cancel()
+		<-effectContext.Done()
+		return EffectResult{}, effectContext.Err()
+	}
+	if _, err := guard.Step(ctx, "intent"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("worker cancellation: %v", err)
+	}
+}
+
+func readyGuard(t *testing.T, now, deadline time.Time) *Guard {
+	t.Helper()
+	guard, store := vectorGuard(t, now, &testApprovalTransport{}, Ready)
+	row, err := store.Read(t.Context(), "intent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.Digest, err = ActionDigest(row.ActionType, row.ActionVersion, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.Execution = &Execution{ID: testExecutionID, ExpiresAt: deadline}
+	row.Intent.Initiator = readyBinding
+	row.Version++
+	if saved, err := store.CompareAndSwap(t.Context(), row.Version-1, row); !saved || err != nil {
+		t.Fatalf("seed execution: %v", err)
+	}
+	return guard
+}
+
+var readyBinding = Binding{"https://issuer.example.test", "client", "owner", "assistant", "grant"}
+
+func assertPendingPhase(t *testing.T, guard *Guard, stage Stage) {
+	t.Helper()
+	raw, err := os.ReadFile("../../spec/vectors/v1/approval_guard.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors struct {
+		Pending map[Stage]struct {
+			Phase        Phase `json:"phase"`
+			HasExpiresAt bool  `json:"has_expires_at"`
+		} `json:"pending_outcomes"`
+	}
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	want := vectors.Pending[stage]
+	outcome, err := guard.Outcome(t.Context(), "intent", readyBinding)
+	if err != nil || outcome.Status != Pending || outcome.Phase != want.Phase ||
+		(outcome.ExpiresAt != nil) != want.HasExpiresAt || outcome.RetryAfterSeconds == nil {
+		t.Fatalf("%s outcome: %+v, %v", stage, outcome, err)
+	}
+}
+
+type startHookStore struct {
+	Store
+	afterStart func()
+}
+
+func (store startHookStore) CompareAndSwap(ctx context.Context, revision uint64, next Record) (bool, error) {
+	won, err := store.Store.CompareAndSwap(ctx, revision, next)
+	if won && next.Stage == Started {
+		store.afterStart()
+	}
+	return won, err
+}
+
 type testApprovalStore struct {
 	mu   sync.Mutex
 	rows map[string]Record
+}
+
+func cloneTestRecord(record Record) Record {
+	record.Intent.Arguments = bytes.Clone(record.Intent.Arguments)
+	if record.Execution != nil {
+		execution := *record.Execution
+		record.Execution = &execution
+	}
+	if record.Terminal != nil {
+		result := *record.Terminal
+		result.Value = bytes.Clone(result.Value)
+		record.Terminal = &result
+	}
+	return record
 }
 
 func (store *testApprovalStore) Create(_ context.Context, draft Record) (Record, error) {
@@ -80,17 +212,17 @@ func (store *testApprovalStore) Create(_ context.Context, draft Record) (Record,
 	defer store.mu.Unlock()
 	for _, record := range store.rows {
 		if record.OperationKey == draft.OperationKey {
-			return record, nil
+			return cloneTestRecord(record), nil
 		}
 	}
-	store.rows[draft.RequestID] = draft
-	return draft, nil
+	store.rows[draft.RequestID] = cloneTestRecord(draft)
+	return cloneTestRecord(draft), nil
 }
 func (store *testApprovalStore) Read(_ context.Context, id string) (Record, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if value, ok := store.rows[id]; ok {
-		return value, nil
+		return cloneTestRecord(value), nil
 	}
 	return Record{}, ErrUnavailable
 }
@@ -100,7 +232,7 @@ func (store *testApprovalStore) CompareAndSwap(_ context.Context, revision uint6
 	if previous, ok := store.rows[next.RequestID]; !ok || previous.Version != revision {
 		return false, nil
 	}
-	store.rows[next.RequestID] = next
+	store.rows[next.RequestID] = cloneTestRecord(next)
 	return true, nil
 }
 

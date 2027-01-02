@@ -99,8 +99,17 @@ impl ApprovalClient {
         {
             return Err(ApprovalError::Unavailable);
         }
-        let evidence =
-            member(outer, "approval_evidence").map_err(|_| ApprovalError::OwnerRequired)?;
+        let evidence = member(outer, "approval_evidence").map_err(|_| {
+            if outer
+                .get("approval_action_not_enabled")
+                .and_then(Value::as_bool)
+                == Some(true)
+            {
+                ApprovalError::ActionNotEnabled
+            } else {
+                ApprovalError::OwnerRequired
+            }
+        })?;
         let binding = self
             .binding(evidence)
             .await
@@ -461,3 +470,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "approval_request_errors_test.rs"]
+mod request_errors;

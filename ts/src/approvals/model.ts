@@ -124,14 +124,33 @@ export type ApprovalEffectResult =
   | { readonly status: 'completed'; readonly value?: Uint8Array }
   | { readonly status: 'failed_before_side_effect'; readonly value?: Uint8Array };
 
+/** Pending action phase. Only a pre-start action has an expiry. */
+export type ApprovalPhase = 'awaiting_start' | 'executing';
+
 /** Read-only agent output. Approval artifacts are intentionally absent. */
-export interface ApprovalOutcome {
-  readonly requestId: string;
-  readonly status: ApprovalStatus;
-  readonly expiresAtMs?: number;
-  readonly retryAfterSeconds?: number;
-  readonly value?: Uint8Array;
-}
+export type ApprovalOutcome = { readonly requestId: string } & (
+  | {
+      readonly status: 'pending';
+      readonly phase: 'awaiting_start';
+      readonly expiresAtMs: number;
+      readonly retryAfterSeconds: number;
+      readonly value?: never;
+    }
+  | {
+      readonly status: 'pending';
+      readonly phase: 'executing';
+      readonly expiresAtMs?: never;
+      readonly retryAfterSeconds: number;
+      readonly value?: never;
+    }
+  | {
+      readonly status: TerminalStatus;
+      readonly phase?: never;
+      readonly expiresAtMs?: never;
+      readonly retryAfterSeconds?: never;
+      readonly value?: Uint8Array;
+    }
+);
 
 /** Shape of an unadorned lowercase UUID. */
 export const canonicalUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;

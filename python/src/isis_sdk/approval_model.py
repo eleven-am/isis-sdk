@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol
 
 from isis_sdk.approval_protocol import POLL_SECONDS, ApprovalInvalidState, canonical_uuid
 
 ApprovalMethod = Literal["passkey", "totp", "email_code"]
 
-ApprovalStatus = Literal[
-    "pending", "refused", "expired", "completed", "failed_before_side_effect", "unknown"
+ApprovalTerminalStatus = Literal[
+    "refused", "expired", "completed", "failed_before_side_effect", "unknown"
 ]
+ApprovalStatus = Literal["pending", ApprovalTerminalStatus]
+ApprovalPhase = Literal["awaiting_start", "executing"]
 ApprovalStage = Literal["draft", "waiting", "polling", "issued", "ready", "started", "finished"]
 
 
@@ -62,7 +64,7 @@ class ApprovalRecord:
     proof_key_id: str
     revision: int = 0
     stage: ApprovalStage = "draft"
-    terminal_status: ApprovalStatus | None = None
+    terminal_status: ApprovalTerminalStatus | None = None
     auth_request_id: str | None = field(default=None, repr=False)
     consume_token: str | None = field(default=None, repr=False)
     execution_id: str | None = None
@@ -157,14 +159,43 @@ class ApprovalEffectResult:
 
 
 @dataclass(frozen=True)
-class ApprovalOutcome:
-    """Agent-visible status and result with no OAuth artifacts."""
+class ApprovalAwaitingStart:
+    """The operation has an exclusive start deadline and has not been claimed."""
 
     request_id: str
-    status: ApprovalStatus
-    expires_at_ms: int | None = None
-    retry_after_seconds: int | None = None
+    expires_at_ms: int
+    retry_after_seconds: int
+    status: Literal["pending"] = field(default="pending", init=False)
+    phase: Literal["awaiting_start"] = field(default="awaiting_start", init=False)
+    value: ClassVar[None] = None
+
+
+@dataclass(frozen=True)
+class ApprovalExecuting:
+    """The worker has claimed the effect. The outcome carries no expiry."""
+
+    request_id: str
+    retry_after_seconds: int
+    status: Literal["pending"] = field(default="pending", init=False)
+    phase: Literal["executing"] = field(default="executing", init=False)
+    expires_at_ms: ClassVar[None] = None
+    value: ClassVar[None] = None
+
+
+@dataclass(frozen=True)
+class ApprovalFinished:
+    """A terminal outcome and its optional app-safe result."""
+
+    request_id: str
+    status: ApprovalTerminalStatus
     value: bytes | None = None
+    phase: ClassVar[None] = None
+    expires_at_ms: ClassVar[None] = None
+    retry_after_seconds: ClassVar[None] = None
+
+
+ApprovalOutcome = ApprovalAwaitingStart | ApprovalExecuting | ApprovalFinished
+"""Agent-visible status and result with no OAuth artifacts."""
 
 
 class ApprovalStore(Protocol):

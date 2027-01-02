@@ -19,7 +19,7 @@
 //!
 //! - `reqwest` (default): [`ReqwestClient`], the default [`HttpClient`].
 //! - `tower`: tower layers that put the [`Caller`] in the request extensions.
-//! - `testing`: an in-memory fake issuer and token minting for tests.
+//! - `testing`: a fake issuer, token minting, and `run_approval_store_tests` for app stores.
 
 #![forbid(unsafe_code)]
 

@@ -289,16 +289,101 @@ where
     }
 }
 
+/// Agent-visible phase of a pending action.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// The app has yet to claim the effect.
+    AwaitingStart,
+    /// The app has claimed the effect and may be running it.
+    Executing,
+}
+
 /// Safe, read-only view for the original agent.
-pub struct Outcome {
+#[non_exhaustive]
+pub enum Outcome {
+    /// The app has yet to claim the effect.
+    AwaitingStart {
+        /// Opaque app request ID.
+        request_id: String,
+        /// Exclusive deadline to start the effect.
+        expires_at_ms: u64,
+        /// Suggested wait before collecting again.
+        retry_after_seconds: u64,
+    },
+    /// The app has claimed the effect and may be running it.
+    Executing {
+        /// Opaque app request ID.
+        request_id: String,
+        /// Suggested wait before collecting again.
+        retry_after_seconds: u64,
+    },
+    /// No more work is pending.
+    Finished {
+        /// Opaque app request ID.
+        request_id: String,
+        /// Final disposition.
+        status: TerminalStatus,
+        /// Safe app-provided result, when present.
+        value: Option<Vec<u8>>,
+    },
+}
+
+impl Outcome {
     /// Opaque app request ID.
-    pub request_id: String,
+    pub fn request_id(&self) -> &str {
+        match self {
+            Self::AwaitingStart { request_id, .. }
+            | Self::Executing { request_id, .. }
+            | Self::Finished { request_id, .. } => request_id,
+        }
+    }
+
     /// Current disposition.
-    pub status: Status,
-    /// Start deadline for a pending operation. An admitted effect may finish later.
-    pub expires_at_ms: Option<u64>,
+    pub fn status(&self) -> Status {
+        match self {
+            Self::Finished { status, .. } => (*status).into(),
+            Self::AwaitingStart { .. } | Self::Executing { .. } => Status::Pending,
+        }
+    }
+
+    /// Phase when the outcome is pending.
+    pub fn phase(&self) -> Option<Phase> {
+        match self {
+            Self::AwaitingStart { .. } => Some(Phase::AwaitingStart),
+            Self::Executing { .. } => Some(Phase::Executing),
+            Self::Finished { .. } => None,
+        }
+    }
+
+    /// Exclusive start deadline before the effect is claimed.
+    pub fn expires_at_ms(&self) -> Option<u64> {
+        match self {
+            Self::AwaitingStart { expires_at_ms, .. } => Some(*expires_at_ms),
+            Self::Executing { .. } | Self::Finished { .. } => None,
+        }
+    }
+
     /// Suggested wait before collecting again.
-    pub retry_after_seconds: Option<u64>,
+    pub fn retry_after_seconds(&self) -> Option<u64> {
+        match self {
+            Self::AwaitingStart {
+                retry_after_seconds,
+                ..
+            }
+            | Self::Executing {
+                retry_after_seconds,
+                ..
+            } => Some(*retry_after_seconds),
+            Self::Finished { .. } => None,
+        }
+    }
+
     /// Safe app-provided result, when present.
-    pub value: Option<Vec<u8>>,
+    pub fn value(&self) -> Option<&[u8]> {
+        match self {
+            Self::Finished { value, .. } => value.as_deref(),
+            Self::AwaitingStart { .. } | Self::Executing { .. } => None,
+        }
+    }
 }

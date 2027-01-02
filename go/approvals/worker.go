@@ -84,9 +84,7 @@ func (guard *Guard) start(ctx context.Context, record Record) (Outcome, error) {
 		return guard.finish(ctx, claimed, EffectResult{Status: Expired})
 	}
 	execution := Execution{ID: claimed.Execution.ID, ExpiresAt: claimed.Execution.ExpiresAt}
-	effectCtx, cancel := context.WithDeadline(ctx, execution.ExpiresAt)
-	defer cancel()
-	result, err := guard.effect(effectCtx, execution, claimed.Intent.Arguments)
+	result, err := guard.effect(ctx, execution, claimed.Intent.Arguments)
 	if err != nil {
 		return guard.finishWithCause(ctx, claimed, err)
 	}

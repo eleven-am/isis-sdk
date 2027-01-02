@@ -6,14 +6,18 @@ from isis_sdk._version import __version__
 from isis_sdk.approval_client import ApprovalClient, ApprovalGrant
 from isis_sdk.approval_model import (
     ApprovalAcknowledgment,
+    ApprovalAwaitingStart,
     ApprovalBinding,
     ApprovalEffect,
     ApprovalEffectResult,
+    ApprovalExecuting,
     ApprovalExecution,
+    ApprovalFinished,
     ApprovalIntent,
     ApprovalIssued,
     ApprovalMethod,
     ApprovalOutcome,
+    ApprovalPhase,
     ApprovalPollStatus,
     ApprovalRecord,
     ApprovalStage,
@@ -22,6 +26,7 @@ from isis_sdk.approval_model import (
     ApprovalTransport,
 )
 from isis_sdk.approval_protocol import (
+    ApprovalActionNotEnabled,
     ApprovalConflict,
     ApprovalError,
     ApprovalInvalidState,
@@ -74,13 +79,17 @@ from isis_sdk.streams import (
 
 __all__ = [
     "ApprovalAcknowledgment",
+    "ApprovalActionNotEnabled",
+    "ApprovalAwaitingStart",
     "ApprovalBinding",
     "ApprovalClient",
     "ApprovalConflict",
     "ApprovalEffect",
     "ApprovalEffectResult",
     "ApprovalError",
+    "ApprovalExecuting",
     "ApprovalExecution",
+    "ApprovalFinished",
     "ApprovalGrant",
     "ApprovalGuard",
     "ApprovalGuardOptions",
@@ -91,6 +100,7 @@ __all__ = [
     "ApprovalMethod",
     "ApprovalOutcome",
     "ApprovalOwnerRequired",
+    "ApprovalPhase",
     "ApprovalPollStatus",
     "ApprovalRecord",
     "ApprovalStage",

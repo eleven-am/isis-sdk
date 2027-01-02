@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal, cast
@@ -26,6 +28,7 @@ from isis_sdk import (
     action_approval_digest,
 )
 from isis_sdk.approvals import approval_live, approval_poll_disposition
+from isis_sdk.testing import run_approval_store_tests
 
 _VECTORS = json.loads(
     (Path(__file__).parents[2] / "spec/vectors/v1/approval_guard.json").read_text(encoding="utf-8")
@@ -51,22 +54,29 @@ def test_action_approval_shared_vectors() -> None:
 class _Store:
     def __init__(self) -> None:
         self.rows: dict[str, ApprovalRecord] = {}
+        self.after_start: Callable[[], None] | None = None
 
     async def create(self, draft: ApprovalRecord) -> ApprovalRecord:
         for record in self.rows.values():
             if record.operation_key == draft.operation_key:
-                return record
-        self.rows[draft.request_id] = draft
-        return draft
+                return deepcopy(record)
+        self.rows[draft.request_id] = deepcopy(draft)
+        return deepcopy(draft)
 
     async def read(self, request_id: str) -> ApprovalRecord | None:
-        return self.rows.get(request_id)
+        return deepcopy(self.rows.get(request_id))
 
     async def compare_and_swap(self, revision: int, replacement: ApprovalRecord) -> bool:
         if self.rows[replacement.request_id].revision != revision:
             return False
-        self.rows[replacement.request_id] = replacement
+        self.rows[replacement.request_id] = deepcopy(replacement)
+        if replacement.stage == "started" and self.after_start is not None:
+            self.after_start()
         return True
+
+
+def test_store_conformance() -> None:
+    asyncio.run(run_approval_store_tests(_Store))
 
 
 class _Transport:
@@ -243,6 +253,88 @@ def test_effect_cannot_start_after_deadline(clock: int) -> None:
     asyncio.run(run())
 
 
+def test_start_claim_rechecks_the_deadline() -> None:
+    async def run() -> None:
+        scenario = _Scenario()
+        identifier = await scenario.begin()
+        await scenario.guard.step(identifier)
+        ready = await scenario.guard.step(identifier)
+        assert ready.expires_at_ms is not None
+        deadline = ready.expires_at_ms
+
+        def expire() -> None:
+            scenario.clock = deadline
+
+        scenario.store.after_start = expire
+        assert (await scenario.guard.step(identifier)).status == "expired"
+        assert not scenario.effects
+
+    asyncio.run(run())
+
+
+def test_running_effect_can_complete_after_expiry() -> None:
+    async def run() -> None:
+        scenario = _Scenario()
+        identifier = await scenario.begin()
+        await scenario.guard.step(identifier)
+        ready = await scenario.guard.step(identifier)
+        phases = _VECTORS["pending_outcomes"]
+        assert ready.phase == phases["ready"]["phase"]
+        assert (ready.expires_at_ms is not None) is phases["ready"]["has_expires_at"]
+
+        async def effect(execution: ApprovalExecution, args: bytes) -> ApprovalEffectResult:
+            await asyncio.sleep(0)
+            scenario.clock = execution.expires_at_ms + 1
+            running = await scenario.guard.outcome(identifier, _BINDING)
+            assert running.phase == phases["started"]["phase"]
+            assert (running.expires_at_ms is not None) is phases["started"]["has_expires_at"]
+            assert running.retry_after_seconds == 5
+            return ApprovalEffectResult("completed")
+
+        worker = ApprovalGuard(
+            ApprovalGuardOptions(
+                "profile.open", "1", scenario.store, scenario.issuer, lambda: scenario.clock
+            ),
+            effect,
+        )
+        assert (await worker.step(identifier)).status == "completed"
+        assert (await worker.outcome(identifier, _BINDING)).status == "completed"
+
+    asyncio.run(run())
+
+
+def test_worker_cancellation_reaches_running_effect() -> None:
+    async def run() -> None:
+        scenario = _Scenario()
+        identifier = await scenario.begin()
+        await scenario.guard.step(identifier)
+        await scenario.guard.step(identifier)
+        entered, stopped = asyncio.Event(), asyncio.Event()
+
+        async def effect(execution: ApprovalExecution, args: bytes) -> ApprovalEffectResult:
+            entered.set()
+            try:
+                await asyncio.Future[None]()
+            finally:
+                stopped.set()
+            return ApprovalEffectResult("completed")
+
+        worker = ApprovalGuard(
+            ApprovalGuardOptions(
+                "profile.open", "1", scenario.store, scenario.issuer, lambda: scenario.clock
+            ),
+            effect,
+        )
+        task = asyncio.create_task(worker.step(identifier))
+        await entered.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert stopped.is_set()
+
+    asyncio.run(run())
+
+
 def test_lost_poll_and_recovery() -> None:
     async def run() -> None:
         scenario = _Scenario()
@@ -276,6 +368,7 @@ def test_consume_retry_uses_the_same_original_operation() -> None:
         assert (
             scenario.store.rows[identifier].execution_id == "e0d3a443-515c-4c64-bc97-40adb02c1044"
         )
+        assert scenario.store.rows[identifier].execution_expiry_ms == 302_000
 
     asyncio.run(run())
 

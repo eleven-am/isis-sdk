@@ -11,9 +11,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from isis_sdk.approval_model import (
+    ApprovalAwaitingStart,
     ApprovalBinding,
     ApprovalEffect,
+    ApprovalExecuting,
     ApprovalExecution,
+    ApprovalFinished,
     ApprovalIntent,
     ApprovalIssued,
     ApprovalOutcome,
@@ -21,6 +24,7 @@ from isis_sdk.approval_model import (
     ApprovalStage,
     ApprovalStatus,
     ApprovalStore,
+    ApprovalTerminalStatus,
     ApprovalTransport,
 )
 from isis_sdk.approval_protocol import (
@@ -331,7 +335,7 @@ class ApprovalGuard:
         return self._view(updated if saved else await self._read(record.request_id))
 
     async def _finish(
-        self, record: ApprovalRecord, status: ApprovalStatus, value: bytes | None = None
+        self, record: ApprovalRecord, status: ApprovalTerminalStatus, value: bytes | None = None
     ) -> ApprovalOutcome:
         return await self._save(
             record,
@@ -348,14 +352,12 @@ class ApprovalGuard:
         )
 
     def _view(self, record: ApprovalRecord) -> ApprovalOutcome:
-        pending = record.terminal_status is None
+        if record.terminal_status is not None:
+            return ApprovalFinished(record.request_id, record.terminal_status, record.result)
+        if record.stage == "started":
+            return ApprovalExecuting(record.request_id, POLL_SECONDS)
+        expiry = record.execution_expiry_ms or record.approval_expiry_ms
+        if expiry is None:
+            raise ApprovalInvalidState("isis approvals: missing start deadline")
         retry = max(POLL_SECONDS, (record.poll_after_ms - self._now() + 999) // 1_000)
-        return ApprovalOutcome(
-            request_id=record.request_id,
-            status=record.terminal_status or "pending",
-            expires_at_ms=(record.execution_expiry_ms or record.approval_expiry_ms)
-            if pending
-            else None,
-            retry_after_seconds=retry if pending else None,
-            value=record.result,
-        )
+        return ApprovalAwaitingStart(record.request_id, expiry, retry)

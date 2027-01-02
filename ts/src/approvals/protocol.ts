@@ -20,6 +20,8 @@ export class ApprovalUnavailable extends Error {}
 export class ApprovalInvalidState extends Error {}
 /** The verified caller has no original human approval evidence. */
 export class ApprovalOwnerRequired extends Error {}
+/** An app resource has not registered the approval action. */
+export class ApprovalActionNotEnabled extends Error {}
 
 /** An issuer refusal and its OAuth error code. */
 export class ApprovalIssuerError extends Error {
@@ -38,6 +40,8 @@ export class ApprovalIssuerError extends Error {
 export function issuerFailure(code: string, status: number): Error {
   if (code === 'approval_operation_conflict')
     return new ApprovalConflict('isis approvals: operation conflict');
+  if (code === 'approval_action_not_enabled')
+    return new ApprovalActionNotEnabled('isis approvals: action not enabled');
   if (code === 'owner_required') return new ApprovalOwnerRequired('isis approvals: owner required');
   return new ApprovalIssuerError(code, status);
 }

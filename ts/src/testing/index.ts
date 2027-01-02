@@ -15,3 +15,5 @@ export type {
 } from './mint.js';
 export { FakeIssuer } from './server.js';
 export type { FakeClient, FakeIssuerOptions, FakeLogin, TokenRequest } from './server.js';
+
+export { runApprovalStoreTests } from './approval-store.js';

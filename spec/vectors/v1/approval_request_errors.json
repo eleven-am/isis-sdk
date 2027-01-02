@@ -1,0 +1,35 @@
+[
+  {
+    "name": "gate caller without evidence or a diagnostic",
+    "path": "gate",
+    "code": "owner_required",
+    "gate_claims": {},
+    "request_sent": false
+  },
+  {
+    "name": "eligible gate caller with zero enabled actions",
+    "path": "gate",
+    "code": "approval_action_not_enabled",
+    "approval_actions": [],
+    "gate_claims": { "approval_action_not_enabled": true },
+    "request_sent": false
+  },
+  {
+    "name": "backchannel request without evidence",
+    "path": "backchannel",
+    "code": "owner_required",
+    "http_status": 400,
+    "evidence_present": false,
+    "approval_actions": ["profile.open"],
+    "action_type": "profile.open"
+  },
+  {
+    "name": "evidence for a resource with a different registered action",
+    "path": "backchannel",
+    "code": "approval_action_not_enabled",
+    "http_status": 400,
+    "evidence_present": true,
+    "approval_actions": ["profile.open"],
+    "action_type": "profile.close"
+  }
+]
