@@ -41,6 +41,10 @@ func NewSession(config Config) (*Session, error) {
 }
 
 func (session *Session) Call(method string, path string, body any, out any) (int, error) {
+	return session.call(method, path, body, out, "")
+}
+
+func (session *Session) call(method string, path string, body any, out any, approvalID string) (int, error) {
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
@@ -54,6 +58,9 @@ func (session *Session) Call(method string, path string, body any, out any) (int
 		return 0, err
 	}
 	request.Header.Set("Origin", session.config.Issuer)
+	if approvalID != "" {
+		request.Header.Set("X-Isis-Approval", approvalID)
+	}
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
@@ -63,6 +70,16 @@ func (session *Session) Call(method string, path string, body any, out any) (int
 	}
 	defer response.Body.Close()
 	payload, _ := io.ReadAll(response.Body)
+	if response.StatusCode == http.StatusConflict && approvalID == "" {
+		var reply struct {
+			Error    string          `json:"error"`
+			Approval pendingApproval `json:"approval"`
+		}
+		if json.Unmarshal(payload, &reply) == nil && reply.Error == "approval_required" &&
+			reply.Approval.ID != "" && reply.Approval.Snapshot != "" {
+			return response.StatusCode, &reply.Approval
+		}
+	}
 	if response.StatusCode >= 400 {
 		return response.StatusCode, fmt.Errorf("%s %s answered %d: %s", method, path, response.StatusCode, truncate(string(payload)))
 	}
@@ -76,7 +93,14 @@ func (session *Session) Call(method string, path string, body any, out any) (int
 
 func (session *Session) Must(method string, path string, body any, out any, want int) error {
 	status, err := session.Call(method, path, body, out)
-	if status == want {
+	var pending *pendingApproval
+	if errors.As(err, &pending) {
+		if err := session.approve(pending); err != nil {
+			return err
+		}
+		status, err = session.call(method, path, body, out, pending.ID)
+	}
+	if status == want && err == nil {
 		return nil
 	}
 	if err == nil {
@@ -111,15 +135,39 @@ func (session *Session) SignIn() error {
 	return errors.New("sign-in refused twice")
 }
 
-func (session *Session) Confirm() error {
-	var started challenge
-	if err := session.Must(http.MethodPost, "/api/confirmations", map[string]string{"return_url": "/admin"}, &started, http.StatusOK); err != nil {
+type pendingApproval struct {
+	ID       string `json:"id"`
+	Snapshot string `json:"snapshot"`
+}
+
+func (*pendingApproval) Error() string { return "the fixture mutation requires approval" }
+
+func (session *Session) approve(pending *pendingApproval) error {
+	path := "/api/approvals/" + url.PathEscape(pending.ID) + "/decision/"
+	const answer = "approved"
+	var challenge struct {
+		ID     string `json:"challenge_id"`
+		Method string `json:"method"`
+	}
+	status, err := session.Call(http.MethodPost, path+"begin", map[string]string{
+		"answer": answer, "snapshot": pending.Snapshot,
+	}, &challenge)
+	if err != nil {
 		return err
 	}
-	if status, err := session.submitCode("/api/login/code", started); status != http.StatusOK {
-		return fmt.Errorf("second step answered %d: %w", status, err)
+	if status != http.StatusOK {
+		return fmt.Errorf("approval begin answered %d, wanted %d", status, http.StatusOK)
 	}
-	return nil
+	if challenge.Method != "totp" || challenge.ID == "" {
+		return errors.New("the isolated SDK fixture requires a TOTP-only administrator")
+	}
+	query := url.Values{"challenge_id": {challenge.ID}, "answer": {answer}, "method": {challenge.Method}}
+	code := session.authenticator.nextCode()
+	status, err = session.call(http.MethodPost, path+"finish?"+query.Encode(), map[string]string{"code": code}, nil, "")
+	if err == nil && status != http.StatusNoContent {
+		err = fmt.Errorf("approval finish answered %d, wanted %d", status, http.StatusNoContent)
+	}
+	return err
 }
 
 type challenge struct {

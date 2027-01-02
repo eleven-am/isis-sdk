@@ -22,9 +22,9 @@ These tests run the SDK against a real isis (postgres, isis, Envoy) and seed eve
     ISIS_SDK_IT_ENVOY_URL=http://127.0.0.1:18443 \
     ISIS_SDK_IT_ADMIN_PASSWORD_FILE=<file with the bootstrap password> \
     ISIS_SDK_IT_TOTP_FILE=totp.txt \
-    go test -tags integration ./integration/...
+    go test -tags integration -timeout 20m ./integration/...
 
-Envoy forwards to the test process on `host.docker.internal:18090`; the tests open that listener, and a second one on `127.0.0.1:18091` for the application callback and back-channel logout. The suite takes about two minutes because sign-ins wait for the next TOTP window.
+Envoy forwards to the test process on `host.docker.internal:18090`; the tests open that listener, and a second one on `127.0.0.1:18091` for the application callback and back-channel logout. The isolated fixture uses a TOTP-only administrator. Each guarded seed mutation opens and redeems its own browser approval, using a fresh TOTP step. Allow one 30-second step per approval. Seeding alone can take about 11 minutes, so the command sets a longer test timeout.
 
 The TypeScript suite also runs under Bun (checked with 1.4.5) against the same stack and variables, from `../../ts`:
 
@@ -32,7 +32,7 @@ The TypeScript suite also runs under Bun (checked with 1.4.5) against the same s
 
 ## itstack for other languages
 
-`itstack` owns everything that is not SDK-specific: the admin API client, TOTP sign-in, seeding the world, and the browser that follows redirects and approves consent. Other language SDKs reuse it through `cmd/itstack` instead of reimplementing it. The TypeScript suite in `../../ts/integration` does this: `npm run test:integration` builds `cmd/itstack`, seeds once, and runs the same scenarios as the Go tests against this stack. Both commands read only the `ISIS_SDK_IT_*` variables above and are built with `-tags integration`:
+`itstack` owns everything that is not SDK-specific: the admin API client, TOTP sign-in, per-mutation approvals, seeding the world, and the browser that follows redirects and approves consent. Other language SDKs reuse it through `cmd/itstack` instead of reimplementing it. The TypeScript suite in `../../ts/integration` does this: `npm run test:integration` builds `cmd/itstack`, seeds once, and runs the same scenarios as the Go tests against this stack. Both commands read only the `ISIS_SDK_IT_*` variables above and are built with `-tags integration`:
 
     go run -tags integration ./integration/cmd/itstack seed
     go run -tags integration ./integration/cmd/itstack browse <url> --stop-at <prefix> --jar <file>
