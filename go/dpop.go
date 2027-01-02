@@ -36,8 +36,9 @@ const (
 var dpopAlgorithms = []jose.SignatureAlgorithm{jose.ES256, jose.RS256, jose.EdDSA}
 
 type dpopProver struct {
-	signer *tokenSigner
-	nonces sync.Map
+	signer     *tokenSigner
+	nonces     sync.Map
+	thumbprint string
 }
 
 func newDPoPProver(key crypto.Signer) (*dpopProver, error) {
@@ -45,7 +46,11 @@ func newDPoPProver(key crypto.Signer) (*dpopProver, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &dpopProver{signer: signer}, nil
+	thumb, err := (&jose.JSONWebKey{Key: key.Public()}).Thumbprint(crypto.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	return &dpopProver{signer: signer, thumbprint: base64.RawURLEncoding.EncodeToString(thumb)}, nil
 }
 
 type dpopClaims struct {

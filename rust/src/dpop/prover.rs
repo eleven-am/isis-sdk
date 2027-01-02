@@ -30,6 +30,10 @@ impl Prover {
         }
     }
 
+    pub(crate) fn thumbprint(&self) -> Result<String, Error> {
+        self.key.thumbprint()
+    }
+
     /// A proof for a `method` request to `url` made at `issued_at`. `access_token` is the token
     /// the request presents; an empty one gives a proof without `ath`, as for a token request.
     ///

@@ -18,6 +18,10 @@ pub struct IssuerMetadata {
     pub jwks_uri: String,
     /// The token endpoint.
     pub token_endpoint: String,
+    /// CIBA approval creation endpoint.
+    pub backchannel_authentication_endpoint: String,
+    /// CIBA delivery modes advertised by the issuer.
+    pub backchannel_token_delivery_modes_supported: Vec<String>,
     /// The introspection endpoint (RFC 7662).
     pub introspection_endpoint: String,
     /// The authorization endpoint.
@@ -70,6 +74,10 @@ impl IssuerMetadata {
         let mut addresses = vec![
             ("jwks_uri", &self.jwks_uri),
             ("token_endpoint", &self.token_endpoint),
+            (
+                "backchannel_authentication_endpoint",
+                &self.backchannel_authentication_endpoint,
+            ),
             ("introspection_endpoint", &self.introspection_endpoint),
             ("authorization_endpoint", &self.authorization_endpoint),
             ("end_session_endpoint", &self.end_session_endpoint),

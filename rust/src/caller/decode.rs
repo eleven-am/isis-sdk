@@ -155,6 +155,7 @@ impl CallerClaims {
             (None, self.person(profile)?)
         };
         Ok(Caller {
+            isis_gate_verified: false,
             subject: self.subject,
             kind,
             credential,
@@ -169,8 +170,6 @@ impl CallerClaims {
             expires: instant(self.expires)?,
             auth_time: instant(self.auth_time)?,
             credential_expires,
-            passkey_confirmed_at: None,
-            confirmation_issuer: None,
             acr: self.acr,
             amr: self.amr,
             claims: self.payload,

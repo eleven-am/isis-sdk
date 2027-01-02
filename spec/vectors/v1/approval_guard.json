@@ -1,0 +1,117 @@
+{
+  "digests": [
+    {
+      "action": "profile.open",
+      "version": "1",
+      "arguments": "{\"name\":\"shopping\"}",
+      "digest": "K6RHdvvqu5rsZsrxf8eeP1zyDFPhVeb_VvcN3fbZR4k"
+    },
+    {
+      "action": "profile.open",
+      "version": "2",
+      "arguments": "{\"name\":\"shopping\"}",
+      "digest": "nV3z6rqdwn_Hlz_uLT5W7NIAeQ98xE8tfLc-bi1bhCk"
+    },
+    {
+      "action": "message.send",
+      "version": "2027-01",
+      "arguments": "Café",
+      "digest": "sghm-7BK3qtNQ6PMcnjT_5ABX-3sgicxhZjD8El0znU"
+    }
+  ],
+  "deadlines": [
+    {
+      "now_ms": 299999,
+      "deadline_ms": 300000,
+      "live": true
+    },
+    {
+      "now_ms": 300000,
+      "deadline_ms": 300000,
+      "live": false
+    },
+    {
+      "now_ms": 300001,
+      "deadline_ms": 300000,
+      "live": false
+    }
+  ],
+  "poll": [
+    {
+      "response": "authorization_pending",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "pending"
+    },
+    {
+      "response": "slow_down",
+      "interval": 5,
+      "next_interval": 10,
+      "status": "pending"
+    },
+    {
+      "response": "slow_down",
+      "interval": 299,
+      "next_interval": 300,
+      "status": "pending"
+    },
+    {
+      "response": "access_denied",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "refused"
+    },
+    {
+      "response": "expired_token",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "expired"
+    },
+    {
+      "response": "invalid_grant",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "unknown"
+    },
+    {
+      "response": "temporarily_unavailable",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "pending",
+      "retry_after_seconds": 21,
+      "next_delay_seconds": 21
+    }
+  ],
+  "consume": [
+    {
+      "response": "invalid_token",
+      "http_status": 401,
+      "status": "refused"
+    },
+    {
+      "response": "invalid_grant",
+      "http_status": 400,
+      "status": "refused"
+    },
+    {
+      "response": "access_denied",
+      "http_status": 403,
+      "status": "refused"
+    },
+    {
+      "response": "expired_token",
+      "http_status": 400,
+      "status": "expired"
+    },
+    {
+      "response": "invalid_request",
+      "http_status": 400,
+      "status": "unknown"
+    },
+    {
+      "response": "server_error",
+      "http_status": 503,
+      "status": "pending"
+    }
+  ]
+}

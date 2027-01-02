@@ -36,9 +36,6 @@ func Seed(config Config) (*World, error) {
 	if err := admin.SignIn(); err != nil {
 		return nil, err
 	}
-	if err := admin.Confirm(); err != nil {
-		return nil, err
-	}
 	run, err := randomSuffix()
 	if err != nil {
 		return nil, err

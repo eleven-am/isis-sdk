@@ -1,6 +1,5 @@
 import type { Caller, Claims } from './caller.js';
 import { callerFromClaims } from './caller.js';
-import { withGateConfirmation } from './gateconfirmation.js';
 import { protectRequests } from './admission.js';
 import type { Admitting, CallerHandler } from './admission.js';
 import {
@@ -58,6 +57,13 @@ export interface GateBinding {
   readonly origin: string | undefined;
   readonly issuer: string;
   readonly replays: ReplayStore;
+}
+
+const verifiedApprovalCallers = new WeakSet<Caller>();
+
+/** Tests whether the Isis gate authenticated this exact caller object. */
+export function isVerifiedApprovalCaller(caller: Caller): boolean {
+  return verifiedApprovalCallers.has(caller);
 }
 
 export class Gate {
@@ -143,7 +149,9 @@ export class Gate {
     }
     const caller = callerFromClaims(claims, this.#profile, this.#profile.gateCredential);
     this.#checks.checkOrigin(headerSourceOf(source), caller);
-    return this.#profile.name === 'isis' ? withGateConfirmation(caller, claims) : caller;
+    if (this.#profile.name !== 'isis') return caller;
+    verifiedApprovalCallers.add(caller);
+    return caller;
   }
 
   #checkBinding(claims: Claims, source: HeaderSource | ResourceRequest): void {

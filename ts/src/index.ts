@@ -60,4 +60,29 @@ export type { FetchLike, ResourceFetch } from './transport.js';
 export { validStreamId, validStreamNamespace } from './streams.js';
 export type { IssuedStreamTicket } from './streams.js';
 
-export { confirmedWithin, confirmURL } from './gateconfirmation.js';
+export { actionApprovalDigest } from './approvals/digest.js';
+export { ApprovalGuard } from './approvals/guard.js';
+export type { ApprovalGuardOptions } from './approvals/guard.js';
+export type {
+  ApprovalBinding,
+  ApprovalMethod,
+  ApprovalEffectResult,
+  ApprovalExecution,
+  ApprovalIntent,
+  ApprovalOutcome,
+  ApprovalRecord,
+  ApprovalStage,
+  ApprovalStatus,
+  ApprovalStore,
+  ApprovalTransport,
+} from './approvals/model.js';
+export { ApprovalClient } from './approvals/client.js';
+export type { ApprovalClientOptions, ApprovalGrant } from './approvals/client.js';
+
+export {
+  ApprovalConflict,
+  ApprovalInvalidState,
+  ApprovalIssuerError,
+  ApprovalOwnerRequired,
+  ApprovalUnavailable,
+} from './approvals/protocol.js';

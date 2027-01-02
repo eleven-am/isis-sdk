@@ -1,3 +1,6 @@
+import type { ApprovalClientOptions } from './approvals/client.js';
+import { ApprovalClient } from './approvals/client.js';
+import { ApprovalInvalidState } from './approvals/protocol.js';
 import { APPLICATION_ORIGIN_SCOPE, readApplicationOrigin } from './application-origin.js';
 import * as oauth from 'oauth4webapi';
 import type { CryptoKeyPair } from 'oauth4webapi';
@@ -117,6 +120,7 @@ interface Delivery {
 
 export class ServiceClient {
   readonly #issuer: Issuer;
+  readonly #approvalAuth: { clientId: string; auth: ClientAuth };
   readonly #endpoint: TokenEndpoint;
   readonly #dpop: oauth.DPoPHandle | undefined;
   readonly #shape: GrantShape;
@@ -143,6 +147,7 @@ export class ServiceClient {
               payload.iat = Math.floor(issuer.now().getTime() / 1000);
             },
           });
+    this.#approvalAuth = { clientId: config.clientId, auth: config.auth };
     this.#endpoint = new TokenEndpoint(issuer, config.clientId, config.auth, this.#dpop);
     this.#deletions = this.#authorizedFetch(issuer.transport, issuer.url + BUILT_IN_RESOURCE_PATH, [
       ACCOUNT_DELETIONS_SCOPE,
@@ -150,6 +155,13 @@ export class ServiceClient {
     this.#origins = this.#authorizedFetch(issuer.transport, issuer.url + BUILT_IN_RESOURCE_PATH, [
       APPLICATION_ORIGIN_SCOPE,
     ]);
+  }
+
+  /** Creates a DPoP-bound approval transport, optionally requiring passkeys. */
+  async approvals(options: ApprovalClientOptions = {}): Promise<ApprovalClient> {
+    if (!this.#dpop)
+      throw new ApprovalInvalidState('isis approvals: a persistent DPoP key is required');
+    return ApprovalClient.create(this.#issuer, this.#approvalAuth, this.#dpop, options);
   }
 
   tokenSource(resource: string, ...scopes: string[]): TokenSource {

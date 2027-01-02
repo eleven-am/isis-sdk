@@ -45,6 +45,8 @@ export interface IssuerMetadata {
   readonly issuer: string;
   readonly jwksUri: string;
   readonly tokenEndpoint?: string;
+  readonly backchannelEndpoint?: string;
+  readonly backchannelDeliveryModes?: readonly string[];
   readonly introspectionEndpoint?: string;
   readonly authorizationEndpoint?: string;
   readonly endSessionEndpoint?: string;
@@ -182,6 +184,8 @@ export async function discover(issuerUrl: string, options: DiscoverOptions = {})
       issuer: url,
       jwksUri: document.jwks_uri ?? '',
       ...optional('tokenEndpoint', document.token_endpoint),
+      ...optional('backchannelEndpoint', document.backchannel_authentication_endpoint),
+      ...optional('backchannelDeliveryModes', document.backchannel_token_delivery_modes_supported),
       ...optional('introspectionEndpoint', document.introspection_endpoint),
       ...optional('authorizationEndpoint', document.authorization_endpoint),
       ...optional('endSessionEndpoint', document.end_session_endpoint),
@@ -212,6 +216,11 @@ function authorizationServer(url: string, metadata: IssuerMetadata): oauth.Autho
     issuer: url,
     jwks_uri: metadata.jwksUri,
     ...optional('token_endpoint', metadata.tokenEndpoint),
+    ...optional('backchannel_authentication_endpoint', metadata.backchannelEndpoint),
+    ...optional(
+      'backchannel_token_delivery_modes_supported',
+      metadata.backchannelDeliveryModes?.slice(),
+    ),
     ...optional('introspection_endpoint', metadata.introspectionEndpoint),
     ...optional('authorization_endpoint', metadata.authorizationEndpoint),
     ...optional('end_session_endpoint', metadata.endSessionEndpoint),

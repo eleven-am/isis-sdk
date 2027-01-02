@@ -38,6 +38,19 @@ export function authFor(
   return auth;
 }
 
+/** The approval resource authenticates with a posted secret or an endpoint-bound assertion. */
+export function approvalClientAuth(auth: ClientAuth, endpoint: string): ClientAuth {
+  const posted = postedSecrets.get(auth);
+  if (posted) return posted;
+  const key = signingKeys.get(auth);
+  if (!key) throw new IsisError('isis approvals: expected a confidential Isis client credential');
+  return oauth.PrivateKeyJwt(key, {
+    [oauth.modifyAssertion]: (_header, payload) => {
+      payload.aud = endpoint;
+    },
+  });
+}
+
 export function privateKey(key: CryptoKey, keyId: string): ClientAuth {
   if (!isSupportedSigningKey(key)) {
     throw new IsisError('isis: private_key_jwt needs an RS256 or ES256 (P-256) private key');

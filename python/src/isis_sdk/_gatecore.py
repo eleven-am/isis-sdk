@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from weakref import WeakValueDictionary
 
 from isis_sdk._decode import DecodedClaims, caller_from, decode_claims
 from isis_sdk._effects import Remember, Steps
@@ -16,7 +17,7 @@ from isis_sdk._target import (
     request_path,
 )
 from isis_sdk._verify import TYPE_ASSERTION, VerifierContext, verify_token
-from isis_sdk.caller import Caller, gate_confirmation
+from isis_sdk.caller import Caller
 from isis_sdk.errors import ConfigurationError, InvalidTokenError, MalformedError, NoCredentialError
 from isis_sdk.request import Headers, IncomingRequest, first_header, header_pairs
 
@@ -112,7 +113,17 @@ def _verify_assertion(core: GateCore, request: IncomingRequest, assertion: str) 
     expires_at = verified.claims.expires_at
     _check_binding(core, decoded, request)
     yield from _remember_assertion(core, decoded, expires_at)
-    return gate_confirmation(caller_from(decoded, expires_at, None))
+    caller = caller_from(decoded, expires_at, None)
+    _isis_callers[id(caller)] = caller
+    return caller
+
+
+_isis_callers: WeakValueDictionary[int, Caller] = WeakValueDictionary()
+
+
+def is_verified_approval_caller(caller: Caller) -> bool:
+    """Check that the Isis gate authenticated this exact caller object."""
+    return _isis_callers.get(id(caller)) is caller
 
 
 def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequest) -> None:

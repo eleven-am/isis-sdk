@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.4 and Python 0.1.6 (2027-01-02)
+
+Applies to `go/v0.9.4`, `ts/v0.9.4`, `rust/v0.9.4` and `python/v0.1.6`.
+
+- Breaking removal: delete `ConfirmedWithin` and `ConfirmURL`, including
+  `confirmedWithin` / `confirmURL` in TypeScript and `confirmed_within` /
+  `confirm_url` in Rust and Python. The gate no longer supplies
+  `passkey_confirmed_at`, `confirmation_kind` or `confirmation_app_id`.
+- Consumer cut-over includes Forseti's profile policy
+  (`apps/server/src/application/operations/profile-open-policy.ts` and
+  `apps/server/src/adapters/http/profile-confirmation-routes.ts`) and Moriarty's
+  Isis integration (`cmd/moriarty-daemon/main.go` and
+  `cmd/moriarty-daemon/mcp_stdio.go`). These are migration surfaces. No direct
+  calls to the removed SDK helpers were found in the checked local consumer
+  refs. Wait for the new Isis image and tagged SDKs before changing consumer
+  pins.
+
 ## 0.9.3 (2027-01-01)
 
 Applies to the Go module (`go/v0.9.3`), the TypeScript package (`ts/v0.9.3`) and the Rust crate (`rust/v0.9.3`).

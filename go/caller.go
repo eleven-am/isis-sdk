@@ -63,11 +63,8 @@ type Caller struct {
 	// assertions; zero means unknown, never "does not expire". A standard profile never sets it, and
 	// for an access token Expires is already that moment.
 	CredentialExpires time.Time
-	// PasskeyConfirmedAt is the live passkey time in a verified Isis gate assertion. Zero is absent.
-	PasskeyConfirmedAt time.Time
-	confirmation       gateConfirmation
-	AuthTime           time.Time
-	ACR                string
+	AuthTime          time.Time
+	ACR               string
 	// AMR holds the amr claim: the RFC 8176 authentication method references of the sign-in. It is nil
 	// when the token carries none, as access tokens and gate assertions do.
 	AMR              []string
