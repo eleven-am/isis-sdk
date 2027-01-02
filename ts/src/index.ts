@@ -60,7 +60,6 @@ export type { FetchLike, ResourceFetch } from './transport.js';
 export { validStreamId, validStreamNamespace } from './streams.js';
 export type { IssuedStreamTicket } from './streams.js';
 
-export { confirmedWithin, confirmURL } from './gateconfirmation.js';
 export { actionApprovalDigest } from './approvals/digest.js';
 export { ApprovalGuard } from './approvals/guard.js';
 export type { ApprovalGuardOptions } from './approvals/guard.js';

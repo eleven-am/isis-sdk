@@ -17,8 +17,6 @@ IN_SCOPE = {
         "assertion_binding.json",
         "assertion_positive.json",
         "callers.json",
-        "gate_confirmation.json",
-        "gate_confirmation_origins.json",
         "jwks.json",
         "negative.json",
         "streams_ids.json",

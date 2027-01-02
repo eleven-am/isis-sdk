@@ -287,9 +287,6 @@ impl Gate {
         }
         let mut caller =
             CallerClaims::decode(profile, payload)?.caller(profile, profile.gate_credential())?;
-        if !profile.is_standard() {
-            caller.read_gate_confirmation(self.issuer.url());
-        }
         self.checks.check_origin(headers, &caller)?;
         caller.isis_gate_verified = !profile.is_standard();
         Ok(caller)
