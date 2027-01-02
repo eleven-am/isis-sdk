@@ -224,7 +224,7 @@ func view(record Record, now time.Time) Outcome {
 		result.Phase = Executing
 		return result
 	}
-	result.Phase = AwaitingDecision
+	result.Phase = AwaitingStart
 	if record.Execution != nil {
 		expiry = record.Execution.ExpiresAt
 	}

@@ -20,7 +20,7 @@
     }
   ],
   "pending_outcomes": {
-    "ready": { "phase": "awaiting_decision", "has_expires_at": true },
+    "ready": { "phase": "awaiting_start", "has_expires_at": true },
     "started": { "phase": "executing", "has_expires_at": false }
   },
   "deadlines": [

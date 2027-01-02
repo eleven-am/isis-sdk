@@ -15,6 +15,7 @@ pub use model::{
 
 /// An approval lifecycle or transport operation failed.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ApprovalError {
     /// The issuer, app, or stored intent supplied malformed state.
     #[error("invalid approval state")]

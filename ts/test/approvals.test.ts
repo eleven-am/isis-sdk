@@ -328,6 +328,28 @@ it('forwards worker shutdown to an admitted callback', async () => {
   await expect(result).rejects.toThrow('worker stopped');
 });
 
+it('lets the effect classify a shutdown that arrives during its start claim', async () => {
+  const { guard, store, begin, effect } = scenario();
+  const id = await begin();
+  await guard.step(id);
+  await guard.step(id);
+  const worker = new AbortController();
+  const save = store.compareAndSwap.bind(store);
+  vi.spyOn(store, 'compareAndSwap').mockImplementation(async (revision, row) => {
+    const won = await save(revision, row);
+    if (won && row.stage === 'started') worker.abort();
+    return won;
+  });
+  effect.mockImplementation((_execution, _args, signal) => {
+    expect(signal?.aborted).toBe(true);
+    return Promise.resolve({ status: 'failed_before_side_effect' });
+  });
+  expect(await guard.step(id, worker.signal)).toMatchObject({
+    status: 'failed_before_side_effect',
+  });
+  expect(effect).toHaveBeenCalledOnce();
+});
+
 it('reports a lost poll cause and persists unknown', async () => {
   const cause = new TypeError('synthetic response loss');
   const { guard, begin } = scenario({ poll: () => Promise.reject(cause) });

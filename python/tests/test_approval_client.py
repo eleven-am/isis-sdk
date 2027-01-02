@@ -35,6 +35,7 @@ from isis_sdk import (
 from isis_sdk.aio import AsyncIssuer
 from isis_sdk.approval_client import _verified_method
 from isis_sdk.approval_model import ApprovalIssued
+from isis_sdk.approval_protocol import issuer_failure
 from isis_sdk.options import parse_discovery_document
 from isis_sdk.service_auth import ApprovalProof, ServiceAuthentication
 from isis_sdk.testing import FakeIssuer
@@ -317,14 +318,24 @@ _REQUEST_ERRORS = json.loads(
 )
 
 
-@pytest.mark.parametrize("vector", _REQUEST_ERRORS, ids=lambda vector: vector["code"])
+@pytest.mark.parametrize("vector", _REQUEST_ERRORS, ids=lambda vector: vector["name"])
 def test_approval_request_errors(vector: dict[str, Any]) -> None:
+    expected = (
+        ApprovalOwnerRequired if vector["code"] == "owner_required" else ApprovalActionNotEnabled
+    )
+    if vector["path"] == "backchannel" and not vector["evidence_present"]:
+        assert isinstance(issuer_failure(vector["code"], vector["http_status"]), expected)
+        return
+
     async def run() -> None:
+        sent = False
         fake = FakeIssuer(url=_ISSUER, clock=lambda: _NOW)
         metadata = parse_discovery_document(_metadata(fake), _ISSUER, allow_insecure_requests=False)
         issuer = AsyncIssuer(metadata, fake.options(replay_store=MemoryReplayStore()))
 
         async def post(url: str, body: bytes, headers: Mapping[str, str]) -> FetchResponse:
+            nonlocal sent
+            sent = True
             return FetchResponse(
                 vector["http_status"], json.dumps({"error": vector["code"]}).encode()
             )
@@ -335,32 +346,30 @@ def test_approval_request_errors(vector: dict[str, Any]) -> None:
             dpop_key=ec.generate_private_key(ec.SECP256R1()),
             post_form=post,
         )
-        signed = fake.sign(
-            "isis-assertion+jwt",
-            {
-                **fake.standard_claims(_ORIGIN, timedelta(seconds=60)),
-                "sub": "owner",
-                "subject_type": "user",
-                "credential": "oauth",
-                "htm": "POST",
-                "htu": _ORIGIN + "/mcp",
-                **vector["gate_claims"],
-            },
-        )
-        caller = await issuer.gate(_ORIGIN).verify(
-            IncomingRequest("POST", "/mcp", {"X-Isis-Assertion": signed})
-        )
-        expected = (
-            ApprovalOwnerRequired
-            if vector["code"] == "owner_required"
-            else ApprovalActionNotEnabled
-        )
-        with pytest.raises(expected):
-            await client.grant(caller)
+        if vector["path"] == "gate":
+            signed = fake.sign(
+                "isis-assertion+jwt",
+                {
+                    **fake.standard_claims(_ORIGIN, timedelta(seconds=60)),
+                    "sub": "owner",
+                    "subject_type": "user",
+                    "credential": "oauth",
+                    "htm": "POST",
+                    "htu": _ORIGIN + "/mcp",
+                    **vector["gate_claims"],
+                },
+            )
+            caller = await issuer.gate(_ORIGIN).verify(
+                IncomingRequest("POST", "/mcp", {"X-Isis-Assertion": signed})
+            )
+            with pytest.raises(expected):
+                await client.grant(caller)
+            assert sent is vector["request_sent"]
+            return
         draft = ApprovalRecord(
             request_id="fixture",
             operation_key="operation",
-            action_type="profile.open",
+            action_type=vector["action_type"],
             action_version="1",
             digest="frozen-digest",
             intent=ApprovalIntent(
@@ -383,5 +392,6 @@ def test_approval_request_errors(vector: dict[str, Any]) -> None:
         )
         with pytest.raises(expected):
             await client.request(draft, evidence)
+        assert sent
 
     asyncio.run(run())

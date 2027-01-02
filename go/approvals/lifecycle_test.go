@@ -193,10 +193,6 @@ type testApprovalStore struct {
 	rows map[string]Record
 }
 
-func NewTestApprovalStore() Store {
-	return &testApprovalStore{rows: map[string]Record{}}
-}
-
 func cloneTestRecord(record Record) Record {
 	record.Intent.Arguments = bytes.Clone(record.Intent.Arguments)
 	if record.Execution != nil {

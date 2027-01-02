@@ -60,7 +60,7 @@ the default and opt-in policy across all four SDKs.
    unavailable. A signed gate diagnostic or a CIBA refusal can report
    `approval_action_not_enabled`, which the SDK classifies separately from
    `owner_required`. A pending outcome includes a retry interval and a phase.
-   `awaiting_decision` covers the time before the app claims the effect, including
+   `awaiting_start` covers the time before the app claims the effect, including
    the handoff from approval to its start. It includes the exclusive start
    deadline. `executing` means the app has claimed the effect and may be running
    it. It has no expiry. Terminal outcomes omit the phase and retry fields.

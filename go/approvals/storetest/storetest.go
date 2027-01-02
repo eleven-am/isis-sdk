@@ -35,6 +35,8 @@ func Run(t *testing.T, newStore func(t *testing.T) approvals.Store) {
 	if err != nil || !sameRecord(inserted, draft) {
 		t.Fatal("Create did not return the inserted draft")
 	}
+	draft.Intent.Arguments[0] = 'D'
+	assertRead(t, ctx, store, draftWithFreshArguments(draft))
 	inserted.Intent.Arguments[0] = 'X'
 	assertRead(t, ctx, store, draftWithFreshArguments(draft))
 
@@ -47,6 +49,9 @@ func Run(t *testing.T, newStore func(t *testing.T) approvals.Store) {
 	if won, err := store.CompareAndSwap(ctx, draft.Version, current); err != nil || !won {
 		t.Fatal("CompareAndSwap did not commit the matching revision")
 	}
+	current.Intent.Arguments[0] = 'C'
+	current = draftWithFreshArguments(current)
+	assertRead(t, ctx, store, current)
 	duplicate := draftWithFreshArguments(draft)
 	duplicate.RequestID = "fbbae1db-b9cb-4144-8ab3-53f79ac80bad"
 	existing, err := store.Create(ctx, duplicate)

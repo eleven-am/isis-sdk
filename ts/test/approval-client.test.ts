@@ -11,6 +11,7 @@ import {
   createIssuer,
 } from '../src/index.js';
 import type { ApprovalRecord } from '../src/index.js';
+import { issuerFailure } from '../src/approvals/protocol.js';
 import { FakeIssuer } from '../src/testing/index.js';
 import { gateRequest, ORIGIN, userCaller } from './helpers.js';
 
@@ -26,6 +27,7 @@ async function setup(requirePasskey?: boolean) {
   const proofKey = await generateKeyPair('ES256', { extractable: true });
   const control = {
     requests: 0,
+    actionType: 'profile.open',
     polls: 0,
     consumes: 0,
     lifetime: 30,
@@ -68,7 +70,7 @@ async function setup(requirePasskey?: boolean) {
           expect(JSON.parse(form.get('authorization_details') ?? 'null')).toEqual([
             {
               type: 'isis_action_approval',
-              action_type: 'profile.open',
+              action_type: control.actionType,
               operation_id: operationId,
               action_digest: digest,
               what: 'Open Shopping',
@@ -208,31 +210,47 @@ it('refuses fabricated callers and distinguishes a verified request with no owne
   await expect(client.grant(withoutEvidence)).rejects.toBeInstanceOf(ApprovalOwnerRequired);
 });
 
+type RequestErrorVector = { name: string; code: string } & (
+  | { path: 'gate'; gate_claims: Record<string, boolean>; request_sent: false }
+  | { path: 'backchannel'; http_status: number; evidence_present: boolean; action_type: string }
+);
+
 const requestErrors = JSON.parse(
   readFileSync(
     new URL('../../spec/vectors/v1/approval_request_errors.json', import.meta.url),
     'utf8',
   ),
-) as { code: string; http_status: number; gate_claims: Record<string, boolean> }[];
+) as RequestErrorVector[];
 
-it.each(requestErrors)('classifies $code from the gate and CIBA endpoint', async (vector) => {
-  const { fake, gate, client, draft, grant, control } = await setup();
+it.each(requestErrors)('classifies $name', async (vector) => {
   const expected =
     vector.code === 'owner_required' ? ApprovalOwnerRequired : ApprovalActionNotEnabled;
-  const assertion = await fake.sign('isis-assertion+jwt', {
-    ...fake.standardClaims(ORIGIN, 60),
-    sub: 'user-1',
-    subject_type: 'user',
-    credential: 'oauth',
-    htm: 'GET',
-    htu: ORIGIN + '/',
-    ...vector.gate_claims,
-  });
-  await expect(client.grant(await gate.verify(gateRequest(assertion)))).rejects.toBeInstanceOf(
-    expected,
-  );
+  if (vector.path === 'backchannel' && !vector.evidence_present) {
+    expect(issuerFailure(vector.code, vector.http_status)).toBeInstanceOf(expected);
+    return;
+  }
+  const { fake, gate, client, draft, grant, control } = await setup();
+  if (vector.path === 'gate') {
+    const assertion = await fake.sign('isis-assertion+jwt', {
+      ...fake.standardClaims(ORIGIN, 60),
+      sub: 'user-1',
+      subject_type: 'user',
+      credential: 'oauth',
+      htm: 'GET',
+      htu: ORIGIN + '/',
+      ...vector.gate_claims,
+    });
+    await expect(client.grant(await gate.verify(gateRequest(assertion)))).rejects.toBeInstanceOf(
+      expected,
+    );
+    expect(control.requests > 0).toBe(vector.request_sent);
+    return;
+  }
+  control.actionType = vector.action_type;
   control.requestError = { code: vector.code, status: vector.http_status };
-  await expect(client.request(draft, grant.evidence)).rejects.toBeInstanceOf(expected);
+  await expect(
+    client.request({ ...draft, actionType: vector.action_type }, grant.evidence),
+  ).rejects.toBeInstanceOf(expected);
 });
 
 it.each([{ lifetime: 0 }, { lifetime: 301 }, { authTime: 0 }, { decision: 'refused' }])(

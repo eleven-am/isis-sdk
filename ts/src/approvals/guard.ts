@@ -263,7 +263,6 @@ export class ApprovalGuard {
     if (!approvalLive(execution.expiresAtMs, this.#now())) return this.#finish(claimed, 'expired');
     let result: ApprovalEffectResult;
     try {
-      signal?.throwIfAborted();
       result = await this.#effect(execution, record.intent.arguments.slice(), signal);
       if (!isEffectStatus(result.status))
         throw new ApprovalInvalidState('isis approvals: invalid effect result');
@@ -336,7 +335,7 @@ export class ApprovalGuard {
     return {
       requestId: record.requestId,
       status: 'pending',
-      phase: 'awaiting_decision',
+      phase: 'awaiting_start',
       expiresAtMs: expiry,
       retryAfterSeconds: Math.max(pollSeconds, retry),
     };

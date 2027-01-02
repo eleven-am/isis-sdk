@@ -234,13 +234,16 @@ type Effect func(context.Context, Execution, []byte) (EffectResult, error)
 type Phase string
 
 const (
-	// AwaitingDecision covers the time before the app has claimed the effect.
-	AwaitingDecision Phase = "awaiting_decision"
+	// AwaitingStart covers the time before the app has claimed the effect.
+	AwaitingStart Phase = "awaiting_start"
 	// Executing means the app has claimed the effect and may be running it.
 	Executing Phase = "executing"
 )
 
-// Outcome is safe to return to the initiating agent. It contains no OAuth artifacts.
+// Outcome is safe to return to the initiating agent and contains no OAuth artifacts.
+// A pending AwaitingStart outcome has an expiry and retry interval. A pending
+// Executing outcome has a retry interval and no expiry. Terminal outcomes omit
+// the phase, expiry and retry interval.
 type Outcome struct {
 	Status            Status     `json:"status"`
 	RequestID         string     `json:"request_id"`

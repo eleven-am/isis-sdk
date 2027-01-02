@@ -5,9 +5,16 @@
 Applies to `go/v0.9.5`, `ts/v0.9.5`, `rust/v0.9.5` and `python/v0.1.7`.
 
 - Approval expiry limits effect admission. A started callback can complete after expiry and still follows worker cancellation.
-- Pending outcomes report `awaiting_decision` or `executing`; executing outcomes omit expiry.
+- Pending outcomes report `awaiting_start` or `executing`; executing outcomes omit expiry.
 - Distinguish an unregistered approval action from a request with no eligible owner.
 - Export a reusable conformance suite for application-owned approval stores.
+- Rust compatibility under the patch-only release rule: `Outcome` is now a
+  non-exhaustive enum. Use its accessors in place of struct fields, or match
+  variants with a wildcard. Matches on `ApprovalError` also need a wildcard.
+- TypeScript narrows `ApprovalOutcome` by status and phase. Python uses a union
+  of outcome dataclasses. Apps that construct outcomes use the corresponding
+  variant. Go keeps the output struct and its existing status values. Use keyed
+  Go struct literals to accommodate the new `Phase` field.
 
 ## 0.9.4 and Python 0.1.6 (2027-01-02)
 
