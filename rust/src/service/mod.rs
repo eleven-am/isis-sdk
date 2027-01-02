@@ -7,6 +7,7 @@
 //! ([`ServiceClient::deleted_accounts`]).
 
 mod application_origin;
+mod approval_client;
 mod deletions;
 mod grant;
 mod resource_client;
@@ -15,6 +16,7 @@ mod token_source;
 
 use std::sync::Arc;
 
+pub use approval_client::{ApprovalClient, ApprovalGrant};
 pub use deletions::{AccountDeletion, DeletionsPage, HandleDeletionsError};
 pub use resource_client::ResourceClient;
 pub use streams::{IssuedStreamTicket, valid_stream_id, valid_stream_namespace};

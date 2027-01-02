@@ -3,6 +3,24 @@
 from __future__ import annotations
 
 from isis_sdk._version import __version__
+from isis_sdk.approval_client import ApprovalClient, ApprovalGrant
+from isis_sdk.approval_model import (
+    ApprovalAcknowledgment,
+    ApprovalBinding,
+    ApprovalEffect,
+    ApprovalEffectResult,
+    ApprovalExecution,
+    ApprovalIntent,
+    ApprovalIssued,
+    ApprovalOutcome,
+    ApprovalPollStatus,
+    ApprovalRecord,
+    ApprovalStage,
+    ApprovalStatus,
+    ApprovalStore,
+    ApprovalTransport,
+)
+from isis_sdk.approvals import ApprovalGuard, ApprovalGuardOptions, action_approval_digest
 from isis_sdk.caller import Caller, Credential, Person, Service, SubjectKind
 from isis_sdk.errors import (
     AudienceError,
@@ -46,6 +64,24 @@ from isis_sdk.streams import (
 )
 
 __all__ = [
+    "ApprovalAcknowledgment",
+    "ApprovalBinding",
+    "ApprovalClient",
+    "ApprovalEffect",
+    "ApprovalEffectResult",
+    "ApprovalExecution",
+    "ApprovalGrant",
+    "ApprovalGuard",
+    "ApprovalGuardOptions",
+    "ApprovalIntent",
+    "ApprovalIssued",
+    "ApprovalOutcome",
+    "ApprovalPollStatus",
+    "ApprovalRecord",
+    "ApprovalStage",
+    "ApprovalStatus",
+    "ApprovalStore",
+    "ApprovalTransport",
     "AsyncPostForm",
     "AsyncReplayStore",
     "AudienceError",
@@ -88,6 +124,7 @@ __all__ = [
     "UrllibFetcher",
     "WrongTypeError",
     "__version__",
+    "action_approval_digest",
     "status_for",
     "valid_stream_id",
     "valid_stream_namespace",

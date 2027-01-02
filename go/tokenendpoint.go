@@ -17,12 +17,13 @@ import (
 const responseLimit = 1 << 20
 
 type endpoint struct {
-	issuer     *Issuer
-	url        string
-	clientID   string
-	auth       ClientAuth
-	postSecret bool
-	dpop       *dpopProver
+	issuer            *Issuer
+	url               string
+	clientID          string
+	auth              ClientAuth
+	postSecret        bool
+	assertionAudience string
+	dpop              *dpopProver
 }
 
 type endpointResponse struct {
@@ -90,14 +91,18 @@ func usableTokenType(declared string) (string, bool) {
 }
 
 func (target *endpoint) post(ctx context.Context, form url.Values) (endpointResponse, error) {
-	response, err := target.attempt(ctx, form)
+	return target.postBound(ctx, form, "")
+}
+
+func (target *endpoint) postBound(ctx context.Context, form url.Values, accessToken string) (endpointResponse, error) {
+	response, err := target.attempt(ctx, form, accessToken)
 	if err != nil || target.dpop == nil || !response.demandsNonce() {
 		return response, err
 	}
-	return target.attempt(ctx, form)
+	return target.attempt(ctx, form, accessToken)
 }
 
-func (target *endpoint) attempt(ctx context.Context, form url.Values) (endpointResponse, error) {
+func (target *endpoint) attempt(ctx context.Context, form url.Values, accessToken string) (endpointResponse, error) {
 	location, err := url.Parse(target.url)
 	if err != nil {
 		return endpointResponse{}, err
@@ -105,16 +110,23 @@ func (target *endpoint) attempt(ctx context.Context, form url.Values) (endpointR
 	signed := cloneForm(form)
 	signed.Set("client_id", target.clientID)
 	header := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Accept": {"application/json"}}
-	authentication := &clientRequest{clientID: target.clientID, audience: target.issuer.profile.assertionAudience(target.issuer.url, target.url), now: target.issuer.now(), postSecret: target.postSecret, form: signed, header: header}
+	audience := target.assertionAudience
+	if audience == "" {
+		audience = target.issuer.profile.assertionAudience(target.issuer.url, target.url)
+	}
+	authentication := &clientRequest{clientID: target.clientID, audience: audience, now: target.issuer.now(), postSecret: target.postSecret, form: signed, header: header}
 	if err := target.auth.apply(authentication); err != nil {
 		return endpointResponse{}, err
 	}
 	if target.dpop != nil {
-		proof, err := target.dpop.proof(http.MethodPost, location, "", target.issuer.now())
+		proof, err := target.dpop.proof(http.MethodPost, location, accessToken, target.issuer.now())
 		if err != nil {
 			return endpointResponse{}, err
 		}
 		header.Set(headerDPoP, proof)
+	}
+	if accessToken != "" {
+		header.Set("Authorization", schemeDPoP+" "+accessToken)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.url, strings.NewReader(signed.Encode()))
 	if err != nil {

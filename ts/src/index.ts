@@ -61,3 +61,20 @@ export { validStreamId, validStreamNamespace } from './streams.js';
 export type { IssuedStreamTicket } from './streams.js';
 
 export { confirmedWithin, confirmURL } from './gateconfirmation.js';
+export { actionApprovalDigest } from './approvals/digest.js';
+export { ApprovalGuard } from './approvals/guard.js';
+export type { ApprovalGuardOptions } from './approvals/guard.js';
+export type {
+  ApprovalBinding,
+  ApprovalEffectResult,
+  ApprovalExecution,
+  ApprovalIntent,
+  ApprovalOutcome,
+  ApprovalRecord,
+  ApprovalStage,
+  ApprovalStatus,
+  ApprovalStore,
+  ApprovalTransport,
+} from './approvals/model.js';
+export { ApprovalClient } from './approvals/client.js';
+export type { ApprovalGrant } from './approvals/client.js';

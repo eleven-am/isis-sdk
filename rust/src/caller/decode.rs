@@ -155,6 +155,7 @@ impl CallerClaims {
             (None, self.person(profile)?)
         };
         Ok(Caller {
+            isis_gate_verified: false,
             subject: self.subject,
             kind,
             credential,

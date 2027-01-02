@@ -1,0 +1,77 @@
+{
+  "digests": [
+    {
+      "action": "profile.open",
+      "version": "1",
+      "arguments": "{\"name\":\"shopping\"}",
+      "digest": "K6RHdvvqu5rsZsrxf8eeP1zyDFPhVeb_VvcN3fbZR4k"
+    },
+    {
+      "action": "profile.open",
+      "version": "2",
+      "arguments": "{\"name\":\"shopping\"}",
+      "digest": "nV3z6rqdwn_Hlz_uLT5W7NIAeQ98xE8tfLc-bi1bhCk"
+    },
+    {
+      "action": "message.send",
+      "version": "2027-01",
+      "arguments": "Café",
+      "digest": "sghm-7BK3qtNQ6PMcnjT_5ABX-3sgicxhZjD8El0znU"
+    }
+  ],
+  "deadlines": [
+    {
+      "now_ms": 299999,
+      "deadline_ms": 300000,
+      "live": true
+    },
+    {
+      "now_ms": 300000,
+      "deadline_ms": 300000,
+      "live": false
+    },
+    {
+      "now_ms": 300001,
+      "deadline_ms": 300000,
+      "live": false
+    }
+  ],
+  "poll": [
+    {
+      "response": "authorization_pending",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "pending"
+    },
+    {
+      "response": "slow_down",
+      "interval": 5,
+      "next_interval": 10,
+      "status": "pending"
+    },
+    {
+      "response": "slow_down",
+      "interval": 299,
+      "next_interval": 300,
+      "status": "pending"
+    },
+    {
+      "response": "access_denied",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "refused"
+    },
+    {
+      "response": "expired_token",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "expired"
+    },
+    {
+      "response": "invalid_grant",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "unknown"
+    }
+  ]
+}

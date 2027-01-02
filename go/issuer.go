@@ -78,14 +78,16 @@ func WithKeyExpiry(expiry time.Duration) Option {
 }
 
 type IssuerMetadata struct {
-	Issuer                string `json:"issuer"`
-	JWKSURI               string `json:"jwks_uri"`
-	TokenEndpoint         string `json:"token_endpoint"`
-	IntrospectionEndpoint string `json:"introspection_endpoint"`
-	AuthorizationEndpoint string `json:"authorization_endpoint"`
-	EndSessionEndpoint    string `json:"end_session_endpoint"`
-	UserInfoEndpoint      string `json:"userinfo_endpoint"`
-	IssuerParameter       bool   `json:"authorization_response_iss_parameter_supported"`
+	Issuer                            string   `json:"issuer"`
+	JWKSURI                           string   `json:"jwks_uri"`
+	TokenEndpoint                     string   `json:"token_endpoint"`
+	BackchannelAuthenticationEndpoint string   `json:"backchannel_authentication_endpoint"`
+	BackchannelDeliveryModes          []string `json:"backchannel_token_delivery_modes_supported"`
+	IntrospectionEndpoint             string   `json:"introspection_endpoint"`
+	AuthorizationEndpoint             string   `json:"authorization_endpoint"`
+	EndSessionEndpoint                string   `json:"end_session_endpoint"`
+	UserInfoEndpoint                  string   `json:"userinfo_endpoint"`
+	IssuerParameter                   bool     `json:"authorization_response_iss_parameter_supported"`
 
 	SigningAlgorithms                []string `json:"id_token_signing_alg_values_supported"`
 	TokenEndpointAuthMethods         []string `json:"token_endpoint_auth_methods_supported"`

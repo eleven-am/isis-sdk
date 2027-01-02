@@ -12,6 +12,7 @@ IN_SCOPE = {
         "access_token_positive.json",
         "anonymous.json",
         "application_origin_lookup.json",
+        "approval_guard.json",
         "assertion_binding.json",
         "assertion_positive.json",
         "callers.json",

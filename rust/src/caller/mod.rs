@@ -121,6 +121,7 @@ pub struct Caller {
     /// The live passkey confirmation from a verified Isis gate assertion.
     pub passkey_confirmed_at: Option<SystemTime>,
     pub(crate) confirmation_issuer: Option<String>,
+    pub(crate) isis_gate_verified: bool,
     pub(crate) claims: Arc<Map<String, Value>>,
 }
 
@@ -147,6 +148,7 @@ impl Caller {
             credential_expires: None,
             passkey_confirmed_at: None,
             confirmation_issuer: None,
+            isis_gate_verified: false,
             claims: Arc::new(Map::new()),
         }
     }

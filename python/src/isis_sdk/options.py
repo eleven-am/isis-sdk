@@ -22,6 +22,7 @@ DEFAULT_KEY_EXPIRY = timedelta(minutes=10)
 DISCOVERY_PATH = "/.well-known/openid-configuration"
 ENDPOINT_FIELDS = (
     "token_endpoint",
+    "backchannel_authentication_endpoint",
     "introspection_endpoint",
     "authorization_endpoint",
     "end_session_endpoint",
@@ -44,6 +45,8 @@ class IssuerMetadata:
     issuer: str
     jwks_uri: str
     token_endpoint: str = ""
+    backchannel_authentication_endpoint: str = ""
+    backchannel_token_delivery_modes: tuple[str, ...] = ()
     introspection_endpoint: str = ""
     authorization_endpoint: str = ""
     end_session_endpoint: str = ""
@@ -150,9 +153,16 @@ def parse_discovery_document(
     jwks_uri = _text_member(document, "jwks_uri")
     if not jwks_uri:
         raise DiscoveryError(detail="the discovery document has no jwks_uri")
+    delivery = document.get("backchannel_token_delivery_modes_supported")
+    modes = (
+        tuple(mode for mode in delivery if isinstance(mode, str))
+        if isinstance(delivery, list)
+        else ()
+    )
     metadata = IssuerMetadata(
         issuer=issuer,
         jwks_uri=jwks_uri,
+        backchannel_token_delivery_modes=modes,
         **{name: _text_member(document, name) for name in ENDPOINT_FIELDS},
     )
     validate_metadata(metadata, allow_insecure_requests=allow_insecure_requests)

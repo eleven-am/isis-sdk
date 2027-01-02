@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use bytes::Bytes;
-use http::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue};
+use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
 use http::{Method, Request, StatusCode};
 use serde::Deserialize;
 
@@ -24,7 +24,8 @@ pub(crate) struct Endpoint {
     issuer: Issuer,
     url: String,
     client_id: String,
-    auth: ClientAuth,
+    auth: Arc<ClientAuth>,
+    assertion_audience: String,
     post_secret: bool,
     dpop: Option<Arc<Prover>>,
 }
@@ -90,7 +91,11 @@ impl Endpoint {
             url: url.to_owned(),
             client_id: client_id.to_owned(),
             post_secret: issuer.profile().posts_client_secret(advertised_methods),
-            auth,
+            auth: Arc::new(auth),
+            assertion_audience: issuer
+                .profile()
+                .assertion_audience(issuer.url(), url)
+                .to_owned(),
             dpop: None,
         }
     }
@@ -99,6 +104,22 @@ impl Endpoint {
     pub(crate) fn with_dpop(mut self, prover: Arc<Prover>) -> Self {
         self.dpop = Some(prover);
         self
+    }
+
+    pub(crate) fn approval_target(&self, url: &str) -> Self {
+        Self {
+            issuer: self.issuer.clone(),
+            url: url.to_owned(),
+            client_id: self.client_id.clone(),
+            auth: Arc::clone(&self.auth),
+            assertion_audience: url.to_owned(),
+            post_secret: true,
+            dpop: self.dpop.clone(),
+        }
+    }
+
+    pub(crate) fn client_id(&self) -> &str {
+        &self.client_id
     }
 
     /// The current time of the issuer's clock.
@@ -114,14 +135,22 @@ impl Endpoint {
     /// Returns [`Error::Http`] when no response is obtained, and [`Error::Configuration`] when
     /// the credentials cannot be applied.
     pub(crate) async fn post(&self, form: Form) -> Result<EndpointResponse, Error> {
-        let response = self.attempt(form.clone()).await?;
+        self.post_bound(form, "").await
+    }
+
+    pub(crate) async fn post_bound(
+        &self,
+        form: Form,
+        token: &str,
+    ) -> Result<EndpointResponse, Error> {
+        let response = self.attempt(form.clone(), token).await?;
         if self.dpop.is_some() && response.demands_nonce() {
-            return self.attempt(form).await;
+            return self.attempt(form, token).await;
         }
         Ok(response)
     }
 
-    async fn attempt(&self, mut form: Form) -> Result<EndpointResponse, Error> {
+    async fn attempt(&self, mut form: Form, token: &str) -> Result<EndpointResponse, Error> {
         form.insert("client_id".to_owned(), self.client_id.clone());
         let mut headers = HeaderMap::new();
         headers.insert(
@@ -131,22 +160,24 @@ impl Endpoint {
         headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
         self.auth.apply(ClientRequest {
             client_id: &self.client_id,
-            audience: self
-                .issuer
-                .profile()
-                .assertion_audience(self.issuer.url(), &self.url),
+            audience: &self.assertion_audience,
             now: self.issuer.now(),
             post_secret: self.post_secret,
             form: &mut form,
             headers: &mut headers,
         })?;
         if let Some(prover) = &self.dpop {
-            let proof = prover.proof("POST", &self.url, "", self.issuer.now())?;
+            let proof = prover.proof("POST", &self.url, token, self.issuer.now())?;
             headers.insert(
                 DPOP,
                 HeaderValue::from_str(&proof)
                     .map_err(|_| Error::configuration("the DPoP proof is not a header value"))?,
             );
+        }
+        if !token.is_empty() {
+            let value = HeaderValue::from_str(&format!("DPoP {token}"))
+                .map_err(|_| Error::configuration("the approval token is not a header value"))?;
+            headers.insert(AUTHORIZATION, value);
         }
         let mut request = Request::builder()
             .method(Method::POST)

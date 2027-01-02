@@ -112,7 +112,9 @@ def _verify_assertion(core: GateCore, request: IncomingRequest, assertion: str) 
     expires_at = verified.claims.expires_at
     _check_binding(core, decoded, request)
     yield from _remember_assertion(core, decoded, expires_at)
-    return gate_confirmation(caller_from(decoded, expires_at, None))
+    caller = gate_confirmation(caller_from(decoded, expires_at, None))
+    object.__setattr__(caller, "_isis_gate_verified", True)
+    return caller
 
 
 def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequest) -> None:

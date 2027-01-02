@@ -1,0 +1,153 @@
+"""App-owned durable records and boundaries for action approval."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+ApprovalStatus = Literal[
+    "pending", "refused", "expired", "completed", "failed_before_side_effect", "unknown"
+]
+ApprovalStage = Literal["draft", "waiting", "polling", "issued", "ready", "started", "finished"]
+
+
+@dataclass(frozen=True)
+class ApprovalBinding:
+    """The original grant as verified on this resource's admitted request."""
+
+    issuer: str
+    resource_client_id: str
+    owner_id: str
+    assistant_id: str
+    grant_id: str
+
+    def parts(self) -> tuple[str, ...]:
+        """Get the ordered identities used for operation deduplication."""
+        return (
+            self.issuer,
+            self.resource_client_id,
+            self.owner_id,
+            self.assistant_id,
+            self.grant_id,
+        )
+
+
+@dataclass(frozen=True)
+class ApprovalIntent:
+    """Exact caller-bound application arguments and verbatim approval text."""
+
+    initiator: ApprovalBinding
+    operation_id: str
+    arguments: bytes
+    what: str
+    why: str
+    preview: str | None = None
+
+
+@dataclass(frozen=True)
+class ApprovalRecord:
+    """A protected durable record. Times ending in ms use epoch milliseconds."""
+
+    request_id: str
+    operation_key: str
+    action_type: str
+    action_version: str
+    digest: str
+    intent: ApprovalIntent = field(repr=False)
+    proof_key_id: str
+    revision: int = 0
+    stage: ApprovalStage = "draft"
+    status: ApprovalStatus = "pending"
+    auth_request_id: str | None = field(default=None, repr=False)
+    consume_token: str | None = field(default=None, repr=False)
+    execution_id: str | None = None
+    approval_expiry_ms: int | None = None
+    poll_after_ms: int = 0
+    poll_interval: int = 5
+    execution_expiry_ms: int | None = None
+    result: bytes | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
+class ApprovalAcknowledgment:
+    """Initial CIBA handle and integer scheduling bounds in seconds."""
+
+    auth_request_id: str
+    expires_in: int
+    interval: int
+
+
+@dataclass(frozen=True)
+class ApprovalPollStatus:
+    """The issuer's CIBA disposition code."""
+
+    code: str
+
+
+@dataclass(frozen=True, repr=False)
+class ApprovalIssued:
+    """A consume token whose CIBA identity, client and action binding were verified."""
+
+    consume_token: str
+
+
+@dataclass(frozen=True)
+class ApprovalExecution:
+    """Issuer execution fence and exclusive deadline in epoch milliseconds."""
+
+    id: str
+    expires_at_ms: int
+
+
+@dataclass(frozen=True)
+class ApprovalEffectResult:
+    """Execution result with the app's definitive disposition."""
+
+    status: Literal["completed", "failed_before_side_effect"]
+    value: bytes | None = None
+
+
+@dataclass(frozen=True)
+class ApprovalOutcome:
+    """Agent-visible status and result with no OAuth artifacts."""
+
+    request_id: str
+    status: ApprovalStatus
+    stage: ApprovalStage
+    expires_at_ms: int | None = None
+    retry_after_seconds: int | None = None
+    value: bytes | None = None
+
+
+class ApprovalStore(Protocol):
+    """The app must insert by operation key and conditionally write durable revisions."""
+
+    async def create(self, draft: ApprovalRecord) -> ApprovalRecord:
+        """Return the committed draft or its existing same-operation record."""
+
+    async def read(self, request_id: str) -> ApprovalRecord | None:
+        """Read a record by the opaque app request ID."""
+
+    async def compare_and_swap(self, revision: int, replacement: ApprovalRecord) -> bool:
+        """Persist the next revision if the previous revision is still current."""
+
+
+class ApprovalTransport(Protocol):
+    """A confidential CIBA transport with a persistent DPoP proof identity."""
+
+    @property
+    def proof_key_id(self) -> str:
+        """The public thumbprint of the key bound at creation, poll and consume."""
+
+    async def request(self, draft: ApprovalRecord, evidence: str) -> ApprovalAcknowledgment:
+        """Submit one frozen action and verified original-call evidence."""
+
+    async def poll(self, request: ApprovalRecord) -> ApprovalPollStatus | ApprovalIssued:
+        """Poll and verify the CIBA ID token before exposing a consume token."""
+
+    async def consume(self, request: ApprovalRecord) -> ApprovalExecution:
+        """Consume once or recover the execution fence using the original nonce."""
+
+
+ApprovalEffect = Callable[[ApprovalExecution, bytes], Awaitable[ApprovalEffectResult]]

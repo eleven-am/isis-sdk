@@ -9,7 +9,8 @@ from isis_sdk._async_resource import AsyncResource
 from isis_sdk._effects import AsyncVerification
 from isis_sdk._issuercore import prepare_discovery, resolve_settings
 from isis_sdk._keycache import AsyncKeyCache
-from isis_sdk.fetch import try_fetch
+from isis_sdk.approval_client import ApprovalClient
+from isis_sdk.fetch import UrllibFetcher, try_fetch
 from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.service import AsyncServiceClient
 from isis_sdk.service_auth import (
@@ -99,3 +100,18 @@ class AsyncIssuer:
             self._metadata, clock, client_id, auth, dpop_key=dpop_key
         )
         return AsyncServiceClient(authentication, clock, post_form)
+
+    def approvals(
+        self,
+        client_id: str,
+        auth: ClientSecret | PrivateKey,
+        *,
+        dpop_key: PrivateSigningKey,
+        post_form: AsyncPostForm | None = None,
+    ) -> ApprovalClient:
+        """Use a confidential registered resource client and persistent proof key for CIBA."""
+        authentication = ServiceAuthentication(
+            self._metadata, self._verification.context.clock, client_id, auth, dpop_key=dpop_key
+        )
+        send = post_form or UrllibFetcher().post_form_async
+        return ApprovalClient(self._metadata, self._verification, authentication, send)

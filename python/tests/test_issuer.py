@@ -161,7 +161,7 @@ def test_metadata_without_issuer_or_key_set_address_is_refused(
     flavor: Flavor, metadata: dict[str, str]
 ) -> None:
     with pytest.raises(ConfigurationError):
-        flavor.issuer(IssuerMetadata(**metadata))
+        flavor.issuer(IssuerMetadata(issuer=metadata["issuer"], jwks_uri=metadata["jwks_uri"]))
 
 
 def test_sync_issuer_refuses_an_async_replay_store() -> None:

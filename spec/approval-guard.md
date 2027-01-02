@@ -1,0 +1,71 @@
+# Action Approval Guard
+
+Use the application's existing confidential resource API client to create its
+approval client. Keep one persistent DPoP signing key available to every worker
+that can process the application's approvals. The issuer must advertise CIBA
+Poll and the protected resource must opt in to each action type.
+
+Go uses `ServiceClient.Approvals` and `approvals.NewGuard`. TypeScript uses
+`ServiceClient.approvals` and `ApprovalGuard`. Rust uses
+`ServiceClient::approvals` and `approvals::Guard`. Python uses
+`AsyncIssuer.approvals` and `ApprovalGuard`. The app supplies a stable action
+type and version, an intent store, and the function that performs the action.
+
+## Tool and worker responsibilities
+
+1. Verify the initiating request with the Isis Gate. Extract the original
+   grant and its evidence through the approval client. The identities come
+   from the signed evidence. A service acting without a person gets
+   `owner_required` from the tool and creates no approval. The application
+   owns admission and eligibility for its tool.
+2. Normalize the arguments with an application-owned encoder and freeze the
+   exact encoded bytes. Supply a canonical operation UUID, the application's
+   WHAT, the agent's WHY, and an optional link to the app's same-origin
+   preview of that revision. Reuse an operation UUID only for retries of that
+   same request. The stored intent and the approval request remain the same
+   across retries. A different operation UUID needs a separate approval,
+   including when its arguments are identical.
+3. Return a normal MCP tool result with structured `status: "pending"`, the
+   opaque app `request_id`, `expires_at` and `retry_after_seconds`, plus
+   short fallback text. Never include the CIBA handle or OAuth artifacts.
+   The collect tool verifies a new gated request, passes the same original
+   grant binding to `Outcome`, and returns the status or safe result.
+   Missing or foreign requests are unavailable. A started effect may still be
+   pending after the deadline, with no expiry on its completion.
+4. Schedule the worker independently of agent traffic. Call `Step` promptly
+   at the saved CIBA poll time, and again for issued and ready rows. Honor the
+   recorded interval and `slow_down`. The worker consumes with the same
+   operation UUID on a retry and persists the resulting execution ID and
+   issuer deadline. A lost successful poll has no second token response,
+   so recover it as unknown. A consume retry can recover the same execution
+   ID before the deadline. The worker starts an effect strictly before the
+   issuer deadline and rechecks the application's own eligibility before
+   performing the effect. Synchronize worker clocks to the issuer.
+5. The store must uniquely insert by operation key, return isolated
+   snapshots, and durably compare-and-swap a revision. The worker commits
+   its start claim before calling the function and passes the execution ID as
+   its fence. A worker lost during an ambiguous poll or effect may be
+   recovered using `RecoverLost` with that exact revision only after the
+   original worker is stopped or fenced. This finishes as `unknown`.
+   An app-local transaction or downstream idempotency is needed to recover an
+   effect by ID. The SDK provides at-most-once callback admission.
+
+Keep frozen arguments, CIBA handles, consume tokens, and any sensitive app
+results in protected backend storage. Retain the proof key securely across
+restarts. Collect results are `pending`, `refused`, `expired`,
+`completed`, `failed_before_side_effect`, or `unknown`. Only safe result
+data should go to the agent. Store secret-bearing results separately.
+
+## Digest and time vectors
+
+Compute the digest over the literal ASCII prefix `isis.approval.action.v1`
+followed by a zero byte, then three fields. Each field is prefixed by its
+unsigned four-byte big-endian byte length. The fields are action type, action
+version, and the exact application-encoded argument bytes. The digest is
+SHA-256, encoded as unpadded base64url. Bump the action version when
+normalization or effect semantics change.
+
+[Approval Guard vectors](vectors/v1/approval_guard.json) cover byte framing,
+the exclusive deadline and CIBA status and backoff mappings. The approximate
+expiry from the initiation response is for poll scheduling. The absolute
+`expires_at` from consume governs execution admission without grace.

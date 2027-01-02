@@ -60,6 +60,12 @@ export interface GateBinding {
   readonly replays: ReplayStore;
 }
 
+const verifiedApprovalCallers = new WeakSet<Caller>();
+
+export function isVerifiedApprovalCaller(caller: Caller): boolean {
+  return verifiedApprovalCallers.has(caller);
+}
+
 export class Gate {
   readonly #verifier: TypedVerifier;
   readonly #profile: Profile;
@@ -143,7 +149,10 @@ export class Gate {
     }
     const caller = callerFromClaims(claims, this.#profile, this.#profile.gateCredential);
     this.#checks.checkOrigin(headerSourceOf(source), caller);
-    return this.#profile.name === 'isis' ? withGateConfirmation(caller, claims) : caller;
+    if (this.#profile.name !== 'isis') return caller;
+    const confirmedCaller = withGateConfirmation(caller, claims);
+    verifiedApprovalCallers.add(confirmedCaller);
+    return confirmedCaller;
   }
 
   #checkBinding(claims: Claims, source: HeaderSource | ResourceRequest): void {

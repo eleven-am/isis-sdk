@@ -70,6 +70,14 @@ def _basic_auth(client_id: str, secret: str) -> str:
     return f"Basic {encoded.decode('ascii')}"
 
 
+@dataclass(frozen=True, slots=True)
+class ApprovalProof:
+    """Optional nonce and consume credential for a single DPoP request."""
+
+    nonce: str = ""
+    access_token: str = field(default="", repr=False)
+
+
 class ServiceAuthentication:
     """Build token requests with an existing service identity and optional DPoP key."""
 
@@ -130,23 +138,67 @@ class ServiceAuthentication:
         if isinstance(self._auth, ClientSecret):
             headers["Authorization"] = _basic_auth(self._id, self._auth.value)
         else:
-            form["client_assertion_type"] = ASSERTION_TYPE
-            form["client_assertion"] = jwt.encode(
-                {
-                    "iss": self._id,
-                    "sub": self._id,
-                    "aud": self._metadata.issuer,
-                    "iat": now,
-                    "exp": now + 60,
-                    "jti": str(uuid4()),
-                },
-                self._auth.key,
-                algorithm=_algorithm(self._auth.key),
-                headers={"kid": self._auth.kid},
-            )
+            self._assert_client(form, now, self._metadata.issuer)
         if self._dpop_key is not None:
             headers["DPoP"] = self._dpop_proof(self._dpop_key, now, nonce)
         return self._metadata.token_endpoint, urlencode(form).encode(), headers
+
+    @property
+    def client_id(self) -> str:
+        """The confidential OAuth client ID."""
+        return self._id
+
+    @property
+    def proof_key_id(self) -> str:
+        """Return the public DPoP thumbprint or an empty string when no key is set."""
+        jwk = self._dpop_jwk
+        if jwk is None:
+            return ""
+        names = ("e", "kty", "n") if jwk.get("kty") == "RSA" else ("crv", "kty", "x", "y")
+        canonical = json.dumps(
+            {name: jwk[name] for name in names}, sort_keys=True, separators=(",", ":")
+        )
+        return base64.urlsafe_b64encode(sha256(canonical.encode()).digest()).decode().rstrip("=")
+
+    def approval_form(
+        self, url: str, form: dict[str, str], proof: ApprovalProof
+    ) -> tuple[str, bytes, dict[str, str]]:
+        """Build one Isis approval request using posted secrets or an exact endpoint assertion."""
+        if self._dpop_key is None:
+            raise ConfigurationError(detail="approval requests require DPoP")
+        form = {**form, "client_id": self._id}
+        headers: dict[str, str] = {}
+        now = int(self._clock().timestamp())
+        if isinstance(self._auth, ClientSecret):
+            form["client_secret"] = self._auth.value
+        else:
+            self._assert_client(form, now, url)
+        target = {"htm": "POST", "htu": normalized_target(url)}
+        if proof.access_token:
+            token_hash = sha256(proof.access_token.encode()).digest()
+            target["ath"] = base64.urlsafe_b64encode(token_hash).decode().rstrip("=")
+            headers["Authorization"] = f"DPoP {proof.access_token}"
+        headers["DPoP"] = self._dpop_proof(self._dpop_key, now, proof.nonce, target)
+        return url, urlencode(form).encode(), headers
+
+    def _assert_client(self, form: dict[str, str], now: int, audience: str) -> None:
+        auth = self._auth
+        if not isinstance(auth, PrivateKey):
+            raise ConfigurationError(detail="client signing requires a private key")
+        form["client_assertion_type"] = ASSERTION_TYPE
+        form["client_assertion"] = jwt.encode(
+            {
+                "iss": self._id,
+                "sub": self._id,
+                "aud": audience,
+                "iat": now,
+                "exp": now + 60,
+                "jti": str(uuid4()),
+            },
+            auth.key,
+            algorithm=_algorithm(auth.key),
+            headers={"kid": auth.kid},
+        )
 
     @staticmethod
     def _public_jwk(key: PrivateSigningKey) -> dict[str, object]:
