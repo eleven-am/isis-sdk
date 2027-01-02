@@ -1,7 +1,9 @@
 /** Durable records and portable boundaries of an approval guard. */
 
+/** Agent-visible disposition. */
 export type ApprovalStatus =
   'pending' | 'refused' | 'expired' | 'completed' | 'failed_before_side_effect' | 'unknown';
+/** Internal durable phase. */
 export type ApprovalStage =
   'draft' | 'waiting' | 'polling' | 'issued' | 'ready' | 'started' | 'finished';
 
@@ -25,7 +27,7 @@ export interface ApprovalIntent {
 }
 
 /** The app's protected durable record. Times ending in Ms are epoch milliseconds. */
-export interface ApprovalRecord {
+interface ApprovalBase {
   readonly requestId: string;
   readonly operationKey: string;
   readonly revision: number;
@@ -34,16 +36,55 @@ export interface ApprovalRecord {
   readonly digest: string;
   readonly intent: ApprovalIntent;
   readonly proofKeyId: string;
-  readonly stage: ApprovalStage;
-  readonly status: ApprovalStatus;
-  readonly authRequestId?: string;
-  readonly consumeToken?: string;
-  readonly executionId?: string;
-  readonly approvalExpiryMs?: number;
-  readonly pollAfterMs?: number;
-  readonly pollInterval?: number;
-  readonly executionExpiryMs?: number;
-  readonly result?: Uint8Array;
+  readonly approvalExpiryMs: number;
+}
+
+type TerminalStatus = Exclude<ApprovalStatus, 'pending'>;
+
+export type PollState = {
+  readonly stage: 'waiting' | 'polling';
+  readonly authRequestId: string;
+  readonly pollAfterMs: number;
+  readonly pollIntervalSeconds: number;
+};
+
+export type IssuedState = {
+  readonly stage: 'issued';
+  readonly consumeToken: string;
+};
+
+export type ExecutionState = {
+  readonly stage: 'ready' | 'started';
+  readonly execution: ApprovalExecution;
+};
+
+/** A durable record with data specific to its phase. */
+export type ApprovalRecord = ApprovalBase &
+  (
+    | { readonly stage: 'draft' }
+    | PollState
+    | IssuedState
+    | ExecutionState
+    | {
+        readonly stage: 'finished';
+        readonly terminalStatus: TerminalStatus;
+        readonly result?: Uint8Array;
+      }
+  );
+
+/** Retains only the common intent fields when changing lifecycle phases. */
+export function approvalBase(record: ApprovalRecord): ApprovalBase {
+  return {
+    requestId: record.requestId,
+    operationKey: record.operationKey,
+    revision: record.revision,
+    actionType: record.actionType,
+    actionVersion: record.actionVersion,
+    digest: record.digest,
+    intent: record.intent,
+    proofKeyId: record.proofKeyId,
+    approvalExpiryMs: record.approvalExpiryMs,
+  };
 }
 
 /** The app owns durable, isolated snapshots and atomic insertion and revision comparisons. */
@@ -61,13 +102,16 @@ export interface ApprovalExecution {
 
 /** CIBA operations use one persistent proof key and validate identity and binding before returning a grant. */
 export interface ApprovalTransport {
+  approvalNow?(): number;
   readonly proofKeyId: string;
   request(
     draft: ApprovalRecord,
     evidence: string,
   ): Promise<{ authRequestId: string; expiresIn: number; interval: number }>;
-  poll(request: ApprovalRecord): Promise<{ code: string } | { consumeToken: string }>;
-  consume(request: ApprovalRecord): Promise<ApprovalExecution>;
+  poll(
+    request: ApprovalRecord & PollState,
+  ): Promise<{ code: string; retryAfterSeconds?: number } | { consumeToken: string }>;
+  consume(request: ApprovalRecord & IssuedState): Promise<ApprovalExecution>;
 }
 
 /** App effect results with a stated execution disposition. */
@@ -79,15 +123,15 @@ export type ApprovalEffectResult =
 export interface ApprovalOutcome {
   readonly requestId: string;
   readonly status: ApprovalStatus;
-  readonly stage: ApprovalStage;
   readonly expiresAtMs?: number;
   readonly retryAfterSeconds?: number;
   readonly value?: Uint8Array;
 }
 
-export const canonicalUUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\s\S])/u;
+/** Shape of an unadorned lowercase UUID. */
+export const canonicalUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
+/** Orders the grant identity fields for comparison and digest framing. */
 export function approvalBindingParts(binding: ApprovalBinding): readonly string[] {
   return [
     binding.issuer,
@@ -96,4 +140,10 @@ export function approvalBindingParts(binding: ApprovalBinding): readonly string[
     binding.assistantId,
     binding.grantId,
   ];
+}
+
+/** Compares the exact original grant identities. */
+export function sameBinding(a: ApprovalBinding, b: ApprovalBinding): boolean {
+  const rhs = approvalBindingParts(b);
+  return approvalBindingParts(a).every((part, index) => part === rhs[index]);
 }

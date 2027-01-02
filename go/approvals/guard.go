@@ -14,7 +14,8 @@ type Config struct {
 	ActionType, Version string
 	Store               Store
 	Issuer              Transport
-	Now                 func() time.Time
+	// Now supplies the clock. It defaults to the approval client clock when available.
+	Now func() time.Time
 }
 
 // Guard wraps one effect with a persisted approval state machine.
@@ -33,13 +34,19 @@ func NewGuard(config Config, effect Effect) (*Guard, error) {
 	}
 	if config.Now == nil {
 		config.Now = time.Now
+		if client, ok := config.Issuer.(interface{ ApprovalNow() time.Time }); ok {
+			config.Now = client.ApprovalNow
+		}
 	}
 	return &Guard{config: config, effect: effect}, nil
 }
 
 // Request freezes the action before contacting Isis. Retries reuse one operation on the same grant.
 func (guard *Guard) Request(ctx context.Context, intent Intent, evidence string) (Outcome, error) {
-	if !intent.Initiator.valid() || evidence == "" || !uuidShape.MatchString(intent.OperationID) ||
+	if evidence == "" {
+		return Outcome{}, ErrOwnerRequired
+	}
+	if !intent.Initiator.valid() || !uuidShape.MatchString(intent.OperationID) ||
 		!validDisplay(intent.What) || !validDisplay(intent.Why) {
 		return Outcome{}, ErrInvalidState
 	}
@@ -49,6 +56,9 @@ func (guard *Guard) Request(ctx context.Context, intent Intent, evidence string)
 	}
 	record, err := guard.config.Store.Create(ctx, draft)
 	if err != nil {
+		return Outcome{}, err
+	}
+	if err := record.validate(); err != nil {
 		return Outcome{}, err
 	}
 	if !sameIntent(record, draft) {
@@ -62,8 +72,8 @@ func (guard *Guard) Request(ctx context.Context, intent Intent, evidence string)
 	if err != nil {
 		return Outcome{}, err
 	}
-	if !uuidShape.MatchString(ack.AuthRequestID) || ack.ExpiresIn < time.Second || ack.ExpiresIn > 300*time.Second ||
-		ack.Interval < 5*time.Second || ack.Interval > 300*time.Second {
+	if !uuidShape.MatchString(ack.AuthRequestID) || ack.ExpiresIn < MinLifetimeSeconds*time.Second || ack.ExpiresIn > MaxLifetimeSeconds*time.Second ||
+		ack.Interval < InitialPollSeconds*time.Second || ack.Interval > MaxLifetimeSeconds*time.Second {
 		return Outcome{}, ErrInvalidState
 	}
 	next := record
@@ -86,7 +96,7 @@ func (guard *Guard) draft(intent Intent) (Record, error) {
 		[]byte(binding.OwnerID), []byte(binding.AssistantID), []byte(binding.GrantID), []byte(guard.config.ActionType), []byte(intent.OperationID))
 	intent.Arguments = bytes.Clone(intent.Arguments)
 	return Record{RequestID: id, OperationKey: key, ActionType: guard.config.ActionType, ActionVersion: guard.config.Version,
-		Stage: Draft, Status: Pending, Digest: digest, Intent: intent, ProofKeyID: guard.config.Issuer.ProofKeyID()}, nil
+		Stage: Draft, ApprovalExpiry: guard.config.Now().Add(MaxLifetimeSeconds * time.Second), Digest: digest, Intent: intent, ProofKeyID: guard.config.Issuer.ProofKeyID()}, nil
 }
 
 func sameIntent(a, b Record) bool {
@@ -96,9 +106,10 @@ func sameIntent(a, b Record) bool {
 		a.Intent.Preview == b.Intent.Preview && bytes.Equal(a.Intent.Arguments, b.Intent.Arguments)
 }
 
-// Outcome reads an agent-visible result for the exact initiating grant without running the effect.
+// Outcome reads an agent-visible result without running the effect. Pass only the binding returned
+// by ApprovalGrant on the current verified Gate request, never a body or stored identity.
 func (guard *Guard) Outcome(ctx context.Context, requestID string, caller Binding) (Outcome, error) {
-	record, err := guard.config.Store.Read(ctx, requestID)
+	record, err := guard.read(ctx, requestID)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -111,7 +122,7 @@ func (guard *Guard) Outcome(ctx context.Context, requestID string, caller Bindin
 // Step advances a due request from the app's trusted worker. Only the winner of a durable start
 // transition invokes the effect. Started work is never replayed by Step.
 func (guard *Guard) Step(ctx context.Context, requestID string) (Outcome, error) {
-	record, err := guard.config.Store.Read(ctx, requestID)
+	record, err := guard.read(ctx, requestID)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -135,7 +146,7 @@ func (guard *Guard) Step(ctx context.Context, requestID string) (Outcome, error)
 // RecoverLost reports an orphaned poll or started effect as unknown. The app must establish that
 // the worker owning expectedVersion has stopped before calling this method.
 func (guard *Guard) RecoverLost(ctx context.Context, requestID string, expectedVersion uint64) (Outcome, error) {
-	record, err := guard.config.Store.Read(ctx, requestID)
+	record, err := guard.read(ctx, requestID)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -150,13 +161,16 @@ func (guard *Guard) owns(record Record) bool {
 }
 
 func (guard *Guard) save(ctx context.Context, previous, next Record) (Outcome, error) {
+	if err := next.validate(); err != nil {
+		return Outcome{}, err
+	}
 	next.Version = previous.Version + 1
 	won, err := guard.config.Store.CompareAndSwap(ctx, previous.Version, next)
 	if err != nil {
 		return Outcome{}, err
 	}
 	if !won {
-		next, err = guard.config.Store.Read(ctx, previous.RequestID)
+		next, err = guard.read(ctx, previous.RequestID)
 		if err != nil {
 			return Outcome{}, err
 		}
@@ -166,8 +180,8 @@ func (guard *Guard) save(ctx context.Context, previous, next Record) (Outcome, e
 
 func (guard *Guard) finish(ctx context.Context, record Record, result EffectResult) (Outcome, error) {
 	next := record
-	next.Stage, next.Status, next.ConsumeToken = Finished, result.Status, ""
-	next.Result = bytes.Clone(result.Value)
+	next.Stage, next.ConsumeToken, next.AuthRequestID, next.Execution = Finished, "", "", nil
+	next.Terminal = &TerminalResult{Status: result.Status, Value: bytes.Clone(result.Value)}
 	return guard.save(ctx, record, next)
 }
 
@@ -178,13 +192,37 @@ func (guard *Guard) claim(ctx context.Context, record Record, stage Stage) (Reco
 	return next, won, err
 }
 
-func view(record Record, now time.Time) Outcome {
-	result := Outcome{Status: record.Status, RequestID: record.RequestID, Stage: record.Stage, Value: bytes.Clone(record.Result)}
-	if record.Stage == Waiting || record.Stage == Polling || record.Stage == Issued {
-		expiry := record.ApprovalExpiry
-		result.ExpiresAt = &expiry
-		result.RetryAfterSeconds = max(0, int((record.PollAfter.Sub(now)+time.Second-1)/time.Second))
+func (guard *Guard) read(ctx context.Context, id string) (Record, error) {
+	record, err := guard.config.Store.Read(ctx, id)
+	if err != nil {
+		return Record{}, err
 	}
+	if err := record.validate(); err != nil {
+		return Record{}, err
+	}
+	return record, nil
+}
+
+func (guard *Guard) current(ctx context.Context, id string) (Outcome, error) {
+	record, err := guard.read(ctx, id)
+	if err != nil {
+		return Outcome{}, err
+	}
+	return view(record, guard.config.Now()), nil
+}
+
+func view(record Record, now time.Time) Outcome {
+	result := Outcome{Status: Pending, RequestID: record.RequestID}
+	if record.Terminal != nil {
+		result.Status, result.Value = record.Terminal.Status, bytes.Clone(record.Terminal.Value)
+		return result
+	}
+	expiry := record.ApprovalExpiry
+	retry := max(InitialPollSeconds, int((record.PollAfter.Sub(now)+time.Second-1)/time.Second))
+	if record.Execution != nil {
+		expiry = record.Execution.ExpiresAt
+	}
+	result.ExpiresAt, result.RetryAfterSeconds = &expiry, &retry
 	return result
 }
 

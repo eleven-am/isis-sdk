@@ -7,12 +7,28 @@ import { isVerifiedApprovalCaller } from '../gate.js';
 import type { Issuer } from '../issuer.js';
 import { TypedVerifier } from '../jwt.js';
 import { oauthClient, requestOptions } from '../oauth.js';
-import { approvalBindingParts } from './model.js';
+import { sameBinding } from './model.js';
+import {
+  ApprovalInvalidState,
+  ApprovalOwnerRequired,
+  ApprovalUnavailable,
+  approvedDecision,
+  boundedSeconds,
+  issuerFailure,
+  minLifetimeSeconds,
+  passkeyACR,
+  pollSeconds,
+  retryAfterSeconds,
+  tokenPath,
+  tokenPrefix,
+} from './protocol.js';
 import type {
   ApprovalBinding,
   ApprovalExecution,
   ApprovalRecord,
   ApprovalTransport,
+  IssuedState,
+  PollState,
 } from './model.js';
 
 const startPath = '/oauth2/backchannel-authentication';
@@ -60,7 +76,7 @@ export class ApprovalClient implements ApprovalTransport {
     if (
       issuer.profile.name !== 'isis' ||
       issuer.metadata.backchannel_authentication_endpoint !== root + startPath ||
-      issuer.metadata.token_endpoint !== root + '/oauth2/token' ||
+      issuer.metadata.token_endpoint !== root + tokenPath ||
       !issuer.metadata.backchannel_token_delivery_modes_supported?.includes('poll')
     ) {
       throw invalidApproval();
@@ -70,17 +86,23 @@ export class ApprovalClient implements ApprovalTransport {
 
   /** Extracts approval evidence only from a successfully verified Isis gate request. */
   async grant(caller: Caller): Promise<ApprovalGrant> {
-    const raw = caller.claims.approval_evidence;
-    if (
-      !isVerifiedApprovalCaller(caller) ||
-      caller.claims.iss !== this.#issuer.url ||
-      typeof raw !== 'string'
-    ) {
-      throw invalidApproval();
+    if (!isVerifiedApprovalCaller(caller) || caller.claims.iss !== this.#issuer.url) {
+      throw new ApprovalUnavailable('isis approvals: request unavailable');
     }
-    const binding = await this.#verifyEvidence(raw);
-    if (binding.ownerId !== caller.claims.sub) throw invalidApproval();
-    return { binding, evidence: raw };
+    const raw = caller.claims.approval_evidence;
+    if (!nonEmpty(raw)) throw new ApprovalOwnerRequired('isis approvals: owner required');
+    try {
+      const binding = await this.#verifyEvidence(raw);
+      if (binding.ownerId !== caller.claims.sub) throw invalidApproval();
+      return { binding, evidence: raw };
+    } catch (cause) {
+      throw new ApprovalUnavailable('isis approvals: request unavailable', { cause });
+    }
+  }
+
+  /** Returns the same clock used to check issuer artifacts. */
+  approvalNow(): number {
+    return this.#issuer.now().getTime();
   }
 
   async #verifyEvidence(raw: string): Promise<ApprovalBinding> {
@@ -100,9 +122,8 @@ export class ApprovalClient implements ApprovalTransport {
   /** Authenticates and submits one immutable CIBA approval request. */
   async request(record: ApprovalRecord, evidence: string) {
     const binding = await this.#verifyEvidence(evidence);
-    const expected = approvalBindingParts(record.intent.initiator);
-    if (!approvalBindingParts(binding).every((part, index) => part === expected[index]))
-      throw invalidApproval();
+    if (!sameBinding(binding, record.intent.initiator))
+      throw new ApprovalUnavailable('isis approvals: request unavailable');
     const details = {
       type: 'isis_action_approval',
       action_type: record.actionType,
@@ -113,7 +134,6 @@ export class ApprovalClient implements ApprovalTransport {
       preview: record.intent.preview,
     };
     const endpoint = this.#root + startPath;
-    // The form request's DPoP-capable HTTP wrapper sends the supplied parameters without a grant type.
     const reply = await this.#post(record, () =>
       oauth.pushedAuthorizationRequest(
         { ...this.#issuer.metadata, pushed_authorization_request_endpoint: endpoint },
@@ -128,12 +148,12 @@ export class ApprovalClient implements ApprovalTransport {
         { ...requestOptions(this.#issuer), DPoP: this.#dpop },
       ),
     );
+    if (reply.status !== 200) throw issuerFailure(reply.code, reply.status);
     const { auth_req_id, expires_in, interval } = reply.body;
     if (
-      reply.status !== 200 ||
       !nonEmpty(auth_req_id) ||
-      typeof expires_in !== 'number' ||
-      typeof interval !== 'number'
+      !boundedSeconds(expires_in, minLifetimeSeconds) ||
+      !boundedSeconds(interval, pollSeconds)
     ) {
       throw invalidApproval();
     }
@@ -141,25 +161,31 @@ export class ApprovalClient implements ApprovalTransport {
   }
 
   /** Checks CIBA and validates the signed identity and action before exposing a consume token. */
-  async poll(record: ApprovalRecord) {
+  async poll(record: ApprovalRecord & PollState) {
     if (!record.authRequestId) throw invalidApproval();
-    const endpoint = this.#root + '/oauth2/token';
+    const endpoint = this.#root + tokenPath;
     const reply = await this.#post(record, () =>
       oauth.backchannelAuthenticationGrantRequest(
         this.#issuer.metadata,
         oauthClient(this.#credential.clientId, this.#issuer),
         approvalClientAuth(this.#credential.auth, endpoint),
-        record.authRequestId ?? '',
+        record.authRequestId,
         { ...requestOptions(this.#issuer), DPoP: this.#dpop },
       ),
     );
     const body = reply.body;
-    if (reply.status !== 200)
-      return { code: nonEmpty(body.error) ? body.error : 'invalid_response' };
+    if (reply.status !== 200) {
+      const retry =
+        reply.status === 503 && reply.code === 'temporarily_unavailable'
+          ? retryAfterSeconds(reply.retryAfter, this.approvalNow())
+          : 0;
+      return { code: reply.code, retryAfterSeconds: retry };
+    }
     const token = body.access_token;
     if (
       !nonEmpty(token) ||
-      !token.startsWith('isis_approval_') ||
+      !token.startsWith(tokenPrefix) ||
+      !boundedSeconds(body.expires_in, minLifetimeSeconds) ||
       body.token_type !== 'DPoP' ||
       !nonEmpty(body.id_token) ||
       'refresh_token' in body
@@ -169,19 +195,21 @@ export class ApprovalClient implements ApprovalTransport {
     const approval = id[this.#issuer.url + '/claims/action-approval'];
     if (
       id.sub !== record.intent.initiator.ownerId ||
-      id.acr !== 'phr' ||
+      id.acr !== passkeyACR ||
       typeof id.auth_time !== 'number' ||
+      !Number.isSafeInteger(id.auth_time) ||
+      id.auth_time <= 0 ||
       !object(approval) ||
       approval.request_id !== record.authRequestId ||
       approval.action_digest !== record.digest ||
-      approval.decision !== 'approved'
+      approval.decision !== approvedDecision
     )
       throw invalidApproval();
     return { consumeToken: token };
   }
 
   /** Advances the approval once, retrying a lost response using its same operation nonce. */
-  async consume(record: ApprovalRecord): Promise<ApprovalExecution> {
+  async consume(record: ApprovalRecord & IssuedState): Promise<ApprovalExecution> {
     const token = record.consumeToken;
     if (!token) throw invalidApproval();
     const endpoint = this.#root + consumePath;
@@ -204,10 +232,11 @@ export class ApprovalClient implements ApprovalTransport {
         DPoP: this.#dpop,
       });
     });
+    if (reply.status !== 200) throw issuerFailure(reply.code, reply.status);
     const { execution_id, expires_at } = reply.body;
     const expiresAtMs = typeof expires_at === 'string' ? Date.parse(expires_at) : NaN;
-    if (reply.status !== 200 || !nonEmpty(execution_id) || !Number.isSafeInteger(expiresAtMs))
-      throw invalidApproval();
+    if (!nonEmpty(execution_id) || !Number.isSafeInteger(expiresAtMs)) throw invalidApproval();
+    if (expiresAtMs <= this.approvalNow()) throw issuerFailure('expired_token', 400);
     return { id: execution_id, expiresAtMs };
   }
 
@@ -218,8 +247,8 @@ export class ApprovalClient implements ApprovalTransport {
       record.intent.initiator.resourceClientId !== this.#credential.clientId
     )
       throw invalidApproval();
-    const first = await readResponse(await send());
-    return first.body.error === 'use_dpop_nonce' ? readResponse(await send()) : first;
+    const first = await approvalResponse(send);
+    return first.code === 'use_dpop_nonce' && first.nonce ? approvalResponse(send) : first;
   }
 
   async #verify(token: string, type: string): Promise<Claims> {
@@ -236,10 +265,39 @@ export class ApprovalClient implements ApprovalTransport {
   }
 }
 
-async function readResponse(response: Response) {
-  const body: unknown = await response.json();
-  if (!object(body)) throw invalidApproval();
-  return { status: response.status, body };
+async function approvalResponse(send: () => Promise<Response>) {
+  let response: Response;
+  let challengeCode: unknown;
+  try {
+    response = await send();
+  } catch (error) {
+    if (!(error instanceof oauth.WWWAuthenticateChallengeError)) throw error;
+    response = error.response;
+    challengeCode = error.cause.find((challenge) => challenge.scheme === 'dpop')?.parameters.error;
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (error) {
+    if (response.status === 200)
+      throw new ApprovalInvalidState('isis approvals: malformed response', { cause: error });
+  }
+  if (!object(body)) {
+    if (response.status === 200) throw invalidApproval();
+    body = {};
+  }
+  const parsed = body as Record<string, unknown>;
+  return {
+    status: response.status,
+    body: parsed,
+    code: nonEmpty(parsed.error)
+      ? parsed.error
+      : nonEmpty(challengeCode)
+        ? challengeCode
+        : 'invalid_response',
+    nonce: response.headers.get('DPoP-Nonce'),
+    retryAfter: response.headers.get('Retry-After') ?? '',
+  };
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -250,5 +308,5 @@ function nonEmpty(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
 }
 function invalidApproval() {
-  return new Error('isis approvals: invalid approval response or binding');
+  return new ApprovalInvalidState('isis approvals: invalid approval response or binding');
 }

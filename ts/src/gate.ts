@@ -62,6 +62,7 @@ export interface GateBinding {
 
 const verifiedApprovalCallers = new WeakSet<Caller>();
 
+/** Tests whether the Isis gate authenticated this exact caller object. */
 export function isVerifiedApprovalCaller(caller: Caller): boolean {
   return verifiedApprovalCallers.has(caller);
 }

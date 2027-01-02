@@ -51,12 +51,13 @@ func (issuer *Issuer) tokenEndpoint(clientID string, auth ClientAuth, dpop *dpop
 		return nil, errors.New("isis: the issuer metadata has no token_endpoint")
 	}
 	return &endpoint{
-		issuer:     issuer,
-		url:        issuer.metadata.TokenEndpoint,
-		clientID:   clientID,
-		auth:       auth,
-		postSecret: issuer.profile.postsClientSecret(issuer.metadata.TokenEndpointAuthMethods),
-		dpop:       dpop,
+		issuer:            issuer,
+		url:               issuer.metadata.TokenEndpoint,
+		clientID:          clientID,
+		auth:              auth,
+		postSecret:        issuer.profile.postsClientSecret(issuer.metadata.TokenEndpointAuthMethods),
+		dpop:              dpop,
+		assertionAudience: issuer.profile.assertionAudience(issuer.url, issuer.metadata.TokenEndpoint),
 	}, nil
 }
 
@@ -91,10 +92,17 @@ func usableTokenType(declared string) (string, bool) {
 }
 
 func (target *endpoint) post(ctx context.Context, form url.Values) (endpointResponse, error) {
-	return target.postBound(ctx, form, "")
+	return target.postWithProof(ctx, form, nil)
 }
 
 func (target *endpoint) postBound(ctx context.Context, form url.Values, accessToken string) (endpointResponse, error) {
+	if accessToken == "" || target.dpop == nil {
+		return endpointResponse{}, ErrNoCredential
+	}
+	return target.postWithProof(ctx, form, &accessToken)
+}
+
+func (target *endpoint) postWithProof(ctx context.Context, form url.Values, accessToken *string) (endpointResponse, error) {
 	response, err := target.attempt(ctx, form, accessToken)
 	if err != nil || target.dpop == nil || !response.demandsNonce() {
 		return response, err
@@ -102,7 +110,7 @@ func (target *endpoint) postBound(ctx context.Context, form url.Values, accessTo
 	return target.attempt(ctx, form, accessToken)
 }
 
-func (target *endpoint) attempt(ctx context.Context, form url.Values, accessToken string) (endpointResponse, error) {
+func (target *endpoint) attempt(ctx context.Context, form url.Values, accessToken *string) (endpointResponse, error) {
 	location, err := url.Parse(target.url)
 	if err != nil {
 		return endpointResponse{}, err
@@ -110,23 +118,23 @@ func (target *endpoint) attempt(ctx context.Context, form url.Values, accessToke
 	signed := cloneForm(form)
 	signed.Set("client_id", target.clientID)
 	header := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Accept": {"application/json"}}
-	audience := target.assertionAudience
-	if audience == "" {
-		audience = target.issuer.profile.assertionAudience(target.issuer.url, target.url)
-	}
-	authentication := &clientRequest{clientID: target.clientID, audience: audience, now: target.issuer.now(), postSecret: target.postSecret, form: signed, header: header}
+	authentication := &clientRequest{clientID: target.clientID, audience: target.assertionAudience, now: target.issuer.now(), postSecret: target.postSecret, form: signed, header: header}
 	if err := target.auth.apply(authentication); err != nil {
 		return endpointResponse{}, err
 	}
 	if target.dpop != nil {
-		proof, err := target.dpop.proof(http.MethodPost, location, accessToken, target.issuer.now())
+		token := ""
+		if accessToken != nil {
+			token = *accessToken
+		}
+		proof, err := target.dpop.proof(http.MethodPost, location, token, target.issuer.now())
 		if err != nil {
 			return endpointResponse{}, err
 		}
 		header.Set(headerDPoP, proof)
 	}
-	if accessToken != "" {
-		header.Set("Authorization", schemeDPoP+" "+accessToken)
+	if accessToken != nil {
+		header.Set("Authorization", schemeDPoP+" "+*accessToken)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.url, strings.NewReader(signed.Encode()))
 	if err != nil {
@@ -157,7 +165,14 @@ func cloneForm(form url.Values) url.Values {
 }
 
 func (response endpointResponse) demandsNonce() bool {
-	return response.status >= http.StatusBadRequest && response.header.Get(headerDPoPNonce) != "" && response.failure().Code == codeUseDPoPNonce
+	return response.status >= http.StatusBadRequest && response.header.Get(headerDPoPNonce) != "" && response.nonceCode() == codeUseDPoPNonce
+}
+
+func (response endpointResponse) nonceCode() string {
+	if challenge := ParseChallenge(response.header); challenge != nil && challenge.Code == codeUseDPoPNonce {
+		return challenge.Code
+	}
+	return response.failure().Code
 }
 
 func (response endpointResponse) failure() *OAuthError {

@@ -6,6 +6,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
+from isis_sdk.approval_protocol import POLL_SECONDS, ApprovalInvalidState, canonical_uuid
+
 ApprovalStatus = Literal[
     "pending", "refused", "expired", "completed", "failed_before_side_effect", "unknown"
 ]
@@ -58,15 +60,57 @@ class ApprovalRecord:
     proof_key_id: str
     revision: int = 0
     stage: ApprovalStage = "draft"
-    status: ApprovalStatus = "pending"
+    terminal_status: ApprovalStatus | None = None
     auth_request_id: str | None = field(default=None, repr=False)
     consume_token: str | None = field(default=None, repr=False)
     execution_id: str | None = None
     approval_expiry_ms: int | None = None
     poll_after_ms: int = 0
-    poll_interval: int = 5
+    poll_interval: int = POLL_SECONDS
     execution_expiry_ms: int | None = None
     result: bytes | None = field(default=None, repr=False)
+
+    def validate(self) -> None:
+        """Reject invalid combinations of lifecycle state and payload."""
+        execution = (
+            canonical_uuid(self.execution_id)
+            and self.execution_expiry_ms is not None
+            and self.execution_expiry_ms > 0
+        )
+        empty_execution = self.execution_id is None and self.execution_expiry_ms is None
+        match self.stage:
+            case "draft":
+                valid = (
+                    self.terminal_status is None
+                    and empty_execution
+                    and self.approval_expiry_ms is not None
+                )
+            case "waiting" | "polling":
+                valid = (
+                    self.terminal_status is None
+                    and empty_execution
+                    and self.approval_expiry_ms is not None
+                    and canonical_uuid(self.auth_request_id)
+                )
+            case "issued":
+                valid = (
+                    self.terminal_status is None
+                    and empty_execution
+                    and self.approval_expiry_ms is not None
+                    and bool(self.consume_token)
+                )
+            case "ready" | "started":
+                valid = self.terminal_status is None and execution
+            case "finished":
+                valid = (
+                    self.terminal_status
+                    in ("refused", "expired", "completed", "failed_before_side_effect", "unknown")
+                    and empty_execution
+                )
+            case _:
+                valid = False
+        if not valid:
+            raise ApprovalInvalidState("isis approvals: invalid record")
 
 
 @dataclass(frozen=True)
@@ -83,6 +127,7 @@ class ApprovalPollStatus:
     """The issuer's CIBA disposition code."""
 
     code: str
+    retry_after_seconds: int = 0
 
 
 @dataclass(frozen=True, repr=False)
@@ -114,7 +159,6 @@ class ApprovalOutcome:
 
     request_id: str
     status: ApprovalStatus
-    stage: ApprovalStage
     expires_at_ms: int | None = None
     retry_after_seconds: int | None = None
     value: bytes | None = None
@@ -151,3 +195,4 @@ class ApprovalTransport(Protocol):
 
 
 ApprovalEffect = Callable[[ApprovalExecution, bytes], Awaitable[ApprovalEffectResult]]
+"""Application callback receiving the execution fence and exact frozen argument bytes."""

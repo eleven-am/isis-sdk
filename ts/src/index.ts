@@ -78,3 +78,11 @@ export type {
 } from './approvals/model.js';
 export { ApprovalClient } from './approvals/client.js';
 export type { ApprovalGrant } from './approvals/client.js';
+
+export {
+  ApprovalConflict,
+  ApprovalInvalidState,
+  ApprovalIssuerError,
+  ApprovalOwnerRequired,
+  ApprovalUnavailable,
+} from './approvals/protocol.js';

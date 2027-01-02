@@ -14,6 +14,10 @@ import (
 )
 
 const (
+	approvalTokenPath    = "/oauth2/token"
+	approvalTokenPrefix  = "isis_approval_"
+	approvalPasskeyACR   = "phr"
+	approvalDecision     = "approved"
 	approvalStartPath    = "/oauth2/backchannel-authentication"
 	approvalConsumePath  = "/oauth2/approvals/consume"
 	approvalEvidenceType = "isis-approval-evidence+jwt"
@@ -23,7 +27,6 @@ const (
 
 // ApprovalClient uses one confidential resource client and persistent DPoP key at all three endpoints.
 type ApprovalClient struct {
-	service               *ServiceClient
 	issuer                *Issuer
 	clientID              string
 	thumbprint            string
@@ -37,7 +40,7 @@ func (service *ServiceClient) Approvals() (*ApprovalClient, error) {
 	root := strings.TrimSuffix(issuer.url, "/")
 	if issuer.profile.isStandard() || service.prover == nil ||
 		issuer.metadata.BackchannelAuthenticationEndpoint != root+approvalStartPath ||
-		issuer.metadata.TokenEndpoint != root+"/oauth2/token" || !slices.Contains(issuer.metadata.BackchannelDeliveryModes, "poll") {
+		issuer.metadata.TokenEndpoint != root+approvalTokenPath || !slices.Contains(issuer.metadata.BackchannelDeliveryModes, "poll") {
 		return nil, approvals.ErrInvalidState
 	}
 	targets := *service.endpoint
@@ -49,6 +52,9 @@ func (service *ServiceClient) Approvals() (*ApprovalClient, error) {
 	return &ApprovalClient{issuer: issuer, clientID: service.endpoint.clientID,
 		thumbprint: service.prover.thumbprint, start: start, token: targets, consume: consume}, nil
 }
+
+// ApprovalNow reads the issuer clock used to check approval artifacts.
+func (client *ApprovalClient) ApprovalNow() time.Time { return client.issuer.now() }
 
 // ProofKeyID returns the public thumbprint saved with an intent to prevent proof-key substitution.
 func (client *ApprovalClient) ProofKeyID() string { return client.thumbprint }
@@ -75,6 +81,9 @@ func (client *ApprovalClient) ApprovalGrant(ctx context.Context, caller Caller) 
 	}
 	if !caller.isisGateVerified || caller.Claims(&outer) != nil || outer.Issuer != client.issuer.url {
 		return ApprovalGrant{}, approvals.ErrUnavailable
+	}
+	if outer.Evidence == "" {
+		return ApprovalGrant{}, approvals.ErrOwnerRequired
 	}
 	binding, err := client.verifyEvidence(ctx, outer.Evidence)
 	if err != nil || binding.OwnerID != outer.Subject {
@@ -124,14 +133,14 @@ func (client *ApprovalClient) Request(ctx context.Context, record approvals.Reco
 		return approvals.Acknowledgment{}, err
 	}
 	if reply.status != http.StatusOK {
-		return approvals.Acknowledgment{}, reply.failure()
+		return approvals.Acknowledgment{}, approvalFailure(reply)
 	}
 	var ack struct {
 		ID       string `json:"auth_req_id"`
 		Expiry   int    `json:"expires_in"`
 		Interval int    `json:"interval"`
 	}
-	if json.Unmarshal(reply.body, &ack) != nil || ack.Expiry < 1 || ack.Expiry > 300 || ack.Interval < 5 || ack.Interval > 300 {
+	if json.Unmarshal(reply.body, &ack) != nil || ack.Expiry < approvals.MinLifetimeSeconds || ack.Expiry > approvals.MaxLifetimeSeconds || ack.Interval < approvals.InitialPollSeconds || ack.Interval > approvals.MaxLifetimeSeconds {
 		return approvals.Acknowledgment{}, approvals.ErrInvalidState
 	}
 	return approvals.Acknowledgment{AuthRequestID: ack.ID, ExpiresIn: time.Duration(ack.Expiry) * time.Second, Interval: time.Duration(ack.Interval) * time.Second}, nil
@@ -147,14 +156,19 @@ func (client *ApprovalClient) Poll(ctx context.Context, record approvals.Record)
 		return approvals.PollReply{}, err
 	}
 	if response.status != http.StatusOK {
-		return approvals.PollReply{Code: response.failure().Code}, nil
+		code := approvalOAuthCode(response)
+		var retry time.Duration
+		if code == "temporarily_unavailable" && response.status == http.StatusServiceUnavailable {
+			retry = approvals.RetryAfter(response.header.Get("Retry-After"), client.ApprovalNow())
+		}
+		return approvals.PollReply{Code: code, RetryAfter: retry}, nil
 	}
 	var reply struct {
 		tokenResponse
 		Refresh json.RawMessage `json:"refresh_token"`
 	}
 	if json.Unmarshal(response.body, &reply) != nil || reply.Refresh != nil || reply.TokenType != schemeDPoP ||
-		!strings.HasPrefix(reply.AccessToken, "isis_approval_") || reply.ExpiresIn < 1 || reply.ExpiresIn > 300 {
+		!strings.HasPrefix(reply.AccessToken, approvalTokenPrefix) || reply.ExpiresIn < approvals.MinLifetimeSeconds || reply.ExpiresIn > approvals.MaxLifetimeSeconds {
 		return approvals.PollReply{}, approvals.ErrInvalidState
 	}
 	if err := client.verifyApprovalToken(ctx, reply.IDToken, record); err != nil {
@@ -175,7 +189,7 @@ func (client *ApprovalClient) verifyApprovalToken(ctx context.Context, raw strin
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(payload, &claims) != nil || json.Unmarshal(payload, &fields) != nil ||
-		len(claims.Audience) != 1 || claims.Subject != record.Intent.Initiator.OwnerID || claims.ACR != "phr" ||
+		len(claims.Audience) != 1 || claims.Subject != record.Intent.Initiator.OwnerID || claims.ACR != approvalPasskeyACR ||
 		claims.AuthTime <= 0 || claims.Expiry == nil || !client.issuer.now().Before(claims.Expiry.Time()) {
 		return approvals.ErrInvalidState
 	}
@@ -185,7 +199,7 @@ func (client *ApprovalClient) verifyApprovalToken(ctx context.Context, raw strin
 		Decision string `json:"decision"`
 	}
 	if json.Unmarshal(fields[client.issuer.url+"/claims/action-approval"], &binding) != nil ||
-		binding.ID != record.AuthRequestID || binding.Digest != record.Digest || binding.Decision != "approved" {
+		binding.ID != record.AuthRequestID || binding.Digest != record.Digest || binding.Decision != approvalDecision {
 		return approvals.ErrInvalidState
 	}
 	return nil
@@ -201,14 +215,39 @@ func (client *ApprovalClient) Consume(ctx context.Context, record approvals.Reco
 		return approvals.Execution{}, err
 	}
 	if reply.status != http.StatusOK {
-		return approvals.Execution{}, reply.failure()
+		return approvals.Execution{}, approvalFailure(reply)
 	}
 	var decoded struct {
 		ID        string    `json:"execution_id"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	if json.Unmarshal(reply.body, &decoded) != nil || !client.issuer.now().Before(decoded.ExpiresAt) {
+	if json.Unmarshal(reply.body, &decoded) != nil || decoded.ExpiresAt.IsZero() {
 		return approvals.Execution{}, approvals.ErrInvalidState
 	}
+	if !client.ApprovalNow().Before(decoded.ExpiresAt) {
+		return approvals.Execution{}, &approvals.IssuerError{Code: "expired_token", HTTPStatus: http.StatusBadRequest}
+	}
 	return approvals.Execution{ID: decoded.ID, ExpiresAt: decoded.ExpiresAt}, nil
+}
+
+func approvalOAuthCode(reply endpointResponse) string {
+	code := reply.failure().Code
+	if code == "invalid_response" {
+		if challenge := ParseChallenge(reply.header); challenge != nil {
+			code = challenge.Code
+		}
+	}
+	return code
+}
+
+func approvalFailure(reply endpointResponse) error {
+	code := approvalOAuthCode(reply)
+	switch code {
+	case "approval_operation_conflict":
+		return approvals.ErrConflict
+	case "owner_required":
+		return approvals.ErrOwnerRequired
+	default:
+		return &approvals.IssuerError{Code: code, HTTPStatus: reply.status}
+	}
 }

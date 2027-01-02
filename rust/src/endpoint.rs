@@ -51,7 +51,9 @@ impl EndpointResponse {
     fn demands_nonce(&self) -> bool {
         self.status.as_u16() >= 400
             && self.headers.contains_key(DPOP_NONCE)
-            && self.failure().code == CODE_USE_DPOP_NONCE
+            && (self.failure().code == CODE_USE_DPOP_NONCE
+                || parse_challenge(&self.headers)
+                    .is_some_and(|challenge| challenge.code == CODE_USE_DPOP_NONCE))
     }
 
     /// The OAuth error the response carries. A response without an `error` member is reported as

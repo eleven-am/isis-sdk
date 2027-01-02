@@ -1,4 +1,5 @@
 import { ApprovalClient } from './approvals/client.js';
+import { ApprovalInvalidState } from './approvals/protocol.js';
 import { APPLICATION_ORIGIN_SCOPE, readApplicationOrigin } from './application-origin.js';
 import * as oauth from 'oauth4webapi';
 import type { CryptoKeyPair } from 'oauth4webapi';
@@ -157,7 +158,8 @@ export class ServiceClient {
 
   /** Creates an approval transport using this registered resource credential and persisted DPoP key. */
   async approvals(): Promise<ApprovalClient> {
-    if (!this.#dpop) throw new IsisError('isis approvals: a persistent DPoP key is required');
+    if (!this.#dpop)
+      throw new ApprovalInvalidState('isis approvals: a persistent DPoP key is required');
     return ApprovalClient.create(this.#issuer, this.#approvalAuth, this.#dpop);
   }
 

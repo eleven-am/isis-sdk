@@ -2,7 +2,7 @@ use std::future::Future;
 
 use serde::{Deserialize, Serialize};
 
-use super::ApprovalError;
+use super::{ApprovalError, protocol::epoch_ms};
 
 /// Agent-visible disposition. Pending can mean approval or execution is still in progress.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -22,24 +22,68 @@ pub enum Status {
     Unknown,
 }
 
-/// Durable operation position.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// Scheduling and handle for a pending CIBA poll.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct PollState {
+    /// Issuer-side handle, for backend use only.
+    pub auth_request_id: String,
+    /// Earliest next poll in epoch milliseconds.
+    pub poll_after_ms: u64,
+    /// Base CIBA interval in seconds.
+    pub interval_seconds: u32,
+}
+
+/// A status eligible for a finished record.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TerminalStatus {
+    /// Authority was denied.
+    Refused,
+    /// The deadline passed before starting.
+    Expired,
+    /// The effect completed.
+    Completed,
+    /// The effect definitively failed before any side effect.
+    FailedBeforeSideEffect,
+    /// Execution or a one-time response may have been lost.
+    Unknown,
+}
+
+impl From<TerminalStatus> for Status {
+    fn from(value: TerminalStatus) -> Self {
+        match value {
+            TerminalStatus::Refused => Self::Refused,
+            TerminalStatus::Expired => Self::Expired,
+            TerminalStatus::Completed => Self::Completed,
+            TerminalStatus::FailedBeforeSideEffect => Self::FailedBeforeSideEffect,
+            TerminalStatus::Unknown => Self::Unknown,
+        }
+    }
+}
+
+/// Durable operation phase and its data.
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
     /// Persisted before contacting the issuer.
     Draft,
     /// CIBA handle is waiting for its next poll.
-    Waiting,
+    Waiting(PollState),
     /// One worker owns a poll which could issue a token.
-    Polling,
+    Polling(PollState),
     /// Verified consume token is persisted.
-    Issued,
+    Issued(String),
     /// The exact execution fence is durable.
-    Ready,
+    Ready(Execution),
     /// The effect has or could have started.
-    Started,
+    Started(Execution),
     /// The terminal result is durable.
-    Finished,
+    Finished {
+        /// Disposition of the effect or approval.
+        status: TerminalStatus,
+        /// Optional app-safe result.
+        value: Option<Vec<u8>>,
+    },
 }
 
 /// The original verified grant, restricted to one issuer and registered resource client.
@@ -66,6 +110,16 @@ impl Binding {
             &self.assistant_id,
             &self.grant_id,
         ]
+    }
+}
+
+/// Grant binding verified by the approval client on a current gate request.
+pub struct VerifiedBinding(pub(crate) Binding);
+
+impl VerifiedBinding {
+    /// Return the original binding to place into a frozen intent.
+    pub fn binding(&self) -> &Binding {
+        &self.0
     }
 }
 
@@ -105,26 +159,10 @@ pub struct Record {
     pub intent: Intent,
     /// Original DPoP public thumbprint.
     pub proof_key_id: String,
-    /// Current durable stage.
+    /// Current durable stage and its state-specific data.
     pub stage: Stage,
-    /// Agent-visible status.
-    pub status: Status,
-    /// Issuer-side handle, for backend use only.
-    pub auth_request_id: Option<String>,
-    /// Verified consume token, for backend use only.
-    pub consume_token: Option<String>,
-    /// Issuer execution fence, if consumed.
-    pub execution_id: Option<String>,
     /// Estimated approval polling deadline in epoch milliseconds.
-    pub approval_expiry_ms: Option<u64>,
-    /// Earliest next poll in epoch milliseconds.
-    pub poll_after_ms: u64,
-    /// CIBA poll interval in seconds.
-    pub poll_interval: u32,
-    /// Exact issuer execution deadline in epoch milliseconds.
-    pub execution_expiry_ms: Option<u64>,
-    /// App result bytes, if present.
-    pub result: Option<Vec<u8>>,
+    pub approval_expiry_ms: u64,
 }
 
 /// Durable app store. Writes must commit before their futures resolve.
@@ -157,13 +195,18 @@ pub struct Acknowledgment {
 /// Poll disposition or a consume token with an independently verified CIBA identity response.
 pub enum PollReply {
     /// Issuer status code.
-    Code(String),
+    Code {
+        /// OAuth error code.
+        code: String,
+        /// Minimum retry delay requested by the issuer, in seconds.
+        retry_after_seconds: u64,
+    },
     /// Backend-only consume access token.
     Issued(String),
 }
 
 /// Issuer-side execution fence and exclusive deadline.
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Execution {
     /// Stable execution ID allocated by the issuer.
     pub id: String,
@@ -173,6 +216,10 @@ pub struct Execution {
 
 /// Confidential resource-client CIBA transport bound to one persistent DPoP key.
 pub trait Transport: Send + Sync {
+    /// Read the issuer-aligned clock in epoch milliseconds.
+    fn approval_now(&self) -> Result<u64, ApprovalError> {
+        epoch_ms(std::time::SystemTime::now())
+    }
     /// Public thumbprint of the key carried across retries and restarts.
     fn proof_key_id(&self) -> &str;
     /// Start or recover this approval with evidence verified for the request's original grant.
@@ -231,11 +278,9 @@ pub struct Outcome {
     pub request_id: String,
     /// Current disposition.
     pub status: Status,
-    /// Current stage, including execution waiting.
-    pub stage: Stage,
-    /// Polling deadline during the approval phase only.
+    /// Start deadline for a pending operation. An admitted effect may finish later.
     pub expires_at_ms: Option<u64>,
-    /// Suggested retry interval during the approval phase.
+    /// Suggested wait before collecting again.
     pub retry_after_seconds: Option<u64>,
     /// Safe app-provided result, when present.
     pub value: Option<Vec<u8>>,

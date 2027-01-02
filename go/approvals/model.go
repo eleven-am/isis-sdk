@@ -10,24 +10,37 @@ import (
 type Status string
 
 const (
-	Pending                Status = "pending"
-	Refused                Status = "refused"
-	Expired                Status = "expired"
-	Completed              Status = "completed"
+	// Pending awaits a decision or effect outcome.
+	Pending Status = "pending"
+	// Refused means authority was denied.
+	Refused Status = "refused"
+	// Expired means execution did not start before the deadline.
+	Expired Status = "expired"
+	// Completed means the effect completed.
+	Completed Status = "completed"
+	// FailedBeforeSideEffect means the effect definitively failed before any side effect.
 	FailedBeforeSideEffect Status = "failed_before_side_effect"
-	Unknown                Status = "unknown"
+	// Unknown means execution or a one-time response may have been lost.
+	Unknown Status = "unknown"
 )
 
 // Stage is the durable position of an intent.
 type Stage string
 
 const (
-	Draft    Stage = "draft"
-	Waiting  Stage = "waiting"
-	Polling  Stage = "polling"
-	Issued   Stage = "issued"
-	Ready    Stage = "ready"
-	Started  Stage = "started"
+	// Draft is saved before contacting the issuer.
+	Draft Stage = "draft"
+	// Waiting is scheduled for a CIBA poll.
+	Waiting Stage = "waiting"
+	// Polling is claimed by one polling worker.
+	Polling Stage = "polling"
+	// Issued has a verified consume token.
+	Issued Stage = "issued"
+	// Ready has a durable execution fence.
+	Ready Stage = "ready"
+	// Started may already have started an effect.
+	Started Stage = "started"
+	// Finished has a terminal disposition.
 	Finished Stage = "finished"
 )
 
@@ -36,18 +49,29 @@ var (
 	ErrConflict = errors.New("isis approvals: operation conflict")
 	// ErrUnavailable indicates an unknown request or a different verified initiator.
 	ErrUnavailable = errors.New("isis approvals: request unavailable")
+	// ErrOwnerRequired indicates the verified caller has no approval evidence.
+	ErrOwnerRequired = errors.New("isis approvals: owner required")
 	// ErrInvalidState indicates invalid storage or issuer state.
 	ErrInvalidState = errors.New("isis approvals: invalid state")
 )
 
 // Binding identifies a verified original grant at one registered resource.
 type Binding struct {
-	Issuer, ResourceClientID, OwnerID, AssistantID, GrantID string
+	// Issuer is the original token issuer.
+	Issuer string
+	// ResourceClientID is the confidential resource API client.
+	ResourceClientID string
+	// OwnerID is the human subject.
+	OwnerID string
+	// AssistantID is the acting assistant OAuth client.
+	AssistantID string
+	// GrantID identifies the original resource grant.
+	GrantID string
 }
 
 func (binding Binding) valid() bool {
 	for _, part := range []string{binding.Issuer, binding.ResourceClientID, binding.OwnerID, binding.AssistantID, binding.GrantID} {
-		if len(part) == 0 || len(part) > 2048 {
+		if len(part) == 0 || len(part) > maxBindingBytes {
 			return false
 		}
 	}
@@ -65,16 +89,80 @@ type Intent struct {
 // Record persists isolated backend state. Store implementations must protect it as sensitive and
 // isolate read snapshots from callers. Version is the optimistic-lock revision, not the action version.
 type Record struct {
-	RequestID, OperationKey                              string
-	Version                                              uint64
-	ActionType, ActionVersion, Digest                    string
-	Intent                                               Intent
-	Stage                                                Stage
-	Status                                               Status
-	AuthRequestID, ConsumeToken, ProofKeyID, ExecutionID string
-	ApprovalExpiry, PollAfter, ExecutionExpiry           time.Time
-	PollInterval                                         time.Duration
-	Result                                               []byte
+	// RequestID is the app-generated opaque identifier.
+	RequestID string
+	// OperationKey deduplicates one operation under the original grant and action.
+	OperationKey string
+	// Version is the optimistic-lock revision.
+	Version uint64
+	// ActionType identifies the registered action.
+	ActionType string
+	// ActionVersion identifies the argument encoding and implementation version.
+	ActionVersion string
+	// Digest commits to the frozen, normalized arguments.
+	Digest string
+	// Intent contains the arguments, display text and original grant identity.
+	Intent Intent
+	// Stage determines which state-specific fields are meaningful.
+	Stage Stage
+	// Terminal is populated only at Finished.
+	Terminal *TerminalResult
+	// AuthRequestID is the backend-only CIBA handle.
+	AuthRequestID string
+	// ConsumeToken authorizes a single online consume.
+	ConsumeToken string
+	// ProofKeyID is the persistent DPoP key's public thumbprint.
+	ProofKeyID string
+	// Execution is the issuer's fence and deadline, present at Ready and Started.
+	Execution *Execution
+	// ApprovalExpiry is the estimated poll deadline for an unconsumed intent.
+	ApprovalExpiry time.Time
+	// PollAfter is the earliest time the worker may poll again.
+	PollAfter time.Time
+	// PollInterval is the base CIBA poll interval.
+	PollInterval time.Duration
+}
+
+// TerminalResult exists only for a finished record.
+type TerminalResult struct {
+	Status Status
+	Value  []byte
+}
+
+func (record Record) validate() error {
+	unconsumed := record.Terminal == nil && record.Execution == nil && !record.ApprovalExpiry.IsZero()
+	switch record.Stage {
+	case Draft:
+		if unconsumed && record.AuthRequestID == "" && record.ConsumeToken == "" {
+			return nil
+		}
+	case Waiting, Polling:
+		if unconsumed && uuidShape.MatchString(record.AuthRequestID) && record.ConsumeToken == "" && !record.PollAfter.IsZero() {
+			return nil
+		}
+	case Issued:
+		if unconsumed && record.ConsumeToken != "" {
+			return nil
+		}
+	case Ready, Started:
+		if record.Terminal == nil && record.Execution != nil && uuidShape.MatchString(record.Execution.ID) && !record.Execution.ExpiresAt.IsZero() {
+			return nil
+		}
+	case Finished:
+		if record.Terminal != nil && terminal(record.Terminal.Status) && record.Execution == nil {
+			return nil
+		}
+	}
+	return ErrInvalidState
+}
+
+func terminal(status Status) bool {
+	switch status {
+	case Refused, Expired, Completed, FailedBeforeSideEffect, Unknown:
+		return true
+	default:
+		return false
+	}
 }
 
 // Store inserts a draft by its unique operation key, returns a snapshot by request ID, and
@@ -98,6 +186,7 @@ type Acknowledgment struct {
 type PollReply struct {
 	Code         string
 	ConsumeToken string
+	RetryAfter   time.Duration
 }
 
 // Execution is the issuer's consumed approval and exact deadline.
@@ -130,7 +219,6 @@ type Outcome struct {
 	Status            Status     `json:"status"`
 	RequestID         string     `json:"request_id"`
 	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
-	RetryAfterSeconds int        `json:"retry_after_seconds,omitempty"`
-	Stage             Stage      `json:"stage"`
+	RetryAfterSeconds *int       `json:"retry_after_seconds,omitempty"`
 	Value             []byte     `json:"value,omitempty"`
 }

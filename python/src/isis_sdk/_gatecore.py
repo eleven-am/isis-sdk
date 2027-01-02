@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from weakref import WeakValueDictionary
 
 from isis_sdk._decode import DecodedClaims, caller_from, decode_claims
 from isis_sdk._effects import Remember, Steps
@@ -113,8 +114,16 @@ def _verify_assertion(core: GateCore, request: IncomingRequest, assertion: str) 
     _check_binding(core, decoded, request)
     yield from _remember_assertion(core, decoded, expires_at)
     caller = gate_confirmation(caller_from(decoded, expires_at, None))
-    object.__setattr__(caller, "_isis_gate_verified", True)
+    _isis_callers[id(caller)] = caller
     return caller
+
+
+_isis_callers: WeakValueDictionary[int, Caller] = WeakValueDictionary()
+
+
+def is_verified_approval_caller(caller: Caller) -> bool:
+    """Check that the Isis gate authenticated this exact caller object."""
+    return _isis_callers.get(id(caller)) is caller
 
 
 def _check_binding(core: GateCore, decoded: DecodedClaims, request: IncomingRequest) -> None:

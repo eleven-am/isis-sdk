@@ -144,16 +144,19 @@ func TestApprovalGuardAgainstLocalIssuer(t *testing.T) {
 	}
 
 	outcome, err := call("open_profile")
-	if err != nil || outcome.Status != approvals.Pending || effects != 0 {
+	if err != nil || outcome.Status != approvals.Pending || outcome.ExpiresAt == nil || outcome.RetryAfterSeconds == nil || effects != 0 {
 		t.Fatalf("submit synthetic tool: status %s, error %v", outcome.Status, err)
 	}
 	requestID = outcome.RequestID
 	fixtureCall(t, fixture.Transport+"/fixture/approve")
-	time.Sleep(time.Duration(outcome.RetryAfterSeconds+1) * time.Second)
+	time.Sleep(time.Duration(*outcome.RetryAfterSeconds+1) * time.Second)
 	for _, stage := range []approvals.Stage{approvals.Issued, approvals.Ready} {
-		outcome, err = guard.Step(t.Context(), requestID)
-		if err != nil || outcome.Stage != stage {
-			t.Fatalf("worker stage %s: got %s, error %v", stage, outcome.Stage, err)
+		if _, err = guard.Step(t.Context(), requestID); err != nil {
+			t.Fatal(err)
+		}
+		row, err := (fixtureIntentStore{db}).load()
+		if err != nil || row.Stage != stage {
+			t.Fatalf("worker stage %s: got %s, error %v", stage, row.Stage, err)
 		}
 	}
 	guard, err = approvals.NewGuard(config, effect)

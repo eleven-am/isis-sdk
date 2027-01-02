@@ -72,6 +72,46 @@
       "interval": 5,
       "next_interval": 5,
       "status": "unknown"
+    },
+    {
+      "response": "temporarily_unavailable",
+      "interval": 5,
+      "next_interval": 5,
+      "status": "pending",
+      "retry_after_seconds": 21,
+      "next_delay_seconds": 21
+    }
+  ],
+  "consume": [
+    {
+      "response": "invalid_token",
+      "http_status": 401,
+      "status": "refused"
+    },
+    {
+      "response": "invalid_grant",
+      "http_status": 400,
+      "status": "refused"
+    },
+    {
+      "response": "access_denied",
+      "http_status": 403,
+      "status": "refused"
+    },
+    {
+      "response": "expired_token",
+      "http_status": 400,
+      "status": "expired"
+    },
+    {
+      "response": "invalid_request",
+      "http_status": 400,
+      "status": "unknown"
+    },
+    {
+      "response": "server_error",
+      "http_status": 503,
+      "status": "pending"
     }
   ]
 }

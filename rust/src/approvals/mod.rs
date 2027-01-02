@@ -3,12 +3,13 @@
 mod digest;
 mod guard;
 mod model;
+pub(crate) mod protocol;
 
-pub use digest::{action_digest, live, poll_disposition};
+pub use digest::action_digest;
 pub use guard::{Guard, GuardConfig};
 pub use model::{
-    Acknowledgment, Binding, Effect, EffectResult, Execution, Intent, Outcome, PollReply, Record,
-    Stage, Status, Store, Transport,
+    Acknowledgment, Binding, Effect, EffectResult, Execution, Intent, Outcome, PollReply,
+    PollState, Record, Stage, Status, Store, TerminalStatus, Transport, VerifiedBinding,
 };
 
 /// An approval lifecycle or transport operation failed.
@@ -16,7 +17,19 @@ pub use model::{
 pub enum ApprovalError {
     /// The issuer, app, or stored intent supplied malformed state.
     #[error("invalid approval state")]
-    Invalid,
+    InvalidState,
+    /// A time source could not supply a valid epoch timestamp.
+    #[error("approval clock unavailable")]
+    Clock,
+    /// The caller has no original human approval evidence.
+    #[error("approval owner required")]
+    OwnerRequired,
+    /// Local configuration prevented the request from being sent.
+    #[error("approval request could not be prepared")]
+    Local,
+    /// A transport failure left the response unknown.
+    #[error("approval transport unavailable")]
+    Transport,
     /// An operation ID was reused for different content or a different proof key.
     #[error("approval operation conflict")]
     Conflict,
@@ -27,8 +40,13 @@ pub enum ApprovalError {
     #[error("approval storage unavailable")]
     Storage,
     /// The request could not be completed with the issuer.
-    #[error("approval issuer request failed")]
-    Issuer,
+    #[error("approval issuer returned {code} ({http_status})")]
+    Issuer {
+        /// OAuth error code.
+        code: String,
+        /// HTTP status of the response.
+        http_status: u16,
+    },
 }
 
 #[cfg(test)]

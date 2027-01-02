@@ -6,22 +6,28 @@ use time::format_description::well_known::Rfc3339;
 
 use super::ServiceClient;
 use crate::Caller;
-use crate::approvals::{
-    Acknowledgment, ApprovalError, Binding, Execution, PollReply, Record, Transport,
+use crate::approvals::protocol::{
+    APPROVED_DECISION, LIFETIME_SECONDS, MIN_LIFETIME_SECONDS, PASSKEY_ACR, TOKEN_PATH,
+    TOKEN_PREFIX, epoch_ms, issuer_failure, retry_after,
 };
+use crate::approvals::{
+    Acknowledgment, ApprovalError, Binding, Execution, PollReply, Record, Stage, Transport,
+    VerifiedBinding,
+};
+use crate::challenge::parse_challenge;
 use crate::endpoint::{Endpoint, EndpointResponse};
+use crate::error::Error;
 use crate::issuer::Issuer;
 use crate::token::TypedVerifier;
 
 const START_PATH: &str = "/oauth2/backchannel-authentication";
-const POLL_PATH: &str = "/oauth2/token";
 const CONSUME_PATH: &str = "/oauth2/approvals/consume";
 const CIBA_GRANT: &str = "urn:openid:params:grant-type:ciba";
 
 /// Verified original grant and short-lived evidence from a signed gate assertion.
 pub struct ApprovalGrant {
     /// Stable grant identity for request and collect authorization.
-    pub binding: Binding,
+    pub binding: VerifiedBinding,
     /// Short-lived original-call evidence, for the issuer request only.
     pub evidence: String,
 }
@@ -42,7 +48,7 @@ impl ServiceClient {
         let issuer = &self.issuer;
         let root = issuer.url().trim_end_matches('/');
         let start = format!("{root}{START_PATH}");
-        let token = format!("{root}{POLL_PATH}");
+        let token = format!("{root}{TOKEN_PATH}");
         let consume = format!("{root}{CONSUME_PATH}");
         let metadata = issuer.metadata();
         if issuer.profile().is_standard()
@@ -53,14 +59,14 @@ impl ServiceClient {
                 .iter()
                 .any(|mode| mode == "poll")
         {
-            return Err(ApprovalError::Invalid);
+            return Err(ApprovalError::InvalidState);
         }
         let proof_key_id = self
             .prover
             .as_ref()
-            .ok_or(ApprovalError::Invalid)?
+            .ok_or(ApprovalError::InvalidState)?
             .thumbprint()
-            .map_err(|_| ApprovalError::Invalid)?;
+            .map_err(|_| ApprovalError::InvalidState)?;
         Ok(ApprovalClient {
             issuer: issuer.clone(),
             client_id: self.endpoint.client_id().to_owned(),
@@ -76,16 +82,22 @@ impl ApprovalClient {
     /// Obtain the original grant only from a successfully verified Isis gate request.
     pub async fn grant(&self, caller: &Caller) -> Result<ApprovalGrant, ApprovalError> {
         let outer = caller.raw_claims();
-        if !caller.isis_gate_verified || member(outer, "iss")? != self.issuer.url() {
+        if !caller.isis_gate_verified
+            || outer.get("iss").and_then(Value::as_str) != Some(self.issuer.url())
+        {
             return Err(ApprovalError::Unavailable);
         }
-        let evidence = member(outer, "approval_evidence")?;
-        let binding = self.binding(evidence).await?;
-        if member(outer, "sub")? != binding.owner_id {
+        let evidence =
+            member(outer, "approval_evidence").map_err(|_| ApprovalError::OwnerRequired)?;
+        let binding = self
+            .binding(evidence)
+            .await
+            .map_err(|_| ApprovalError::Unavailable)?;
+        if outer.get("sub").and_then(Value::as_str) != Some(binding.owner_id.as_str()) {
             return Err(ApprovalError::Unavailable);
         }
         Ok(ApprovalGrant {
-            binding,
+            binding: VerifiedBinding(binding),
             evidence: evidence.to_owned(),
         })
     }
@@ -110,7 +122,7 @@ impl ApprovalClient {
         let claims = verifier
             .verify(token)
             .await
-            .map_err(|_| ApprovalError::Invalid)?;
+            .map_err(|_| ApprovalError::InvalidState)?;
         if claims
             .get("exp")
             .and_then(Value::as_f64)
@@ -120,7 +132,7 @@ impl ApprovalClient {
                 .and_then(Value::as_array)
                 .is_some_and(|audience| audience.len() != 1)
         {
-            return Err(ApprovalError::Invalid);
+            return Err(ApprovalError::InvalidState);
         }
         Ok(claims)
     }
@@ -145,24 +157,27 @@ impl ApprovalClient {
         let approval = id
             .get(&format!("{}/claims/action-approval", self.issuer.url()))
             .and_then(Value::as_object)
-            .ok_or(ApprovalError::Invalid)?;
+            .ok_or(ApprovalError::InvalidState)?;
         if member(&id, "sub")? != record.intent.initiator.owner_id
-            || member(&id, "acr")? != "phr"
+            || member(&id, "acr")? != PASSKEY_ACR
             || id
                 .get("auth_time")
                 .and_then(Value::as_i64)
                 .is_none_or(|time| time <= 0)
             || member(approval, "request_id")? != handle
             || member(approval, "action_digest")? != record.digest
-            || member(approval, "decision")? != "approved"
+            || member(approval, "decision")? != APPROVED_DECISION
         {
-            return Err(ApprovalError::Invalid);
+            return Err(ApprovalError::InvalidState);
         }
         Ok(())
     }
 }
 
 impl Transport for ApprovalClient {
+    fn approval_now(&self) -> Result<u64, ApprovalError> {
+        epoch_ms(self.issuer.now())
+    }
     fn proof_key_id(&self) -> &str {
         &self.proof_key_id
     }
@@ -202,7 +217,7 @@ impl Transport for ApprovalClient {
                 .into(),
             )
             .await
-            .map_err(|_| ApprovalError::Issuer)?;
+            .map_err(endpoint_error)?;
         let ack: Ack = success(&response)?;
         Ok(Acknowledgment {
             auth_request_id: ack.auth_req_id,
@@ -213,10 +228,10 @@ impl Transport for ApprovalClient {
 
     async fn poll(&self, record: &Record) -> Result<PollReply, ApprovalError> {
         self.check(record)?;
-        let handle = record
-            .auth_request_id
-            .as_deref()
-            .ok_or(ApprovalError::Invalid)?;
+        let Stage::Polling(poll) = &record.stage else {
+            return Err(ApprovalError::Local);
+        };
+        let handle = poll.auth_request_id.as_str();
         let reply = self
             .token
             .post(
@@ -227,17 +242,39 @@ impl Transport for ApprovalClient {
                 .into(),
             )
             .await
-            .map_err(|_| ApprovalError::Issuer)?;
+            .map_err(endpoint_error)?;
         if reply.status != StatusCode::OK {
-            return Ok(PollReply::Code(reply.failure().code));
+            let code = oauth_code(&reply);
+            let retry_after_seconds = if reply.status == StatusCode::SERVICE_UNAVAILABLE
+                && code == "temporarily_unavailable"
+            {
+                reply
+                    .headers
+                    .get(http::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .map_or(0, |value| retry_after(value, self.issuer.now()))
+            } else {
+                0
+            };
+            return Ok(PollReply::Code {
+                code,
+                retry_after_seconds,
+            });
         }
         let fields: Map<String, Value> = success(&reply)?;
         let consume = member(&fields, "access_token")?;
-        if !consume.starts_with("isis_approval_")
+        if !consume.starts_with(TOKEN_PREFIX)
+            || fields
+                .get("expires_in")
+                .and_then(Value::as_u64)
+                .is_none_or(|value| {
+                    !(u64::from(MIN_LIFETIME_SECONDS)..=u64::from(LIFETIME_SECONDS))
+                        .contains(&value)
+                })
             || fields.contains_key("refresh_token")
             || member(&fields, "token_type")? != "DPoP"
         {
-            return Err(ApprovalError::Invalid);
+            return Err(ApprovalError::InvalidState);
         }
         self.check_decision(member(&fields, "id_token")?, record, handle)
             .await?;
@@ -246,10 +283,9 @@ impl Transport for ApprovalClient {
 
     async fn consume(&self, record: &Record) -> Result<Execution, ApprovalError> {
         self.check(record)?;
-        let token = record
-            .consume_token
-            .as_deref()
-            .ok_or(ApprovalError::Invalid)?;
+        let Stage::Issued(token) = &record.stage else {
+            return Err(ApprovalError::Local);
+        };
         let reply = self
             .consume
             .post_bound(
@@ -264,12 +300,15 @@ impl Transport for ApprovalClient {
                 token,
             )
             .await
-            .map_err(|_| ApprovalError::Issuer)?;
+            .map_err(endpoint_error)?;
         let result: Consumed = success(&reply)?;
         let expiry = OffsetDateTime::parse(&result.expires_at, &Rfc3339)
-            .map_err(|_| ApprovalError::Invalid)?;
+            .map_err(|_| ApprovalError::InvalidState)?;
         let expires_at_ms = u64::try_from(expiry.unix_timestamp_nanos() / 1_000_000)
-            .map_err(|_| ApprovalError::Invalid)?;
+            .map_err(|_| ApprovalError::InvalidState)?;
+        if expires_at_ms <= self.approval_now()? {
+            return Err(issuer_failure("expired_token", 400));
+        }
         Ok(Execution {
             id: result.execution_id,
             expires_at_ms,
@@ -295,14 +334,33 @@ fn member<'a>(claims: &'a Map<String, Value>, name: &str) -> Result<&'a str, App
         .get(name)
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
-        .ok_or(ApprovalError::Invalid)
+        .ok_or(ApprovalError::InvalidState)
 }
 
 fn success<T: serde::de::DeserializeOwned>(
     response: &EndpointResponse,
 ) -> Result<T, ApprovalError> {
     if response.status != StatusCode::OK {
-        return Err(ApprovalError::Issuer);
+        return Err(issuer_failure(
+            &oauth_code(response),
+            response.status.as_u16(),
+        ));
     }
-    serde_json::from_slice(&response.body).map_err(|_| ApprovalError::Invalid)
+    serde_json::from_slice(&response.body).map_err(|_| ApprovalError::InvalidState)
+}
+
+fn endpoint_error(error: Error) -> ApprovalError {
+    if matches!(error, Error::Http(_)) {
+        ApprovalError::Transport
+    } else {
+        ApprovalError::Local
+    }
+}
+
+fn oauth_code(response: &EndpointResponse) -> String {
+    let code = response.failure().code;
+    if code == "invalid_response" {
+        return parse_challenge(&response.headers).map_or(code, |challenge| challenge.code);
+    }
+    code
 }

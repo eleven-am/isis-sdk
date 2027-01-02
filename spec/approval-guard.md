@@ -30,15 +30,21 @@ type and version, an intent store, and the function that performs the action.
    short fallback text. Never include the CIBA handle or OAuth artifacts.
    The collect tool verifies a new gated request, passes the same original
    grant binding to `Outcome`, and returns the status or safe result.
-   Missing or foreign requests are unavailable. A started effect may still be
-   pending after the deadline, with no expiry on its completion.
+   Pass only the binding returned for the current gate-verified request. Never
+   read a binding from tool arguments. Missing or foreign requests are
+   unavailable. Pending returns the start deadline and retry interval even
+   after the effect starts. The deadline does not limit completion after start.
 4. Schedule the worker independently of agent traffic. Call `Step` promptly
    at the saved CIBA poll time, and again for issued and ready rows. Honor the
-   recorded interval and `slow_down`. The worker consumes with the same
+   recorded interval and `slow_down`. A 503 `temporarily_unavailable` keeps
+   the approval pending. Honor the longer of Retry-After and the base interval.
+   The worker consumes with the same
    operation UUID on a retry and persists the resulting execution ID and
    issuer deadline. A lost successful poll has no second token response,
    so recover it as unknown. A consume retry can recover the same execution
-   ID before the deadline. The worker starts an effect strictly before the
+   ID before the deadline. Definitive consume refusals settle the intent.
+   Transport and 5xx failures can retry with the original operation nonce.
+   The worker starts an effect strictly before the
    issuer deadline and rechecks the application's own eligibility before
    performing the effect. Synchronize worker clocks to the issuer.
 5. The store must uniquely insert by operation key, return isolated
@@ -47,6 +53,7 @@ type and version, an intent store, and the function that performs the action.
    its fence. A worker lost during an ambiguous poll or effect may be
    recovered using `RecoverLost` with that exact revision only after the
    original worker is stopped or fenced. This finishes as `unknown`.
+   Report worker errors through the application’s protected diagnostics.
    An app-local transaction or downstream idempotency is needed to recover an
    effect by ID. The SDK provides at-most-once callback admission.
 
@@ -66,6 +73,6 @@ SHA-256, encoded as unpadded base64url. Bump the action version when
 normalization or effect semantics change.
 
 [Approval Guard vectors](vectors/v1/approval_guard.json) cover byte framing,
-the exclusive deadline and CIBA status and backoff mappings. The approximate
+the exclusive deadline, CIBA status and backoff mappings, and consume dispositions. The approximate
 expiry from the initiation response is for poll scheduling. The absolute
 `expires_at` from consume governs execution admission without grace.

@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { ApprovalGuard, actionApprovalDigest } from '../src/index.js';
+import {
+  ApprovalGuard,
+  ApprovalIssuerError,
+  ApprovalOwnerRequired,
+  ApprovalUnavailable,
+  actionApprovalDigest,
+} from '../src/index.js';
 import type {
   ApprovalBinding,
   ApprovalRecord,
@@ -14,7 +20,15 @@ const vectors = JSON.parse(
 ) as {
   digests: { action: string; version: string; arguments: string; digest: string }[];
   deadlines: { now_ms: number; deadline_ms: number; live: boolean }[];
-  poll: { response: string; interval: number; next_interval: number; status: string }[];
+  poll: {
+    response: string;
+    interval: number;
+    next_interval: number;
+    status: string;
+    retry_after_seconds?: number;
+    next_delay_seconds?: number;
+  }[];
+  consume: { response: string; http_status: number; status: string }[];
 };
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -31,10 +45,10 @@ describe('Approval Guard vectors', () => {
   });
 
   it.each(vectors.poll)('handles CIBA disposition $response', (vector) => {
-    expect(approvalPollDisposition(vector.response, vector.interval)).toEqual([
-      vector.status,
-      vector.next_interval,
-    ]);
+    expect(approvalPollDisposition(vector.response, vector.interval)).toEqual({
+      status: vector.status,
+      intervalSeconds: vector.next_interval,
+    });
   });
 });
 
@@ -47,7 +61,7 @@ class LocalStore implements ApprovalStore {
     );
     if (current) return Promise.resolve(structuredClone(current));
     this.#rows.set(record.requestId, structuredClone(record));
-    return Promise.resolve(record);
+    return Promise.resolve(structuredClone(record));
   }
 
   read(id: string): Promise<ApprovalRecord | undefined> {
@@ -113,12 +127,181 @@ it('deduplicates requests, resumes a consumed intent and starts an effect at mos
   expect((await guard.outcome(first.requestId, initiator)).status).toBe('pending');
   expect(effect).not.toHaveBeenCalled();
   time += 5_000;
-  expect((await guard.step(first.requestId)).stage).toBe('issued');
-  expect((await guard.step(first.requestId)).stage).toBe('ready');
+  await guard.step(first.requestId);
+  expect((await store.read(first.requestId))?.stage).toBe('issued');
+  await guard.step(first.requestId);
+  expect((await store.read(first.requestId))?.stage).toBe('ready');
   const restarted = new ApprovalGuard(options, effect);
   await Promise.all([guard.step(first.requestId), restarted.step(first.requestId)]);
   expect(effect).toHaveBeenCalledOnce();
   expect(await restarted.outcome(first.requestId, initiator)).toMatchObject({
     status: 'completed',
   });
+});
+
+const operation = 'a0d3a443-515c-4c64-bc97-40adb02c1044';
+const authRequestId = 'b0d3a443-515c-4c64-bc97-40adb02c1044';
+const execution = { id: 'c0d3a443-515c-4c64-bc97-40adb02c1044', expiresAtMs: 301000 };
+
+function scenario(overrides: Partial<ApprovalTransport> = {}) {
+  const store = new LocalStore();
+  const clock = { now: 1000 };
+  const effect = vi.fn(() => Promise.resolve({ status: 'completed' } as const));
+  const guard = new ApprovalGuard(
+    {
+      actionType: 'profile.open',
+      version: '1',
+      store,
+      now: () => clock.now,
+      issuer: {
+        proofKeyId: 'fixture-key',
+        request: () => Promise.resolve({ authRequestId, expiresIn: 300, interval: 5 }),
+        poll: () => Promise.resolve({ consumeToken: 'fixture' }),
+        consume: () => Promise.resolve(execution),
+        ...overrides,
+      },
+    },
+    effect,
+  );
+  const intent = {
+    initiator,
+    operationId: operation,
+    what: 'Open Shopping',
+    why: 'Read one receipt',
+    arguments: bytes('shopping'),
+  };
+  return {
+    guard,
+    store,
+    clock,
+    effect,
+    intent,
+    begin: async () => {
+      const pending = await guard.request(intent, 'fixture-evidence');
+      clock.now += 5000;
+      return pending.requestId;
+    },
+  };
+}
+
+it.each(vectors.consume)('classifies consume refusal $response', async (vector) => {
+  const { guard, begin, effect } = scenario({
+    consume: () => Promise.reject(new ApprovalIssuerError(vector.response, vector.http_status)),
+  });
+  const id = await begin();
+  await guard.step(id);
+  if (vector.status === 'pending')
+    await expect(guard.step(id)).rejects.toBeInstanceOf(ApprovalIssuerError);
+  else await guard.step(id);
+  expect((await guard.outcome(id, initiator)).status).toBe(vector.status);
+  expect(effect).not.toHaveBeenCalled();
+});
+
+it.each([
+  { code: 'access_denied', status: 'refused' },
+  { code: 'expired_token', status: 'expired' },
+  { code: 'invalid_grant', status: 'unknown' },
+])('finishes a $code poll as $status', async ({ code, status }) => {
+  const { guard, begin, effect } = scenario({ poll: () => Promise.resolve({ code }) });
+  expect((await guard.step(await begin())).status).toBe(status);
+  expect(effect).not.toHaveBeenCalled();
+});
+
+it.each([
+  { code: 'slow_down', interval: 10, retry: 0, delay: 10 },
+  ...vectors.poll.flatMap((vector) =>
+    vector.next_delay_seconds === undefined
+      ? []
+      : [
+          {
+            code: vector.response,
+            interval: vector.next_interval,
+            retry: vector.retry_after_seconds ?? 0,
+            delay: vector.next_delay_seconds,
+          },
+        ],
+  ),
+])('keeps waiting and stores the $code backoff', async ({ code, interval, retry, delay }) => {
+  const { guard, store, clock, begin } = scenario({
+    poll: () => Promise.resolve({ code, retryAfterSeconds: retry }),
+  });
+  const id = await begin();
+  expect(await guard.step(id)).toMatchObject({ status: 'pending', retryAfterSeconds: delay });
+  expect(await store.read(id)).toMatchObject({
+    stage: 'waiting',
+    pollIntervalSeconds: interval,
+    pollAfterMs: clock.now + delay * 1000,
+  });
+});
+
+it.each([301000, 301001])('refuses to start at %s', async (now) => {
+  const { guard, begin, clock, effect } = scenario();
+  const id = await begin();
+  await guard.step(id);
+  expect(await guard.step(id)).toMatchObject({
+    status: 'pending',
+    expiresAtMs: execution.expiresAtMs,
+    retryAfterSeconds: 5,
+  });
+  clock.now = now;
+  expect(await guard.step(id)).toMatchObject({ status: 'expired' });
+  expect(effect).not.toHaveBeenCalled();
+});
+
+it('reports a lost poll cause and persists unknown', async () => {
+  const cause = new TypeError('synthetic response loss');
+  const { guard, begin } = scenario({ poll: () => Promise.reject(cause) });
+  const id = await begin();
+  await expect(guard.step(id)).rejects.toBe(cause);
+  expect(await guard.outcome(id, initiator)).toMatchObject({ status: 'unknown' });
+});
+
+it('retries consume for the same operation and preserves the recovered execution', async () => {
+  const seen: string[] = [];
+  const { guard, store, begin } = scenario({
+    consume: (row) => {
+      seen.push(row.intent.operationId);
+      return seen.length === 1
+        ? Promise.reject(new TypeError('synthetic response loss'))
+        : Promise.resolve(execution);
+    },
+  });
+  const id = await begin();
+  await guard.step(id);
+  await expect(guard.step(id)).rejects.toThrow('synthetic response loss');
+  await guard.step(id);
+  expect(seen).toEqual([operation, operation]);
+  expect(await store.read(id)).toMatchObject({ stage: 'ready', execution });
+});
+
+it('recovers a fenced poll from only its current revision', async () => {
+  const { guard, begin, store, effect } = scenario();
+  const id = await begin();
+  const row = await store.read(id);
+  if (row?.stage !== 'waiting') throw new Error('test must have a waiting row');
+  await store.compareAndSwap(row.revision, {
+    ...row,
+    revision: row.revision + 1,
+    stage: 'polling',
+  });
+  await expect(guard.recoverLost(id, row.revision)).rejects.toBeInstanceOf(ApprovalUnavailable);
+  expect(await guard.recoverLost(id, row.revision + 1)).toMatchObject({ status: 'unknown' });
+  expect(effect).not.toHaveBeenCalled();
+});
+
+it('returns unavailable for a missing ID and owner required for absent evidence', async () => {
+  const { guard, intent } = scenario();
+  await expect(guard.outcome('missing', initiator)).rejects.toBeInstanceOf(ApprovalUnavailable);
+  await expect(guard.request(intent, '')).rejects.toBeInstanceOf(ApprovalOwnerRequired);
+});
+
+it('finishes an invalid effect result as unknown', async () => {
+  const { guard, begin, effect } = scenario();
+  const malformed = JSON.parse('{"status":"pending"}') as Awaited<ReturnType<typeof effect>>;
+  effect.mockResolvedValue(malformed);
+  const id = await begin();
+  await guard.step(id);
+  await guard.step(id);
+  await expect(guard.step(id)).rejects.toThrow('invalid effect result');
+  expect(await guard.outcome(id, initiator)).toMatchObject({ status: 'unknown' });
 });

@@ -39,17 +39,17 @@ func framedDigest(domain string, values ...[]byte) string {
 }
 
 func validDisplay(value string) bool {
-	return utf8.ValidString(value) && value != "" && utf8.RuneCountInString(value) <= 1000
+	return utf8.ValidString(value) && value != "" && utf8.RuneCountInString(value) <= maxDisplayRunes
 }
 
 func live(deadline, now time.Time) bool { return !deadline.IsZero() && now.Before(deadline) }
 
 func pollDisposition(code string, interval time.Duration) (Status, time.Duration) {
 	switch code {
-	case "authorization_pending":
+	case "authorization_pending", "temporarily_unavailable":
 		return Pending, interval
 	case "slow_down":
-		return Pending, min(interval+5*time.Second, 300*time.Second)
+		return Pending, min(interval+InitialPollSeconds*time.Second, MaxLifetimeSeconds*time.Second)
 	case "access_denied":
 		return Refused, interval
 	case "expired_token":

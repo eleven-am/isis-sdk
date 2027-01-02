@@ -20,6 +20,14 @@ from isis_sdk.approval_model import (
     ApprovalStore,
     ApprovalTransport,
 )
+from isis_sdk.approval_protocol import (
+    ApprovalConflict,
+    ApprovalError,
+    ApprovalInvalidState,
+    ApprovalIssuerError,
+    ApprovalOwnerRequired,
+    ApprovalUnavailable,
+)
 from isis_sdk.approvals import ApprovalGuard, ApprovalGuardOptions, action_approval_digest
 from isis_sdk.caller import Caller, Credential, Person, Service, SubjectKind
 from isis_sdk.errors import (
@@ -67,21 +75,27 @@ __all__ = [
     "ApprovalAcknowledgment",
     "ApprovalBinding",
     "ApprovalClient",
+    "ApprovalConflict",
     "ApprovalEffect",
     "ApprovalEffectResult",
+    "ApprovalError",
     "ApprovalExecution",
     "ApprovalGrant",
     "ApprovalGuard",
     "ApprovalGuardOptions",
     "ApprovalIntent",
+    "ApprovalInvalidState",
     "ApprovalIssued",
+    "ApprovalIssuerError",
     "ApprovalOutcome",
+    "ApprovalOwnerRequired",
     "ApprovalPollStatus",
     "ApprovalRecord",
     "ApprovalStage",
     "ApprovalStatus",
     "ApprovalStore",
     "ApprovalTransport",
+    "ApprovalUnavailable",
     "AsyncPostForm",
     "AsyncReplayStore",
     "AudienceError",

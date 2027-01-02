@@ -4,8 +4,9 @@ import {
   approvalLive,
   approvalPollDisposition,
   framedApprovalDigest,
+  validActionVersion,
 } from './digest.js';
-import { approvalBindingParts, canonicalUUID } from './model.js';
+import { approvalBase, approvalBindingParts, canonicalUUID, sameBinding } from './model.js';
 import type {
   ApprovalBinding,
   ApprovalEffectResult,
@@ -16,7 +17,24 @@ import type {
   ApprovalStatus,
   ApprovalStore,
   ApprovalTransport,
+  PollState,
+  IssuedState,
+  ExecutionState,
 } from './model.js';
+import {
+  ApprovalConflict,
+  ApprovalInvalidState,
+  ApprovalIssuerError,
+  ApprovalOwnerRequired,
+  ApprovalUnavailable,
+  boundedSeconds,
+  consumeDisposition,
+  lifetimeSeconds,
+  maxBindingBytes,
+  maxDisplayCharacters,
+  minLifetimeSeconds,
+  pollSeconds,
+} from './protocol.js';
 
 /** Identifies one registered, versioned effect and its durable dependencies. */
 export interface ApprovalGuardOptions {
@@ -30,13 +48,12 @@ export interface ApprovalGuardOptions {
 type Effect = (execution: ApprovalExecution, args: Uint8Array) => Promise<ApprovalEffectResult>;
 const text = new TextEncoder();
 
-function sameBinding(a: ApprovalBinding, b: ApprovalBinding): boolean {
-  const rhs = approvalBindingParts(b);
-  return approvalBindingParts(a).every((part, index) => part === rhs[index]);
-}
-
 function displayValid(value: string): boolean {
-  return !/[\uD800-\uDFFF]/u.test(value) && value.length !== 0 && Array.from(value).length <= 1000;
+  return (
+    !/[\uD800-\uDFFF]/u.test(value) &&
+    value.length !== 0 &&
+    Array.from(value).length <= maxDisplayCharacters
+  );
 }
 
 /** An effect starts only after the winning durable compare-and-swap. */
@@ -45,22 +62,27 @@ export class ApprovalGuard {
   readonly #effect: Effect;
 
   constructor(options: ApprovalGuardOptions, effect: Effect) {
-    if (!options.issuer.proofKeyId) throw new Error('isis approvals: proof key is required');
+    if (!options.issuer.proofKeyId || !validActionVersion(options.actionType, options.version)) {
+      throw new ApprovalInvalidState('isis approvals: invalid action or proof key');
+    }
     this.#options = options;
     this.#effect = effect;
   }
 
   /** Persists the frozen intent before creating or recovering its issuer approval. */
   async request(intent: ApprovalIntent, evidence: string): Promise<ApprovalOutcome> {
+    if (!evidence) throw new ApprovalOwnerRequired('isis approvals: owner required');
     const parts = approvalBindingParts(intent.initiator);
     if (
-      !parts.every((part) => part.length > 0 && part.length <= 2048) ||
+      !parts.every((part) => {
+        const size = text.encode(part).length;
+        return size > 0 && size <= maxBindingBytes;
+      }) ||
       !canonicalUUID.test(intent.operationId) ||
-      !evidence ||
       !displayValid(intent.what) ||
       !displayValid(intent.why)
     ) {
-      throw new Error('isis approvals: invalid intent');
+      throw new ApprovalInvalidState('isis approvals: invalid intent');
     }
     const frozen = {
       ...intent,
@@ -74,7 +96,7 @@ export class ApprovalGuard {
     );
     const operationKey = await framedApprovalDigest(
       'isis.approval.operation.v1\0',
-      [...parts, this.#options.actionType, intent.operationId].map((part) => text.encode(part)),
+      [...parts, this.#options.actionType, frozen.operationId].map((part) => text.encode(part)),
     );
     const proofKeyId = this.#options.issuer.proofKeyId;
     const record = await this.#options.store.create({
@@ -87,7 +109,7 @@ export class ApprovalGuard {
       intent: frozen,
       proofKeyId,
       stage: 'draft',
-      status: 'pending',
+      approvalExpiryMs: this.#now() + lifetimeSeconds * 1000,
     });
     if (
       record.operationKey !== operationKey ||
@@ -99,33 +121,33 @@ export class ApprovalGuard {
       record.intent.why !== frozen.why ||
       record.intent.preview !== frozen.preview
     ) {
-      throw new Error('isis approvals: operation conflict');
+      throw new ApprovalConflict('isis approvals: operation conflict');
     }
     if (record.stage !== 'draft') return this.#view(record);
     const sentAt = this.#now();
     const ack = await this.#options.issuer.request(record, evidence);
     if (
       !canonicalUUID.test(ack.authRequestId) ||
-      !boundedSeconds(ack.expiresIn, 1) ||
-      !boundedSeconds(ack.interval, 5)
+      !boundedSeconds(ack.expiresIn, minLifetimeSeconds) ||
+      !boundedSeconds(ack.interval, pollSeconds)
     ) {
-      throw new Error('isis approvals: invalid acknowledgment');
+      throw new ApprovalInvalidState('isis approvals: invalid acknowledgment');
     }
     return this.#save(record, {
       ...record,
       stage: 'waiting',
       authRequestId: ack.authRequestId,
       approvalExpiryMs: sentAt + ack.expiresIn * 1000,
-      pollInterval: ack.interval,
+      pollIntervalSeconds: ack.interval,
       pollAfterMs: this.#now() + ack.interval * 1000,
     });
   }
 
-  /** Observes an intent only for its original grant. This never runs the effect. */
+  /** Collects without executing. Pass only the binding returned for the current verified Gate request. */
   async outcome(requestId: string, initiator: ApprovalBinding): Promise<ApprovalOutcome> {
     const record = await this.#read(requestId);
     if (!sameBinding(initiator, record.intent.initiator))
-      throw new Error('isis approvals: request unavailable');
+      throw new ApprovalUnavailable('isis approvals: request unavailable');
     return this.#view(record);
   }
 
@@ -133,7 +155,7 @@ export class ApprovalGuard {
   async step(requestId: string): Promise<ApprovalOutcome> {
     const record = await this.#read(requestId);
     if (record.proofKeyId !== this.#options.issuer.proofKeyId)
-      throw new Error('isis approvals: proof key changed');
+      throw new ApprovalUnavailable('isis approvals: proof key changed');
     switch (record.stage) {
       case 'waiting':
         return this.#poll(record);
@@ -141,98 +163,110 @@ export class ApprovalGuard {
         return this.#consume(record);
       case 'ready':
         return this.#start(record);
-      default:
+      case 'draft':
+      case 'polling':
+      case 'started':
+      case 'finished':
         return this.#view(record);
     }
+    throw new ApprovalInvalidState('isis approvals: unknown stage');
   }
 
-  /** Records an unknown outcome only after the app has fenced and stopped the worker of this revision. */
+  /** Records unknown only after the app has fenced and stopped the worker of this revision. */
   async recoverLost(requestId: string, revision: number): Promise<ApprovalOutcome> {
     const record = await this.#read(requestId);
     if (
       record.revision !== revision ||
       (record.stage !== 'polling' && record.stage !== 'started')
     ) {
-      throw new Error('isis approvals: request unavailable');
+      throw new ApprovalUnavailable('isis approvals: request unavailable');
     }
     return this.#finish(record, 'unknown');
   }
 
-  async #poll(record: ApprovalRecord): Promise<ApprovalOutcome> {
+  async #poll(record: ApprovalRecord & PollState): Promise<ApprovalOutcome> {
     if (!approvalLive(record.approvalExpiryMs, this.#now())) return this.#finish(record, 'expired');
-    if (this.#now() < (record.pollAfterMs ?? 0)) return this.#view(record);
-    const claimed = await this.#claim(record, 'polling');
-    if (!claimed) return this.#view(await this.#read(record.requestId));
+    if (this.#now() < record.pollAfterMs) return this.#view(record);
+    const claimed = { ...record, stage: 'polling' as const, revision: record.revision + 1 };
+    if (!(await this.#options.store.compareAndSwap(record.revision, claimed)))
+      return this.#view(await this.#read(record.requestId));
     let response: Awaited<ReturnType<ApprovalTransport['poll']>>;
     try {
       response = await this.#options.issuer.poll(claimed);
-    } catch {
-      return this.#finish(claimed, 'unknown');
+    } catch (error) {
+      await this.#finish(claimed, 'unknown');
+      throw error;
     }
     if ('consumeToken' in response) {
       return response.consumeToken
-        ? this.#save(claimed, { ...claimed, stage: 'issued', consumeToken: response.consumeToken })
+        ? this.#save(claimed, {
+            ...approvalBase(claimed),
+            stage: 'issued',
+            consumeToken: response.consumeToken,
+          })
         : this.#finish(claimed, 'unknown');
     }
-    const [status, interval] = approvalPollDisposition(response.code, claimed.pollInterval ?? 5);
+    const { status, intervalSeconds } = approvalPollDisposition(
+      response.code,
+      claimed.pollIntervalSeconds,
+    );
     return status === 'pending'
       ? this.#save(claimed, {
           ...claimed,
           stage: 'waiting',
-          pollInterval: interval,
-          pollAfterMs: this.#now() + interval * 1000,
+          pollIntervalSeconds: intervalSeconds,
+          pollAfterMs:
+            this.#now() + Math.max(intervalSeconds, response.retryAfterSeconds ?? 0) * 1000,
         })
       : this.#finish(claimed, status);
   }
 
-  async #consume(record: ApprovalRecord): Promise<ApprovalOutcome> {
+  async #consume(record: ApprovalRecord & IssuedState): Promise<ApprovalOutcome> {
     if (!approvalLive(record.approvalExpiryMs, this.#now())) return this.#finish(record, 'expired');
-    const execution = await this.#options.issuer.consume(record);
-    if (!canonicalUUID.test(execution.id) || !Number.isSafeInteger(execution.expiresAtMs)) {
-      throw new Error('isis approvals: invalid execution');
+    let execution: ApprovalExecution;
+    try {
+      execution = await this.#options.issuer.consume(record);
+      if (!canonicalUUID.test(execution.id) || !Number.isSafeInteger(execution.expiresAtMs))
+        throw new ApprovalInvalidState('isis approvals: invalid execution');
+    } catch (error) {
+      if (error instanceof ApprovalIssuerError && error.httpStatus < 500)
+        return this.#finish(record, consumeDisposition(error.code));
+      if (error instanceof ApprovalInvalidState) await this.#finish(record, 'unknown');
+      throw error;
     }
-    return this.#save(record, {
-      ...record,
-      stage: 'ready',
-      consumeToken: undefined,
-      executionId: execution.id,
-      executionExpiryMs: execution.expiresAtMs,
-    });
+    return this.#save(record, { ...approvalBase(record), stage: 'ready', execution });
   }
 
-  async #start(record: ApprovalRecord): Promise<ApprovalOutcome> {
-    if (!approvalLive(record.executionExpiryMs, this.#now()))
-      return this.#finish(record, 'expired');
+  async #start(record: ApprovalRecord & ExecutionState): Promise<ApprovalOutcome> {
+    const { execution } = record;
+    if (!canonicalUUID.test(execution.id) || !Number.isSafeInteger(execution.expiresAtMs))
+      throw new ApprovalInvalidState('isis approvals: invalid execution');
+    if (!approvalLive(execution.expiresAtMs, this.#now())) return this.#finish(record, 'expired');
     const digest = await actionApprovalDigest(
       record.actionType,
       record.actionVersion,
       record.intent.arguments,
     );
-    if (
-      digest !== record.digest ||
-      record.executionId === undefined ||
-      record.executionExpiryMs === undefined
-    ) {
-      throw new Error('isis approvals: invalid frozen action');
-    }
-    const claimed = await this.#claim(record, 'started');
-    if (!claimed) return this.#view(await this.#read(record.requestId));
-    if (!approvalLive(record.executionExpiryMs, this.#now()))
-      return this.#finish(claimed, 'expired');
+    if (digest !== record.digest)
+      throw new ApprovalInvalidState('isis approvals: invalid frozen action');
+    const claimed = { ...record, stage: 'started' as const, revision: record.revision + 1 };
+    if (!(await this.#options.store.compareAndSwap(record.revision, claimed)))
+      return this.#view(await this.#read(record.requestId));
+    if (!approvalLive(execution.expiresAtMs, this.#now())) return this.#finish(claimed, 'expired');
     let result: ApprovalEffectResult;
     try {
-      result = await this.#effect(
-        { id: record.executionId, expiresAtMs: record.executionExpiryMs },
-        record.intent.arguments.slice(),
-      );
-    } catch {
-      return this.#finish(claimed, 'unknown');
+      result = await this.#effect(execution, record.intent.arguments.slice());
+      if (!isEffectStatus(result.status))
+        throw new ApprovalInvalidState('isis approvals: invalid effect result');
+    } catch (error) {
+      await this.#finish(claimed, 'unknown');
+      throw error;
     }
     return this.#finish(claimed, result.status, result.value);
   }
 
   #now(): number {
-    return this.#options.now?.() ?? Date.now();
+    return this.#options.now?.() ?? this.#options.issuer.approvalNow?.() ?? Date.now();
   }
 
   #owns(record: ApprovalRecord): boolean {
@@ -244,16 +278,9 @@ export class ApprovalGuard {
 
   async #read(requestId: string): Promise<ApprovalRecord> {
     const record = await this.#options.store.read(requestId);
-    if (!record || !this.#owns(record)) throw new Error('isis approvals: request unavailable');
+    if (!record || !this.#owns(record))
+      throw new ApprovalUnavailable('isis approvals: request unavailable');
     return record;
-  }
-
-  async #claim(
-    record: ApprovalRecord,
-    stage: 'started' | 'polling',
-  ): Promise<ApprovalRecord | undefined> {
-    const next = { ...record, stage, revision: record.revision + 1 };
-    return (await this.#options.store.compareAndSwap(record.revision, next)) ? next : undefined;
   }
 
   async #save(previous: ApprovalRecord, next: ApprovalRecord): Promise<ApprovalOutcome> {
@@ -266,34 +293,41 @@ export class ApprovalGuard {
 
   #finish(
     record: ApprovalRecord,
-    status: ApprovalStatus,
+    status: Exclude<ApprovalStatus, 'pending'>,
     result?: Uint8Array,
   ): Promise<ApprovalOutcome> {
     return this.#save(record, {
-      ...record,
+      ...approvalBase(record),
       stage: 'finished',
-      status,
-      consumeToken: undefined,
+      terminalStatus: status,
       result: result?.slice(),
     });
   }
 
   #view(record: ApprovalRecord): ApprovalOutcome {
-    const approvalPending =
-      record.stage === 'waiting' || record.stage === 'polling' || record.stage === 'issued';
+    if (record.stage === 'finished')
+      return {
+        requestId: record.requestId,
+        status: record.terminalStatus,
+        value: record.result?.slice(),
+      };
+    const expiry =
+      record.stage === 'ready' || record.stage === 'started'
+        ? record.execution.expiresAtMs
+        : record.approvalExpiryMs;
+    const retry =
+      record.stage === 'waiting' || record.stage === 'polling'
+        ? Math.ceil((record.pollAfterMs - this.#now()) / 1000)
+        : pollSeconds;
     return {
       requestId: record.requestId,
-      stage: record.stage,
-      status: record.status,
-      value: record.result?.slice(),
-      expiresAtMs: approvalPending ? record.approvalExpiryMs : undefined,
-      retryAfterSeconds: approvalPending
-        ? Math.max(0, Math.ceil(((record.pollAfterMs ?? this.#now()) - this.#now()) / 1000))
-        : undefined,
+      status: 'pending',
+      expiresAtMs: expiry,
+      retryAfterSeconds: Math.max(pollSeconds, retry),
     };
   }
 }
 
-function boundedSeconds(value: number, minimum: number): boolean {
-  return Number.isInteger(value) && value >= minimum && value <= 300;
+function isEffectStatus(value: unknown): boolean {
+  return value === 'completed' || value === 'failed_before_side_effect';
 }

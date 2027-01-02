@@ -15,8 +15,11 @@ func TestApprovalGuardRecoversConsumptionAndStartsOneEffect(t *testing.T) {
 	store := &testApprovalStore{rows: map[string]Record{}}
 	config := Config{ActionType: "profile.open", Version: "1", Store: store, Issuer: client, Now: func() time.Time { return clock }}
 	var calls atomic.Int32
-	effect := func(_ context.Context, execution Execution, args []byte) (EffectResult, error) {
+	effect := func(ctx context.Context, execution Execution, args []byte) (EffectResult, error) {
 		calls.Add(1)
+		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(execution.ExpiresAt) {
+			t.Error("effect context is not bounded by the issuer deadline")
+		}
 		if execution.ID != testExecutionID || string(args) != "shopping" {
 			t.Error("effect received a different execution or arguments")
 		}
@@ -29,7 +32,7 @@ func TestApprovalGuardRecoversConsumptionAndStartsOneEffect(t *testing.T) {
 	caller := Binding{"https://issuer.example.test", "test-resource", "test-owner", "test-assistant", "test-grant"}
 	input := Intent{Initiator: caller, OperationID: "c4cd1515-ace7-4281-80fd-e245467af305", Arguments: []byte("shopping"), What: "Open Shopping", Why: "Read a receipt"}
 	first, err := guard.Request(t.Context(), input, "fixture-evidence")
-	if err != nil || first.Stage != Waiting {
+	if err != nil || first.Status != Pending {
 		t.Fatalf("request: %v, %v", first, err)
 	}
 	again, err := guard.Request(t.Context(), input, "fresh-fixture-evidence")
@@ -42,9 +45,7 @@ func TestApprovalGuardRecoversConsumptionAndStartsOneEffect(t *testing.T) {
 		t.Fatalf("foreign collect: %v", err)
 	}
 	clock = clock.Add(5 * time.Second)
-	if next, err := guard.Step(t.Context(), first.RequestID); err != nil || next.Stage != Issued {
-		t.Fatalf("poll: %v, %v", next, err)
-	}
+	assertStage(t, store, guard, first.RequestID, Issued)
 	client.loseConsumeResponse = true
 	if _, err := guard.Step(t.Context(), first.RequestID); err == nil {
 		t.Fatal("consume failure was swallowed")
@@ -53,9 +54,7 @@ func TestApprovalGuardRecoversConsumptionAndStartsOneEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next, err := restarted.Step(t.Context(), first.RequestID); err != nil || next.Stage != Ready {
-		t.Fatalf("retry consume: %v, %v", next, err)
-	}
+	assertStage(t, store, restarted, first.RequestID, Ready)
 	var workers sync.WaitGroup
 	for _, worker := range []*Guard{guard, restarted} {
 		workers.Go(func() {
@@ -154,9 +153,12 @@ func TestApprovalGuardDoesNotStartAfterDeadlineOrReplayUncertainWork(t *testing.
 			const id = "synthetic-intent"
 			record := Record{
 				RequestID: id, ActionType: "profile.open", ActionVersion: "1", Digest: digest,
-				Stage: test.stage, Status: Pending, Version: 2, ProofKeyID: test.proof,
-				ExecutionID: testExecutionID, ExecutionExpiry: deadline, ApprovalExpiry: deadline,
+				Stage: test.stage, Version: 2, ProofKeyID: test.proof,
+				ApprovalExpiry: deadline, PollAfter: test.now, AuthRequestID: "b5e85de8-f651-4fde-a056-480c1ff68fa4",
 				Intent: Intent{Arguments: []byte("shopping")},
+			}
+			if test.stage == Ready || test.stage == Started {
+				record.Execution = &Execution{ID: testExecutionID, ExpiresAt: deadline}
 			}
 			store := &testApprovalStore{rows: map[string]Record{id: record}}
 			guard, err := NewGuard(Config{
@@ -192,5 +194,16 @@ func TestApprovalGuardDoesNotStartAfterDeadlineOrReplayUncertainWork(t *testing.
 				t.Fatalf("got %s, want %s: %v", result.Status, test.want, err)
 			}
 		})
+	}
+}
+
+func assertStage(t *testing.T, store Store, guard *Guard, id string, want Stage) {
+	t.Helper()
+	if _, err := guard.Step(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	row, err := store.Read(t.Context(), id)
+	if err != nil || row.Stage != want {
+		t.Fatalf("stage %s, want %s: %v", row.Stage, want, err)
 	}
 }

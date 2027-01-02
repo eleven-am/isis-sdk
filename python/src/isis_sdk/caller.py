@@ -53,7 +53,7 @@ def _empty_claims() -> Mapping[str, Any]:
     return MappingProxyType({})
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, weakref_slot=True)
 class Caller:
     """A verified caller, built only from a token that passed every check.
 
@@ -79,7 +79,6 @@ class Caller:
     auth_time: datetime | None = None
     acr: str = ""
     amr: tuple[str, ...] | None = None
-    _isis_gate_verified: bool = field(default=False, init=False, repr=False, compare=False)
     claims: Mapping[str, Any] = field(
         default_factory=_empty_claims, repr=False, hash=False, compare=False
     )

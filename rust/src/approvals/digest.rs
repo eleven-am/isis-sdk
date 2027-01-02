@@ -1,7 +1,10 @@
 use aws_lc_rs::digest::{Context, SHA256};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 
-use super::{ApprovalError, Status};
+use super::{
+    ApprovalError, Status,
+    protocol::{LIFETIME_SECONDS, POLL_SECONDS},
+};
 
 const MAX_ARGUMENTS: usize = 1 << 20;
 
@@ -12,7 +15,7 @@ pub fn action_digest(
     arguments: &[u8],
 ) -> Result<String, ApprovalError> {
     if !valid_action(action_type) || !valid_version(version) || arguments.len() > MAX_ARGUMENTS {
-        return Err(ApprovalError::Invalid);
+        return Err(ApprovalError::InvalidState);
     }
     framed_digest(
         b"isis.approval.action.v1\0",
@@ -27,7 +30,7 @@ pub(super) fn framed_digest<'a>(
     let mut digest = Context::new(&SHA256);
     digest.update(domain);
     for part in parts {
-        let length = u32::try_from(part.len()).map_err(|_| ApprovalError::Invalid)?;
+        let length = u32::try_from(part.len()).map_err(|_| ApprovalError::InvalidState)?;
         digest.update(&length.to_be_bytes());
         digest.update(part);
     }
@@ -64,17 +67,31 @@ pub(super) fn canonical_uuid(value: &str) -> bool {
 }
 
 /// Reports whether the supplied time is strictly before the expiry.
-pub fn live(deadline_ms: Option<u64>, now_ms: u64) -> bool {
-    deadline_ms.is_some_and(|deadline| now_ms < deadline)
+pub(super) fn live(deadline_ms: u64, now_ms: u64) -> bool {
+    now_ms < deadline_ms
 }
 
-/// Translates a CIBA error into the durable result and updated polling interval in seconds.
-pub fn poll_disposition(code: &str, interval: u32) -> (Status, u32) {
-    match code {
-        "authorization_pending" => (Status::Pending, interval),
-        "slow_down" => (Status::Pending, interval.saturating_add(5).min(300)),
-        "access_denied" => (Status::Refused, interval),
-        "expired_token" => (Status::Expired, interval),
-        _ => (Status::Unknown, interval),
+pub(super) struct PollDisposition {
+    pub status: Status,
+    pub interval_seconds: u32,
+}
+
+pub(super) fn poll_disposition(code: &str, interval_seconds: u32) -> PollDisposition {
+    let status = match code {
+        "authorization_pending" | "temporarily_unavailable" | "slow_down" => Status::Pending,
+        "access_denied" => Status::Refused,
+        "expired_token" => Status::Expired,
+        _ => Status::Unknown,
+    };
+    let interval_seconds = if code == "slow_down" {
+        interval_seconds
+            .saturating_add(POLL_SECONDS)
+            .min(LIFETIME_SECONDS)
+    } else {
+        interval_seconds
+    };
+    PollDisposition {
+        status,
+        interval_seconds,
     }
 }

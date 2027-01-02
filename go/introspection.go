@@ -43,11 +43,12 @@ func (issuer *Issuer) introspectionEndpoint(config Introspection) (*endpoint, er
 		methods = issuer.metadata.TokenEndpointAuthMethods
 	}
 	return &endpoint{
-		issuer:     issuer,
-		url:        issuer.metadata.IntrospectionEndpoint,
-		clientID:   config.ClientID,
-		auth:       config.Auth,
-		postSecret: issuer.profile.postsClientSecret(methods),
+		issuer:            issuer,
+		url:               issuer.metadata.IntrospectionEndpoint,
+		clientID:          config.ClientID,
+		auth:              config.Auth,
+		postSecret:        issuer.profile.postsClientSecret(methods),
+		assertionAudience: issuer.profile.assertionAudience(issuer.url, issuer.metadata.IntrospectionEndpoint),
 	}, nil
 }
 
