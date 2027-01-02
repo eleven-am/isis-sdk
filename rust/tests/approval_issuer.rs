@@ -8,7 +8,9 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use http::{Request, Response, Uri};
-use isis_sdk::approvals::{Intent, PollReply, PollState, Record, Stage, Transport, action_digest};
+use isis_sdk::approvals::{
+    DecisionMethod, Intent, PollReply, PollState, Record, Stage, Transport, action_digest,
+};
 use isis_sdk::{
     ClientAuth, HttpClient, HttpError, Issuer, IssuerOptions, ReqwestClient, ServiceConfig,
     SigningKey,
@@ -132,10 +134,14 @@ async fn approval_client_against_local_isis() {
     });
     fixture_call(&http, &peer, "/fixture/approve").await;
     tokio::time::sleep(Duration::from_secs(u64::from(ack.interval))).await;
-    let PollReply::Issued(token) = client.poll(&row).await.unwrap() else {
+    let PollReply::Issued {
+        consume_token,
+        method: DecisionMethod::Passkey,
+    } = client.poll(&row).await.unwrap()
+    else {
         panic!("no verified approval token");
     };
-    row.stage = Stage::Issued(token);
+    row.stage = Stage::Issued(consume_token);
     let first = client.consume(&row).await.unwrap();
     let second = client.consume(&row).await.unwrap();
     assert_eq!(first.id, second.id);

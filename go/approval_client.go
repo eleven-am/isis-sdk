@@ -30,12 +30,25 @@ type ApprovalClient struct {
 	issuer                *Issuer
 	clientID              string
 	thumbprint            string
+	policy                approvals.DecisionPolicy
 	start, token, consume endpoint
 }
 
 // Approvals binds the CIBA approval profile to this service client's existing credentials.
+// It defaults to PasskeyOnly. Pass AllowCodes to also accept a verified TOTP or email code.
 // The service client must use the registered resource API client and a persistent DPoP key.
-func (service *ServiceClient) Approvals() (*ApprovalClient, error) {
+func (service *ServiceClient) Approvals(policies ...approvals.DecisionPolicy) (*ApprovalClient, error) {
+	policy := approvals.PasskeyOnly
+	switch len(policies) {
+	case 0:
+	case 1:
+		policy = policies[0]
+	default:
+		return nil, approvals.ErrInvalidState
+	}
+	if policy != approvals.PasskeyOnly && policy != approvals.AllowCodes {
+		return nil, approvals.ErrInvalidState
+	}
 	issuer := service.issuer
 	root := strings.TrimSuffix(issuer.url, "/")
 	if issuer.profile.isStandard() || service.prover == nil ||
@@ -50,7 +63,7 @@ func (service *ServiceClient) Approvals() (*ApprovalClient, error) {
 	start.url, start.assertionAudience = root+approvalStartPath, root+approvalStartPath
 	consume.url, consume.assertionAudience = root+approvalConsumePath, root+approvalConsumePath
 	return &ApprovalClient{issuer: issuer, clientID: service.endpoint.clientID,
-		thumbprint: service.prover.thumbprint, start: start, token: targets, consume: consume}, nil
+		thumbprint: service.prover.thumbprint, policy: policy, start: start, token: targets, consume: consume}, nil
 }
 
 // ApprovalNow reads the issuer clock used to check approval artifacts.
@@ -171,38 +184,55 @@ func (client *ApprovalClient) Poll(ctx context.Context, record approvals.Record)
 		!strings.HasPrefix(reply.AccessToken, approvalTokenPrefix) || reply.ExpiresIn < approvals.MinLifetimeSeconds || reply.ExpiresIn > approvals.MaxLifetimeSeconds {
 		return approvals.PollReply{}, approvals.ErrInvalidState
 	}
-	if err := client.verifyApprovalToken(ctx, reply.IDToken, record); err != nil {
+	method, err := client.verifyApprovalToken(ctx, reply.IDToken, record)
+	if err != nil {
 		return approvals.PollReply{}, err
 	}
-	return approvals.PollReply{ConsumeToken: reply.AccessToken}, nil
+	return approvals.PollReply{ConsumeToken: reply.AccessToken, Method: method}, nil
 }
 
-func (client *ApprovalClient) verifyApprovalToken(ctx context.Context, raw string, record approvals.Record) error {
+func (client *ApprovalClient) verifyApprovalToken(ctx context.Context, raw string, record approvals.Record) (approvals.DecisionMethod, error) {
 	payload, err := client.issuer.typedVerifier(client.clientID, typeJWT).verify(ctx, raw)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var claims struct {
 		jwt.Claims
-		ACR      string `json:"acr"`
-		AuthTime int64  `json:"auth_time"`
+		ACR      string          `json:"acr"`
+		AMR      json.RawMessage `json:"amr"`
+		AuthTime int64           `json:"auth_time"`
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(payload, &claims) != nil || json.Unmarshal(payload, &fields) != nil ||
-		len(claims.Audience) != 1 || claims.Subject != record.Intent.Initiator.OwnerID || claims.ACR != approvalPasskeyACR ||
+		len(claims.Audience) != 1 || claims.Subject != record.Intent.Initiator.OwnerID ||
 		claims.AuthTime <= 0 || claims.Expiry == nil || !client.issuer.now().Before(claims.Expiry.Time()) {
-		return approvals.ErrInvalidState
+		return "", approvals.ErrInvalidState
 	}
 	var binding struct {
-		ID       string `json:"request_id"`
-		Digest   string `json:"action_digest"`
-		Decision string `json:"decision"`
+		ID       string                   `json:"request_id"`
+		Digest   string                   `json:"action_digest"`
+		Decision string                   `json:"decision"`
+		Method   approvals.DecisionMethod `json:"method"`
 	}
 	if json.Unmarshal(fields[client.issuer.url+"/claims/action-approval"], &binding) != nil ||
-		binding.ID != record.AuthRequestID || binding.Digest != record.Digest || binding.Decision != approvalDecision {
-		return approvals.ErrInvalidState
+		binding.ID != record.AuthRequestID || binding.Digest != record.Digest || binding.Decision != approvalDecision ||
+		!acceptsDecisionMethod(client.policy, binding.Method, claims.ACR, claims.AMR) {
+		return "", approvals.ErrInvalidState
 	}
-	return nil
+	return binding.Method, nil
+}
+
+func acceptsDecisionMethod(policy approvals.DecisionPolicy, method approvals.DecisionMethod, acr string, amr json.RawMessage) bool {
+	switch method {
+	case approvals.Passkey:
+		return acr == approvalPasskeyACR
+	case approvals.TOTP, approvals.EmailCode:
+		var methods []string
+		return policy == approvals.AllowCodes && acr == "0" &&
+			json.Unmarshal(amr, &methods) == nil && slices.Equal(methods, []string{"otp"})
+	default:
+		return false
+	}
 }
 
 // Consume allocates or recovers one execution ID using the draft's durable operation ID as nonce.

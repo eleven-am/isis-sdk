@@ -76,7 +76,7 @@ class _Transport:
         return ApprovalAcknowledgment("a0d3a443-515c-4c64-bc97-40adb02c1044", 300, 5)
 
     async def poll(self, request: ApprovalRecord) -> ApprovalPollStatus | ApprovalIssued:
-        return ApprovalIssued("synthetic-token")
+        return ApprovalIssued("synthetic-token", "passkey")
 
     async def consume(self, request: ApprovalRecord) -> ApprovalExecution:
         return ApprovalExecution("e0d3a443-515c-4c64-bc97-40adb02c1044", 302_000)

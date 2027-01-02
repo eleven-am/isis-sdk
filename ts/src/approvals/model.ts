@@ -7,6 +7,12 @@ export type ApprovalStatus =
 export type ApprovalStage =
   'draft' | 'waiting' | 'polling' | 'issued' | 'ready' | 'started' | 'finished';
 
+/** Verified way the owner approved the request. */
+export type ApprovalMethod = 'passkey' | 'totp' | 'email_code';
+
+/** Passkey-only is the default. Opt in to accept an issuer-verified TOTP or email code too. */
+export type ApprovalDecisionPolicy = 'passkey_only' | 'allow_codes';
+
 /** The exact original grant established by an admitted call. */
 export interface ApprovalBinding {
   readonly issuer: string;
@@ -110,7 +116,9 @@ export interface ApprovalTransport {
   ): Promise<{ authRequestId: string; expiresIn: number; interval: number }>;
   poll(
     request: ApprovalRecord & PollState,
-  ): Promise<{ code: string; retryAfterSeconds?: number } | { consumeToken: string }>;
+  ): Promise<
+    { code: string; retryAfterSeconds?: number } | { consumeToken: string; method: ApprovalMethod }
+  >;
   consume(request: ApprovalRecord & IssuedState): Promise<ApprovalExecution>;
 }
 

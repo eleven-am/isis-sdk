@@ -8,8 +8,9 @@ pub(crate) mod protocol;
 pub use digest::action_digest;
 pub use guard::{Guard, GuardConfig};
 pub use model::{
-    Acknowledgment, Binding, Effect, EffectResult, Execution, Intent, Outcome, PollReply,
-    PollState, Record, Stage, Status, Store, TerminalStatus, Transport, VerifiedBinding,
+    Acknowledgment, Binding, DecisionMethod, DecisionPolicy, Effect, EffectResult, Execution,
+    Intent, Outcome, PollReply, PollState, Record, Stage, Status, Store, TerminalStatus, Transport,
+    VerifiedBinding,
 };
 
 /// An approval lifecycle or transport operation failed.

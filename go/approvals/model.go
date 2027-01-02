@@ -181,11 +181,34 @@ type Acknowledgment struct {
 	ExpiresIn, Interval time.Duration
 }
 
+// DecisionMethod is the signed way the owner approved the request.
+type DecisionMethod string
+
+const (
+	// Passkey uses a phishing-resistant passkey.
+	Passkey DecisionMethod = "passkey"
+	// TOTP uses a time-based one-time code.
+	TOTP DecisionMethod = "totp"
+	// EmailCode uses a code delivered to the owner's email.
+	EmailCode DecisionMethod = "email_code"
+)
+
+// DecisionPolicy sets which verified methods an approval client will accept.
+type DecisionPolicy uint8
+
+const (
+	// PasskeyOnly is the default policy.
+	PasskeyOnly DecisionPolicy = iota
+	// AllowCodes also accepts TOTP and email codes with their signed code-only assurance.
+	AllowCodes
+)
+
 // PollReply carries either a standard CIBA disposition or an already verified consume token.
 // Transports must validate the signed ID token, expected audience, subject, action binding and token type.
 type PollReply struct {
 	Code         string
 	ConsumeToken string
+	Method       DecisionMethod
 	RetryAfter   time.Duration
 }
 

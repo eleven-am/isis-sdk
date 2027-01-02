@@ -192,6 +192,28 @@ pub struct Acknowledgment {
     pub interval: u32,
 }
 
+/// Verified way the owner approved the request.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionMethod {
+    /// Phishing-resistant passkey.
+    Passkey,
+    /// Time-based one-time code.
+    Totp,
+    /// One-time code delivered to the owner's email.
+    EmailCode,
+}
+
+/// Controls which verified decision methods the resource client accepts.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DecisionPolicy {
+    /// Accept only a passkey. This is the default.
+    #[default]
+    PasskeyOnly,
+    /// Also accept an issuer-verified TOTP or email code.
+    AllowCodes,
+}
+
 /// Poll disposition or a consume token with an independently verified CIBA identity response.
 pub enum PollReply {
     /// Issuer status code.
@@ -201,8 +223,13 @@ pub enum PollReply {
         /// Minimum retry delay requested by the issuer, in seconds.
         retry_after_seconds: u64,
     },
-    /// Backend-only consume access token.
-    Issued(String),
+    /// A backend-only consume token and its verified decision method.
+    Issued {
+        /// Token presented only to the approval consume endpoint.
+        consume_token: String,
+        /// Method verified against the signed identity response and client policy.
+        method: DecisionMethod,
+    },
 }
 
 /// Issuer-side execution fence and exclusive deadline.

@@ -11,8 +11,8 @@ use crate::approvals::protocol::{
     TOKEN_PREFIX, epoch_ms, issuer_failure, retry_after,
 };
 use crate::approvals::{
-    Acknowledgment, ApprovalError, Binding, Execution, PollReply, Record, Stage, Transport,
-    VerifiedBinding,
+    Acknowledgment, ApprovalError, Binding, DecisionMethod, DecisionPolicy, Execution, PollReply,
+    Record, Stage, Transport, VerifiedBinding,
 };
 use crate::challenge::parse_challenge;
 use crate::endpoint::{Endpoint, EndpointResponse};
@@ -37,14 +37,23 @@ pub struct ApprovalClient {
     issuer: Issuer,
     client_id: String,
     proof_key_id: String,
+    policy: DecisionPolicy,
     start: Endpoint,
     token: Endpoint,
     consume: Endpoint,
 }
 
 impl ServiceClient {
-    /// Create an approval client for the resource's existing confidential credentials.
+    /// Create a passkey-only approval client for the resource's confidential credentials.
     pub fn approvals(&self) -> Result<ApprovalClient, ApprovalError> {
+        self.approvals_with_policy(DecisionPolicy::PasskeyOnly)
+    }
+
+    /// Create an approval client with an explicit policy for accepting code-based decisions.
+    pub fn approvals_with_policy(
+        &self,
+        policy: DecisionPolicy,
+    ) -> Result<ApprovalClient, ApprovalError> {
         let issuer = &self.issuer;
         let root = issuer.url().trim_end_matches('/');
         let start = format!("{root}{START_PATH}");
@@ -71,6 +80,7 @@ impl ServiceClient {
             issuer: issuer.clone(),
             client_id: self.endpoint.client_id().to_owned(),
             proof_key_id,
+            policy,
             start: self.endpoint.approval_target(&start),
             token: self.endpoint.approval_target(&token),
             consume: self.endpoint.approval_target(&consume),
@@ -152,14 +162,13 @@ impl ApprovalClient {
         raw: &str,
         record: &Record,
         handle: &str,
-    ) -> Result<(), ApprovalError> {
+    ) -> Result<DecisionMethod, ApprovalError> {
         let id = self.verify(raw, "JWT").await?;
         let approval = id
             .get(&format!("{}/claims/action-approval", self.issuer.url()))
             .and_then(Value::as_object)
             .ok_or(ApprovalError::InvalidState)?;
         if member(&id, "sub")? != record.intent.initiator.owner_id
-            || member(&id, "acr")? != PASSKEY_ACR
             || id
                 .get("auth_time")
                 .and_then(Value::as_i64)
@@ -170,7 +179,7 @@ impl ApprovalClient {
         {
             return Err(ApprovalError::InvalidState);
         }
-        Ok(())
+        verified_method(self.policy, member(approval, "method")?, &id)
     }
 }
 
@@ -276,9 +285,13 @@ impl Transport for ApprovalClient {
         {
             return Err(ApprovalError::InvalidState);
         }
-        self.check_decision(member(&fields, "id_token")?, record, handle)
+        let method = self
+            .check_decision(member(&fields, "id_token")?, record, handle)
             .await?;
-        Ok(PollReply::Issued(consume.to_owned()))
+        Ok(PollReply::Issued {
+            consume_token: consume.to_owned(),
+            method,
+        })
     }
 
     async fn consume(&self, record: &Record) -> Result<Execution, ApprovalError> {
@@ -363,4 +376,76 @@ fn oauth_code(response: &EndpointResponse) -> String {
         return parse_challenge(&response.headers).map_or(code, |challenge| challenge.code);
     }
     code
+}
+
+fn verified_method(
+    policy: DecisionPolicy,
+    method: &str,
+    claims: &Map<String, Value>,
+) -> Result<DecisionMethod, ApprovalError> {
+    let acr = member(claims, "acr")?;
+    if method == "passkey" && acr == PASSKEY_ACR {
+        return Ok(DecisionMethod::Passkey);
+    }
+    let code_only = claims
+        .get("amr")
+        .and_then(Value::as_array)
+        .is_some_and(|amr| amr.len() == 1 && amr[0].as_str() == Some("otp"));
+    if policy == DecisionPolicy::AllowCodes && acr == "0" && code_only {
+        return match method {
+            "totp" => Ok(DecisionMethod::Totp),
+            "email_code" => Ok(DecisionMethod::EmailCode),
+            _ => Err(ApprovalError::InvalidState),
+        };
+    }
+    Err(ApprovalError::InvalidState)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::Deserialize;
+
+    use super::{DecisionMethod, DecisionPolicy, Map, Value, verified_method};
+
+    #[derive(Deserialize)]
+    struct MethodVector {
+        name: String,
+        method: Option<String>,
+        acr: String,
+        amr: Value,
+        passkey_only: bool,
+        allow_codes: bool,
+    }
+
+    #[test]
+    fn checks_shared_decision_method_vectors() {
+        let vectors: Vec<MethodVector> = serde_json::from_str(include_str!(
+            "../../../spec/vectors/v1/approval_decision_methods.json"
+        ))
+        .unwrap();
+        for vector in vectors {
+            let method = vector.method.as_deref().unwrap_or("");
+            let claims = Map::from_iter([
+                ("acr".to_owned(), Value::String(vector.acr)),
+                ("amr".to_owned(), vector.amr),
+            ]);
+            for (policy, accepted) in [
+                (DecisionPolicy::PasskeyOnly, vector.passkey_only),
+                (DecisionPolicy::AllowCodes, vector.allow_codes),
+            ] {
+                let actual = verified_method(policy, method, &claims).ok();
+                let expected = if accepted {
+                    Some(match method {
+                        "passkey" => DecisionMethod::Passkey,
+                        "totp" => DecisionMethod::Totp,
+                        "email_code" => DecisionMethod::EmailCode,
+                        _ => panic!("vector accepts an unknown method"),
+                    })
+                } else {
+                    None
+                };
+                assert_eq!(actual, expected, "{} ({policy:?})", vector.name);
+            }
+        }
+    }
 }

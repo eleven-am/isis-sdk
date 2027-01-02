@@ -8,6 +8,9 @@ from typing import Literal, Protocol
 
 from isis_sdk.approval_protocol import POLL_SECONDS, ApprovalInvalidState, canonical_uuid
 
+ApprovalMethod = Literal["passkey", "totp", "email_code"]
+ApprovalDecisionPolicy = Literal["passkey_only", "allow_codes"]
+
 ApprovalStatus = Literal[
     "pending", "refused", "expired", "completed", "failed_before_side_effect", "unknown"
 ]
@@ -135,6 +138,7 @@ class ApprovalIssued:
     """A consume token whose CIBA identity, client and action binding were verified."""
 
     consume_token: str
+    method: ApprovalMethod
 
 
 @dataclass(frozen=True)

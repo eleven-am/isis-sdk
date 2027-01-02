@@ -24,6 +24,8 @@ import {
 } from './protocol.js';
 import type {
   ApprovalBinding,
+  ApprovalDecisionPolicy,
+  ApprovalMethod,
   ApprovalExecution,
   ApprovalRecord,
   ApprovalTransport,
@@ -52,17 +54,20 @@ export class ApprovalClient implements ApprovalTransport {
   readonly #credential: Credential;
   readonly #dpop: oauth.DPoPHandle;
   readonly #root: string;
+  readonly #policy: ApprovalDecisionPolicy;
 
   private constructor(
     issuer: Issuer,
     credential: Credential,
     dpop: oauth.DPoPHandle,
     proofKeyId: string,
+    policy: ApprovalDecisionPolicy,
   ) {
     this.#issuer = issuer;
     this.#credential = credential;
     this.#dpop = dpop;
     this.proofKeyId = proofKeyId;
+    this.#policy = policy;
     this.#root = issuer.url.replace(/\/$/u, '');
   }
 
@@ -71,9 +76,11 @@ export class ApprovalClient implements ApprovalTransport {
     issuer: Issuer,
     credential: Credential,
     dpop: oauth.DPoPHandle,
+    policy: ApprovalDecisionPolicy = 'passkey_only',
   ): Promise<ApprovalClient> {
     const root = issuer.url.replace(/\/$/u, '');
     if (
+      !isDecisionPolicy(policy) ||
       issuer.profile.name !== 'isis' ||
       issuer.metadata.backchannel_authentication_endpoint !== root + startPath ||
       issuer.metadata.token_endpoint !== root + tokenPath ||
@@ -81,7 +88,7 @@ export class ApprovalClient implements ApprovalTransport {
     ) {
       throw invalidApproval();
     }
-    return new ApprovalClient(issuer, credential, dpop, await dpop.calculateThumbprint());
+    return new ApprovalClient(issuer, credential, dpop, await dpop.calculateThumbprint(), policy);
   }
 
   /** Extracts approval evidence only from a successfully verified Isis gate request. */
@@ -195,7 +202,6 @@ export class ApprovalClient implements ApprovalTransport {
     const approval = id[this.#issuer.url + '/claims/action-approval'];
     if (
       id.sub !== record.intent.initiator.ownerId ||
-      id.acr !== passkeyACR ||
       typeof id.auth_time !== 'number' ||
       !Number.isSafeInteger(id.auth_time) ||
       id.auth_time <= 0 ||
@@ -205,7 +211,7 @@ export class ApprovalClient implements ApprovalTransport {
       approval.decision !== approvedDecision
     )
       throw invalidApproval();
-    return { consumeToken: token };
+    return { consumeToken: token, method: verifiedMethod(id, approval.method, this.#policy) };
   }
 
   /** Advances the approval once, retrying a lost response using its same operation nonce. */
@@ -309,4 +315,27 @@ function nonEmpty(value: unknown): value is string {
 }
 function invalidApproval() {
   return new ApprovalInvalidState('isis approvals: invalid approval response or binding');
+}
+
+function isDecisionPolicy(value: unknown): value is ApprovalDecisionPolicy {
+  return value === 'passkey_only' || value === 'allow_codes';
+}
+
+function verifiedMethod(
+  claims: Claims,
+  method: unknown,
+  policy: ApprovalDecisionPolicy,
+): ApprovalMethod {
+  if (method === 'passkey' && claims.acr === passkeyACR) return method;
+  if (
+    policy === 'allow_codes' &&
+    (method === 'totp' || method === 'email_code') &&
+    claims.acr === '0' &&
+    Array.isArray(claims.amr) &&
+    claims.amr.length === 1 &&
+    claims.amr[0] === 'otp'
+  ) {
+    return method;
+  }
+  throw invalidApproval();
 }

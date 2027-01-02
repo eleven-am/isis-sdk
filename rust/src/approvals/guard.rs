@@ -174,8 +174,8 @@ impl<S: Store, T: Transport, F: Effect> Guard<S, T, F> {
             return self.view(self.read(&record.request_id).await?);
         };
         match self.config.issuer.poll(&claimed).await {
-            Ok(PollReply::Issued(token)) if !token.is_empty() => {
-                self.save(claimed, Stage::Issued(token)).await
+            Ok(PollReply::Issued { consume_token, .. }) if !consume_token.is_empty() => {
+                self.save(claimed, Stage::Issued(consume_token)).await
             }
             Ok(PollReply::Code {
                 code,
@@ -195,7 +195,9 @@ impl<S: Store, T: Transport, F: Effect> Guard<S, T, F> {
                 poll.poll_after_ms = self.now()?.saturating_add(seconds.saturating_mul(1_000));
                 self.save(claimed, Stage::Waiting(poll)).await
             }
-            Ok(PollReply::Issued(_)) => self.finish(claimed, TerminalStatus::Unknown, None).await,
+            Ok(PollReply::Issued { .. }) => {
+                self.finish(claimed, TerminalStatus::Unknown, None).await
+            }
             Err(
                 error @ (ApprovalError::Local | ApprovalError::Unavailable | ApprovalError::Clock),
             ) => {

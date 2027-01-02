@@ -104,7 +104,7 @@ it('deduplicates requests, resumes a consumed intent and starts an effect at mos
   const issuer: ApprovalTransport = {
     proofKeyId: 'test-key',
     request,
-    poll: () => Promise.resolve({ consumeToken: 'synthetic-only' }),
+    poll: () => Promise.resolve({ consumeToken: 'synthetic-only', method: 'passkey' }),
     consume: () =>
       Promise.resolve({
         id: 'e0d3a443-515c-4c64-bc97-40adb02c1044',
@@ -156,7 +156,7 @@ function scenario(overrides: Partial<ApprovalTransport> = {}) {
       issuer: {
         proofKeyId: 'fixture-key',
         request: () => Promise.resolve({ authRequestId, expiresIn: 300, interval: 5 }),
-        poll: () => Promise.resolve({ consumeToken: 'fixture' }),
+        poll: () => Promise.resolve({ consumeToken: 'fixture', method: 'passkey' }),
         consume: () => Promise.resolve(execution),
         ...overrides,
       },

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -12,8 +13,10 @@ from isis_sdk._verify import VerifiedToken, verify_token
 from isis_sdk.approval_model import (
     ApprovalAcknowledgment,
     ApprovalBinding,
+    ApprovalDecisionPolicy,
     ApprovalExecution,
     ApprovalIssued,
+    ApprovalMethod,
     ApprovalPollStatus,
     ApprovalRecord,
 )
@@ -59,15 +62,18 @@ class ApprovalClient:
         verification: AsyncVerification,
         auth: ServiceAuthentication,
         post: AsyncPostForm,
+        policy: ApprovalDecisionPolicy = "passkey_only",
     ) -> None:
         self._root = metadata.issuer.rstrip("/")
         if (
-            not auth.proof_key_id
+            policy not in ("passkey_only", "allow_codes")
+            or not auth.proof_key_id
             or metadata.backchannel_authentication_endpoint != self._root + _START
             or metadata.token_endpoint != self._root + TOKEN_PATH
             or "poll" not in metadata.backchannel_token_delivery_modes
         ):
             raise _invalid()
+        self._policy = policy
         self._verification = verification
         self._auth = auth
         self._post = post
@@ -171,7 +177,6 @@ class ApprovalClient:
         approval = identity.payload.get(self._auth.issuer + "/claims/action-approval")
         if (
             identity.payload.get("sub") != request.intent.initiator.owner_id
-            or identity.payload.get("acr") != PASSKEY_ACR
             or _integer(identity.payload.get("auth_time")) <= 0
             or not isinstance(approval, dict)
             or approval.get("request_id") != request.auth_request_id
@@ -179,7 +184,8 @@ class ApprovalClient:
             or approval.get("decision") != APPROVED_DECISION
         ):
             raise _invalid()
-        return ApprovalIssued(token)
+        method = _verified_method(identity.payload, approval.get("method"), self._policy)
+        return ApprovalIssued(token, method)
 
     async def consume(self, request: ApprovalRecord) -> ApprovalExecution:
         """Use the original operation ID as the durable consume nonce."""
@@ -277,4 +283,17 @@ def _text(value: object) -> str:
 def _integer(value: object) -> int:
     if isinstance(value, int) and not isinstance(value, bool):
         return value
+    raise _invalid()
+
+
+def _verified_method(
+    claims: Mapping[str, object], method: object, policy: ApprovalDecisionPolicy
+) -> ApprovalMethod:
+    if method == "passkey" and claims.get("acr") == PASSKEY_ACR:
+        return "passkey"
+    if policy == "allow_codes" and claims.get("acr") == "0" and claims.get("amr") == ["otp"]:
+        if method == "totp":
+            return "totp"
+        if method == "email_code":
+            return "email_code"
     raise _invalid()

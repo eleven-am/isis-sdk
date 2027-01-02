@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { decodeJwt, generateKeyPair } from 'jose';
 import { expect, it } from 'vitest';
 import {
@@ -18,7 +19,7 @@ const authRequestId = '91f168a4-dfe6-46ce-9782-01f7f226fd7d';
 const executionId = '9668cdfa-c24c-45ea-a5a2-f20f536ff81b';
 const consumeValue = 'isis_approval_fixture';
 
-async function setup() {
+async function setup(policy: 'passkey_only' | 'allow_codes' = 'passkey_only') {
   const fake = await FakeIssuer.create();
   const validUntil = new Date(fake.now().getTime() + 60_000).toISOString();
   const proofKey = await generateKeyPair('ES256', { extractable: true });
@@ -29,6 +30,9 @@ async function setup() {
     lifetime: 30,
     authTime: Math.floor(fake.now().getTime() / 1000),
     decision: 'approved',
+    method: 'passkey' as string | null,
+    acr: 'phr',
+    amr: ['pop', 'mfa'] as string[] | null,
     requestRefusal: false,
     deadline: validUntil,
   };
@@ -81,11 +85,13 @@ async function setup() {
           const id = await fake.sign('JWT', {
             ...fake.standardClaims(clientId, 60),
             sub: 'user-1',
-            acr: 'phr',
+            acr: control.acr,
+            amr: control.amr,
             auth_time: control.authTime,
             [fake.url + '/claims/action-approval']: {
               request_id: authRequestId,
               decision: control.decision,
+              method: control.method,
               action_digest: digest,
             },
           });
@@ -120,7 +126,7 @@ async function setup() {
   );
   const client = await issuer
     .service({ clientId, auth: clientSecret('fixture'), dpopKey: proofKey })
-    .approvals();
+    .approvals(policy);
   const gate = issuer.gate(ORIGIN);
   const evidence = await fake.sign('isis-approval-evidence+jwt', {
     ...fake.standardClaims(clientId, 60),
@@ -181,7 +187,7 @@ it('authenticates the original grant and completes request, poll and nonce-chall
     pollIntervalSeconds: 5,
     pollAfterMs: 0,
   });
-  expect(poll).toEqual({ consumeToken: consumeValue });
+  expect(poll).toEqual({ consumeToken: consumeValue, method: 'passkey' });
   const execution = await client.consume({ ...draft, stage: 'issued', consumeToken: consumeValue });
   expect(execution).toEqual({ id: executionId, expiresAtMs: Date.parse(validUntil) });
   expect(control).toMatchObject({ requests: 1, polls: 1, consumes: 2 });
@@ -222,4 +228,39 @@ it('maps operation conflict and refuses a consume whose expiry has passed', asyn
   await expect(
     client.consume({ ...draft, stage: 'issued', consumeToken: consumeValue }),
   ).rejects.toMatchObject({ code: 'expired_token' });
+});
+
+type MethodVector = {
+  name: string;
+  method: string | null;
+  acr: string;
+  amr: string[] | null;
+  passkey_only: boolean;
+  allow_codes: boolean;
+};
+
+const methodVectors = JSON.parse(
+  readFileSync(
+    new URL('../../spec/vectors/v1/approval_decision_methods.json', import.meta.url),
+    'utf8',
+  ),
+) as MethodVector[];
+
+it.each(methodVectors)('checks the signed decision method: $name', async (vector) => {
+  for (const policy of ['passkey_only', 'allow_codes'] as const) {
+    const { client, draft, control } = await setup(policy);
+    Object.assign(control, { method: vector.method, acr: vector.acr, amr: vector.amr });
+    const result = client.poll({
+      ...draft,
+      stage: 'polling',
+      authRequestId,
+      pollIntervalSeconds: 5,
+      pollAfterMs: 0,
+    });
+    if (vector[policy]) {
+      await expect(result).resolves.toEqual({ consumeToken: consumeValue, method: vector.method });
+    } else {
+      await expect(result).rejects.toBeInstanceOf(ApprovalInvalidState);
+    }
+  }
 });

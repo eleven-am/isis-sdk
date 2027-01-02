@@ -112,7 +112,10 @@ impl Transport for TestIssuer {
         })
     }
     async fn poll(&self, _: &Record) -> Result<PollReply, ApprovalError> {
-        Ok(PollReply::Issued("synthetic-consume".to_owned()))
+        Ok(PollReply::Issued {
+            consume_token: "synthetic-consume".to_owned(),
+            method: DecisionMethod::Passkey,
+        })
     }
     async fn consume(&self, _: &Record) -> Result<Execution, ApprovalError> {
         Ok(Execution {

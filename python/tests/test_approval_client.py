@@ -9,6 +9,8 @@ import json
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs
 
 import jwt
@@ -29,6 +31,8 @@ from isis_sdk import (
     PrivateKey,
 )
 from isis_sdk.aio import AsyncIssuer
+from isis_sdk.approval_client import _verified_method
+from isis_sdk.approval_model import ApprovalDecisionPolicy, ApprovalIssued
 from isis_sdk.options import parse_discovery_document
 from isis_sdk.service_auth import ApprovalProof, ServiceAuthentication
 from isis_sdk.testing import FakeIssuer
@@ -100,7 +104,8 @@ def test_service_authentication_uses_exact_audience_and_public_thumbprint() -> N
 
 
 @pytest.mark.parametrize(
-    "poll_case", ["valid", "bad_lifetime", "long_lifetime", "bad_auth_time", "bad_digest"]
+    "poll_case",
+    ["valid", "totp", "email_code", "bad_lifetime", "long_lifetime", "bad_auth_time", "bad_digest"],
 )
 def test_approval_client_wire(poll_case: str) -> None:
     async def run() -> None:
@@ -113,6 +118,9 @@ def test_approval_client_wire(poll_case: str) -> None:
         retry = False
         digest = "frozen-digest"
         past = False
+        code_method = poll_case in ("totp", "email_code")
+        method = poll_case if code_method else "passkey"
+        policy: ApprovalDecisionPolicy = "allow_codes" if code_method else "passkey_only"
 
         async def post(url: str, body: bytes, headers: Mapping[str, str]) -> FetchResponse:
             nonlocal retry
@@ -145,12 +153,14 @@ def test_approval_client_wire(poll_case: str) -> None:
                     {
                         **fake.standard_claims(_CLIENT, timedelta(seconds=60)),
                         "sub": "owner",
-                        "acr": "phr",
+                        "acr": "0" if code_method else "phr",
+                        "amr": ["otp"] if code_method else ["pop", "mfa"],
                         "auth_time": 0 if poll_case == "bad_auth_time" else int(_NOW.timestamp()),
                         _ISSUER + "/claims/action-approval": {
                             "action_digest": "another" if poll_case == "bad_digest" else digest,
                             "request_id": _HANDLE,
                             "decision": "approved",
+                            "method": method,
                         },
                     },
                 )
@@ -187,7 +197,9 @@ def test_approval_client_wire(poll_case: str) -> None:
             deadline = _NOW if past else expires
             return _reply(execution_id=_EXECUTION, expires_at=deadline.isoformat())
 
-        client = issuer.approvals(_CLIENT, ClientSecret("fixture"), dpop_key=key, post_form=post)
+        client = issuer.approvals(
+            _CLIENT, ClientSecret("fixture"), dpop_key=key, post_form=post, policy=policy
+        )
         evidence = fake.sign(
             "isis-approval-evidence+jwt",
             {
@@ -236,11 +248,13 @@ def test_approval_client_wire(poll_case: str) -> None:
         ack = await client.request(record, grant.evidence)
         assert ack.auth_request_id == _HANDLE
         record = replace(record, stage="polling", auth_request_id=ack.auth_request_id)
-        if poll_case != "valid":
+        if poll_case != "valid" and not code_method:
             with pytest.raises(ApprovalInvalidState, match="invalid approval"):
                 await client.poll(record)
             return
-        await client.poll(record)
+        result = await client.poll(record)
+        assert isinstance(result, ApprovalIssued)
+        assert result.method == method
         record = replace(record, stage="issued", consume_token=_CONSUME)
         execution = await client.consume(record)
         assert execution.id == _EXECUTION
@@ -255,3 +269,23 @@ def test_approval_client_wire(poll_case: str) -> None:
 
 def _reply(**body: object) -> FetchResponse:
     return FetchResponse(200, json.dumps(body).encode())
+
+
+_METHOD_VECTORS = json.loads(
+    (Path(__file__).parents[2] / "spec/vectors/v1/approval_decision_methods.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+@pytest.mark.parametrize("vector", _METHOD_VECTORS, ids=lambda vector: vector["name"])
+@pytest.mark.parametrize("policy", ["passkey_only", "allow_codes"])
+def test_accepts_only_decision_methods_allowed_by_the_policy(
+    vector: dict[str, Any], policy: ApprovalDecisionPolicy
+) -> None:
+    claims = {"acr": vector["acr"], "amr": vector["amr"]}
+    if vector[policy]:
+        assert _verified_method(claims, vector["method"], policy) == vector["method"]
+    else:
+        with pytest.raises(ApprovalInvalidState):
+            _verified_method(claims, vector["method"], policy)
