@@ -82,14 +82,18 @@ type approvalEvidenceClaims struct {
 // Calls without per-request approval evidence cannot originate or collect an approval.
 func (client *ApprovalClient) ApprovalGrant(ctx context.Context, caller Caller) (ApprovalGrant, error) {
 	var outer struct {
-		Issuer   string `json:"iss"`
-		Subject  string `json:"sub"`
-		Evidence string `json:"approval_evidence"`
+		Issuer           string `json:"iss"`
+		Subject          string `json:"sub"`
+		Evidence         string `json:"approval_evidence"`
+		ActionNotEnabled bool   `json:"approval_action_not_enabled"`
 	}
 	if !caller.isisGateVerified || caller.Claims(&outer) != nil || outer.Issuer != client.issuer.url {
 		return ApprovalGrant{}, approvals.ErrUnavailable
 	}
 	if outer.Evidence == "" {
+		if outer.ActionNotEnabled {
+			return ApprovalGrant{}, approvals.ErrActionNotEnabled
+		}
 		return ApprovalGrant{}, approvals.ErrOwnerRequired
 	}
 	binding, err := client.verifyEvidence(ctx, outer.Evidence)
@@ -280,6 +284,8 @@ func approvalFailure(reply endpointResponse) error {
 	switch code {
 	case "approval_operation_conflict":
 		return approvals.ErrConflict
+	case "approval_action_not_enabled":
+		return approvals.ErrActionNotEnabled
 	case "owner_required":
 		return approvals.ErrOwnerRequired
 	default:

@@ -42,6 +42,10 @@ class ApprovalOwnerRequired(ApprovalError):
     """The verified caller has no original human approval evidence."""
 
 
+class ApprovalActionNotEnabled(ApprovalError):
+    """The resource has not registered the approval action."""
+
+
 class ApprovalIssuerError(ApprovalError):
     """An issuer refusal with its HTTP status and OAuth error code."""
 
@@ -55,6 +59,8 @@ def issuer_failure(code: str, http_status: int) -> ApprovalError:
     """Map protocol-specific conditions to their public error types."""
     if code == "approval_operation_conflict":
         return ApprovalConflict("isis approvals: operation conflict")
+    if code == "approval_action_not_enabled":
+        return ApprovalActionNotEnabled("isis approvals: action not enabled")
     if code == "owner_required":
         return ApprovalOwnerRequired("isis approvals: owner required")
     return ApprovalIssuerError(code, http_status)

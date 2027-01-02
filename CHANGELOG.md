@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.5 and Python 0.1.7 (2027-01-02)
+
+Applies to `go/v0.9.5`, `ts/v0.9.5`, `rust/v0.9.5` and `python/v0.1.7`.
+
+- Approval expiry limits effect admission. A started callback can complete after expiry and still follows worker cancellation.
+- Pending outcomes report `awaiting_decision` or `executing`; executing outcomes omit expiry.
+- Distinguish an unregistered approval action from a request with no eligible owner.
+- Export a reusable conformance suite for application-owned approval stores.
+
 ## 0.9.4 and Python 0.1.6 (2027-01-02)
 
 Applies to `go/v0.9.4`, `ts/v0.9.4`, `rust/v0.9.4` and `python/v0.1.6`.

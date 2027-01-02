@@ -4,6 +4,9 @@
 //! verify against it, so applications can test their gate, resource and sign-in code. Available
 //! with the `testing` feature.
 
+mod approval_store;
+
+pub use approval_store::run_approval_store_tests;
 mod dpop;
 mod issuer;
 mod mint;

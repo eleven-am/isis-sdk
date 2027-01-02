@@ -1,0 +1,12 @@
+[
+  {
+    "code": "owner_required",
+    "http_status": 400,
+    "gate_claims": {}
+  },
+  {
+    "code": "approval_action_not_enabled",
+    "http_status": 400,
+    "gate_claims": { "approval_action_not_enabled": true }
+  }
+]

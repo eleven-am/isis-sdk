@@ -289,13 +289,25 @@ where
     }
 }
 
+/// Agent-visible phase of a pending action.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// The app has yet to claim the effect.
+    AwaitingDecision,
+    /// The app has claimed the effect and may be running it.
+    Executing,
+}
+
 /// Safe, read-only view for the original agent.
 pub struct Outcome {
     /// Opaque app request ID.
     pub request_id: String,
     /// Current disposition.
     pub status: Status,
-    /// Start deadline for a pending operation. An admitted effect may finish later.
+    /// Phase when the outcome is pending.
+    pub phase: Option<Phase>,
+    /// Exclusive start deadline before the effect is claimed.
     pub expires_at_ms: Option<u64>,
     /// Suggested wait before collecting again.
     pub retry_after_seconds: Option<u64>,

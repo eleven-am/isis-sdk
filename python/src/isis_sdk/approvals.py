@@ -354,8 +354,11 @@ class ApprovalGuard:
             request_id=record.request_id,
             status=record.terminal_status or "pending",
             expires_at_ms=(record.execution_expiry_ms or record.approval_expiry_ms)
-            if pending
+            if pending and record.stage != "started"
             else None,
             retry_after_seconds=retry if pending else None,
             value=record.result,
+            phase=("executing" if record.stage == "started" else "awaiting_decision")
+            if pending
+            else None,
         )

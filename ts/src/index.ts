@@ -70,6 +70,7 @@ export type {
   ApprovalExecution,
   ApprovalIntent,
   ApprovalOutcome,
+  ApprovalPhase,
   ApprovalRecord,
   ApprovalStage,
   ApprovalStatus,
@@ -80,6 +81,7 @@ export { ApprovalClient } from './approvals/client.js';
 export type { ApprovalClientOptions, ApprovalGrant } from './approvals/client.js';
 
 export {
+  ApprovalActionNotEnabled,
   ApprovalConflict,
   ApprovalInvalidState,
   ApprovalIssuerError,

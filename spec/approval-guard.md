@@ -57,8 +57,13 @@ the default and opt-in policy across all four SDKs.
    grant binding to `Outcome`, and returns the status or safe result.
    Pass only the binding returned for the current gate-verified request. Never
    read a binding from tool arguments. Missing or foreign requests are
-   unavailable. Pending returns the start deadline and retry interval even
-   after the effect starts. The deadline does not limit completion after start.
+   unavailable. A signed gate diagnostic or a CIBA refusal can report
+   `approval_action_not_enabled`, which the SDK classifies separately from
+   `owner_required`. A pending outcome includes a retry interval and a phase.
+   `awaiting_decision` covers the time before the app claims the effect, including
+   the handoff from approval to its start. It includes the exclusive start
+   deadline. `executing` means the app has claimed the effect and may be running
+   it. It has no expiry. Terminal outcomes omit the phase and retry fields.
 4. Schedule the worker independently of agent traffic. Call `Step` promptly
    at the saved CIBA poll time, and again for issued and ready rows. Honor the
    recorded interval and `slow_down`. A 503 `temporarily_unavailable` keeps
@@ -69,11 +74,19 @@ the default and opt-in policy across all four SDKs.
    so recover it as unknown. A consume retry can recover the same execution
    ID before the deadline. Definitive consume refusals settle the intent.
    Transport and 5xx failures can retry with the original operation nonce.
-   The worker starts an effect strictly before the
-   issuer deadline and rechecks the application's own eligibility before
-   performing the effect. Synchronize worker clocks to the issuer.
+   The worker checks the exclusive start deadline before and after the
+   durable start claim. If it has passed at either check, the outcome is
+   `expired` and the callback is skipped. Synchronize worker clocks to the
+   issuer. The deadline never limits completion of an admitted effect. Go
+   passes the worker context unchanged, TypeScript forwards the optional
+   worker AbortSignal, and Rust and Python await the effect in the worker
+   future or task. The app still rechecks its own eligibility before the
+   effect and can report `failed_before_side_effect` when no write occurred.
 5. The store must uniquely insert by operation key, return isolated
-   snapshots, and durably compare-and-swap a revision. The worker commits
+   snapshots, and durably compare-and-swap a revision. Check the store with
+   Go `approvals/storetest.Run`, TypeScript `runApprovalStoreTests` from
+   `/testing`, Rust `testing::run_approval_store_tests` with the `testing`
+   feature, or Python `isis_sdk.testing.run_approval_store_tests`. The worker commits
    its start claim before calling the function and passes the execution ID as
    its fence. A worker lost during an ambiguous poll or effect may be
    recovered using `RecoverLost` with that exact revision only after the

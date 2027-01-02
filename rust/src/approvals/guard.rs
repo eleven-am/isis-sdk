@@ -6,8 +6,8 @@ use super::protocol::{
     POLL_SECONDS, consume_disposition,
 };
 use super::{
-    ApprovalError, Effect, EffectResult, Execution, Intent, Outcome, PollReply, PollState, Record,
-    Stage, Status, Store, TerminalStatus, Transport, VerifiedBinding, action_digest,
+    ApprovalError, Effect, EffectResult, Execution, Intent, Outcome, Phase, PollReply, PollState,
+    Record, Stage, Status, Store, TerminalStatus, Transport, VerifiedBinding, action_digest,
 };
 
 /// Versioned guard settings and durable dependencies.
@@ -320,29 +320,39 @@ impl<S: Store, T: Transport, F: Effect> Guard<S, T, F> {
 
     fn view(&self, record: Record) -> Result<Outcome, ApprovalError> {
         let now = self.now()?;
-        let (expiry, retry) = match record.stage {
+        let (phase, expiry, retry) = match record.stage {
             Stage::Finished { status, value } => {
                 return Ok(Outcome {
                     request_id: record.request_id,
                     status: status.into(),
+                    phase: None,
                     expires_at_ms: None,
                     retry_after_seconds: None,
                     value,
                 });
             }
             Stage::Waiting(poll) | Stage::Polling(poll) => (
-                record.approval_expiry_ms,
+                Phase::AwaitingDecision,
+                Some(record.approval_expiry_ms),
                 poll.poll_after_ms.saturating_sub(now).div_ceil(1_000),
             ),
-            Stage::Ready(execution) | Stage::Started(execution) => {
-                (execution.expires_at_ms, u64::from(POLL_SECONDS))
-            }
-            Stage::Draft | Stage::Issued(_) => (record.approval_expiry_ms, u64::from(POLL_SECONDS)),
+            Stage::Ready(execution) => (
+                Phase::AwaitingDecision,
+                Some(execution.expires_at_ms),
+                u64::from(POLL_SECONDS),
+            ),
+            Stage::Started(_) => (Phase::Executing, None, u64::from(POLL_SECONDS)),
+            Stage::Draft | Stage::Issued(_) => (
+                Phase::AwaitingDecision,
+                Some(record.approval_expiry_ms),
+                u64::from(POLL_SECONDS),
+            ),
         };
         Ok(Outcome {
             request_id: record.request_id,
             status: Status::Pending,
-            expires_at_ms: Some(expiry),
+            phase: Some(phase),
+            expires_at_ms: expiry,
             retry_after_seconds: Some(retry.max(u64::from(POLL_SECONDS))),
             value: None,
         })

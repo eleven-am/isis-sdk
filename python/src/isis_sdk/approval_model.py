@@ -13,6 +13,7 @@ ApprovalMethod = Literal["passkey", "totp", "email_code"]
 ApprovalStatus = Literal[
     "pending", "refused", "expired", "completed", "failed_before_side_effect", "unknown"
 ]
+ApprovalPhase = Literal["awaiting_decision", "executing"]
 ApprovalStage = Literal["draft", "waiting", "polling", "issued", "ready", "started", "finished"]
 
 
@@ -165,6 +166,7 @@ class ApprovalOutcome:
     expires_at_ms: int | None = None
     retry_after_seconds: int | None = None
     value: bytes | None = None
+    phase: ApprovalPhase | None = None
 
 
 class ApprovalStore(Protocol):

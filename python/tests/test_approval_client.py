@@ -18,6 +18,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from isis_sdk import (
+    ApprovalActionNotEnabled,
+    ApprovalBinding,
     ApprovalIntent,
     ApprovalInvalidState,
     ApprovalIssuerError,
@@ -306,3 +308,80 @@ def test_accepts_only_decision_methods_allowed_by_the_policy(
     else:
         with pytest.raises(ApprovalInvalidState):
             _verified_method(claims, vector["method"], require_passkey=require_passkey)
+
+
+_REQUEST_ERRORS = json.loads(
+    (Path(__file__).parents[2] / "spec/vectors/v1/approval_request_errors.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+@pytest.mark.parametrize("vector", _REQUEST_ERRORS, ids=lambda vector: vector["code"])
+def test_approval_request_errors(vector: dict[str, Any]) -> None:
+    async def run() -> None:
+        fake = FakeIssuer(url=_ISSUER, clock=lambda: _NOW)
+        metadata = parse_discovery_document(_metadata(fake), _ISSUER, allow_insecure_requests=False)
+        issuer = AsyncIssuer(metadata, fake.options(replay_store=MemoryReplayStore()))
+
+        async def post(url: str, body: bytes, headers: Mapping[str, str]) -> FetchResponse:
+            return FetchResponse(
+                vector["http_status"], json.dumps({"error": vector["code"]}).encode()
+            )
+
+        client = issuer.approvals(
+            _CLIENT,
+            ClientSecret("fixture"),
+            dpop_key=ec.generate_private_key(ec.SECP256R1()),
+            post_form=post,
+        )
+        signed = fake.sign(
+            "isis-assertion+jwt",
+            {
+                **fake.standard_claims(_ORIGIN, timedelta(seconds=60)),
+                "sub": "owner",
+                "subject_type": "user",
+                "credential": "oauth",
+                "htm": "POST",
+                "htu": _ORIGIN + "/mcp",
+                **vector["gate_claims"],
+            },
+        )
+        caller = await issuer.gate(_ORIGIN).verify(
+            IncomingRequest("POST", "/mcp", {"X-Isis-Assertion": signed})
+        )
+        expected = (
+            ApprovalOwnerRequired
+            if vector["code"] == "owner_required"
+            else ApprovalActionNotEnabled
+        )
+        with pytest.raises(expected):
+            await client.grant(caller)
+        draft = ApprovalRecord(
+            request_id="fixture",
+            operation_key="operation",
+            action_type="profile.open",
+            action_version="1",
+            digest="frozen-digest",
+            intent=ApprovalIntent(
+                ApprovalBinding(_ISSUER, _CLIENT, "owner", "assistant", "grant"),
+                _OPERATION,
+                b"shopping",
+                "Open",
+                "Read",
+            ),
+            proof_key_id=client.proof_key_id,
+        )
+        evidence = fake.sign(
+            "isis-approval-evidence+jwt",
+            {
+                **fake.standard_claims(_CLIENT, timedelta(seconds=60)),
+                "sub": "owner",
+                "client_id": "assistant",
+                "grant_id": "grant",
+            },
+        )
+        with pytest.raises(expected):
+            await client.request(draft, evidence)
+
+    asyncio.run(run())

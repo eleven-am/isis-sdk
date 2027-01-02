@@ -23,6 +23,7 @@ pub(crate) fn epoch_ms(now: SystemTime) -> Result<u64, ApprovalError> {
 
 pub(crate) fn issuer_failure(code: &str, status: u16) -> ApprovalError {
     match code {
+        "approval_action_not_enabled" => ApprovalError::ActionNotEnabled,
         "owner_required" => ApprovalError::OwnerRequired,
         "approval_operation_conflict" => ApprovalError::Conflict,
         _ => {

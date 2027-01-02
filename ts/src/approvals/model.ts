@@ -124,10 +124,14 @@ export type ApprovalEffectResult =
   | { readonly status: 'completed'; readonly value?: Uint8Array }
   | { readonly status: 'failed_before_side_effect'; readonly value?: Uint8Array };
 
+/** Pending action phase. Only a pre-start action has an expiry. */
+export type ApprovalPhase = 'awaiting_decision' | 'executing';
+
 /** Read-only agent output. Approval artifacts are intentionally absent. */
 export interface ApprovalOutcome {
   readonly requestId: string;
   readonly status: ApprovalStatus;
+  readonly phase?: ApprovalPhase;
   readonly expiresAtMs?: number;
   readonly retryAfterSeconds?: number;
   readonly value?: Uint8Array;

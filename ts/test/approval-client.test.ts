@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { decodeJwt, generateKeyPair } from 'jose';
 import { expect, it } from 'vitest';
 import {
+  ApprovalActionNotEnabled,
   ApprovalConflict,
   ApprovalInvalidState,
   ApprovalOwnerRequired,
@@ -33,7 +34,7 @@ async function setup(requirePasskey?: boolean) {
     method: 'passkey' as string | null,
     acr: 'phr',
     amr: ['pop', 'mfa'] as string[] | null,
-    requestRefusal: false,
+    requestError: undefined as { code: string; status: number } | undefined,
     deadline: validUntil,
   };
   const proofs: string[] = [];
@@ -75,8 +76,11 @@ async function setup(requirePasskey?: boolean) {
               ...(requirePasskey ? { minimum_method: 'passkey' } : {}),
             },
           ]);
-          return control.requestRefusal
-            ? Response.json({ error: 'approval_operation_conflict' }, { status: 409 })
+          return control.requestError
+            ? Response.json(
+                { error: control.requestError.code },
+                { status: control.requestError.status },
+              )
             : Response.json({ auth_req_id: authRequestId, expires_in: 300, interval: 5 });
         }
         if (path === '/oauth2/token') {
@@ -204,6 +208,33 @@ it('refuses fabricated callers and distinguishes a verified request with no owne
   await expect(client.grant(withoutEvidence)).rejects.toBeInstanceOf(ApprovalOwnerRequired);
 });
 
+const requestErrors = JSON.parse(
+  readFileSync(
+    new URL('../../spec/vectors/v1/approval_request_errors.json', import.meta.url),
+    'utf8',
+  ),
+) as { code: string; http_status: number; gate_claims: Record<string, boolean> }[];
+
+it.each(requestErrors)('classifies $code from the gate and CIBA endpoint', async (vector) => {
+  const { fake, gate, client, draft, grant, control } = await setup();
+  const expected =
+    vector.code === 'owner_required' ? ApprovalOwnerRequired : ApprovalActionNotEnabled;
+  const assertion = await fake.sign('isis-assertion+jwt', {
+    ...fake.standardClaims(ORIGIN, 60),
+    sub: 'user-1',
+    subject_type: 'user',
+    credential: 'oauth',
+    htm: 'GET',
+    htu: ORIGIN + '/',
+    ...vector.gate_claims,
+  });
+  await expect(client.grant(await gate.verify(gateRequest(assertion)))).rejects.toBeInstanceOf(
+    expected,
+  );
+  control.requestError = { code: vector.code, status: vector.http_status };
+  await expect(client.request(draft, grant.evidence)).rejects.toBeInstanceOf(expected);
+});
+
 it.each([{ lifetime: 0 }, { lifetime: 301 }, { authTime: 0 }, { decision: 'refused' }])(
   'refuses a poll outside the signed approval profile (%j)',
   async (override) => {
@@ -223,7 +254,7 @@ it.each([{ lifetime: 0 }, { lifetime: 301 }, { authTime: 0 }, { decision: 'refus
 
 it('maps operation conflict and refuses a consume whose expiry has passed', async () => {
   const { client, draft, grant, control } = await setup();
-  control.requestRefusal = true;
+  control.requestError = { code: 'approval_operation_conflict', status: 409 };
   await expect(client.request(draft, grant.evidence)).rejects.toBeInstanceOf(ApprovalConflict);
   control.deadline = '1970-01-02T00:00:00Z';
   await expect(

@@ -10,6 +10,7 @@ import { oauthClient, requestOptions } from '../oauth.js';
 import { sameBinding } from './model.js';
 import {
   ApprovalInvalidState,
+  ApprovalActionNotEnabled,
   ApprovalOwnerRequired,
   ApprovalUnavailable,
   approvedDecision,
@@ -106,7 +107,11 @@ export class ApprovalClient implements ApprovalTransport {
       throw new ApprovalUnavailable('isis approvals: request unavailable');
     }
     const raw = caller.claims.approval_evidence;
-    if (!nonEmpty(raw)) throw new ApprovalOwnerRequired('isis approvals: owner required');
+    if (!nonEmpty(raw)) {
+      if (caller.claims.approval_action_not_enabled === true)
+        throw new ApprovalActionNotEnabled('isis approvals: action not enabled');
+      throw new ApprovalOwnerRequired('isis approvals: owner required');
+    }
     try {
       const binding = await this.#verifyEvidence(raw);
       if (binding.ownerId !== caller.claims.sub) throw invalidApproval();
