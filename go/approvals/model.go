@@ -193,16 +193,6 @@ const (
 	EmailCode DecisionMethod = "email_code"
 )
 
-// DecisionPolicy sets which verified methods an approval client will accept.
-type DecisionPolicy uint8
-
-const (
-	// PasskeyOnly is the default policy.
-	PasskeyOnly DecisionPolicy = iota
-	// AllowCodes also accepts TOTP and email codes with their signed code-only assurance.
-	AllowCodes
-)
-
 // PollReply carries either a standard CIBA disposition or an already verified consume token.
 // Transports must validate the signed ID token, expected audience, subject, action binding and token type.
 type PollReply struct {

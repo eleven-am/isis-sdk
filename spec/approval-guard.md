@@ -13,19 +13,25 @@ type and version, an intent store, and the function that performs the action.
 
 ## Decision assurance
 
-The client requires a passkey by default. It checks the signed decision's
-`method: "passkey"` and `acr: "phr"` before returning a consume token. To also
-accept `totp` or `email_code`, create a client with the explicit code policy:
+By default the client accepts any supported verified decision: `passkey`
+with `acr: "phr"`, or `totp` or `email_code` with `acr: "0"` and exactly
+`amr: ["otp"]` in the same signed ID token.
 
-- Go uses `service.Approvals(approvals.AllowCodes)`.
-- TypeScript uses `service.approvals('allow_codes')`.
-- Rust uses `service.approvals_with_policy(approvals::DecisionPolicy::AllowCodes)`.
-- Python sets `policy="allow_codes"` on `issuer.approvals(...)`.
+To require a passkey for an action, configure the approval client used by its
+guard:
 
-Both code methods require `acr: "0"` and exactly `amr: ["otp"]` in the same
-verified ID token. Missing, unknown or inconsistent methods are refused.
-Successful polls expose the verified method alongside the backend consume
-token. The method is not carried in the agent's collect result.
+- Go passes `isis.ApprovalClientOptions{RequirePasskey: true}` to `service.Approvals`.
+- TypeScript passes `{ requirePasskey: true }` to `service.approvals`.
+- Rust passes `isis_sdk::ApprovalClientOptions { require_passkey: true }` to `service.approvals`.
+- Python sets `require_passkey=True` on `issuer.approvals(...)`.
+
+A passkey-required client sends `minimum_method: "passkey"` in the action's
+`authorization_details` and refuses a code decision before returning a
+consume token. The default request omits `minimum_method`. Use the same
+option on workers processing the guard. Missing, unknown or inconsistent
+signed methods are refused. Successful polls expose the verified method
+alongside the backend consume token. The agent's collect result remains
+unchanged.
 
 [Decision method vectors](vectors/v1/approval_decision_methods.json) exercise
 the default and opt-in policy across all four SDKs.

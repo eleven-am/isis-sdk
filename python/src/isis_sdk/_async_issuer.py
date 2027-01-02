@@ -10,7 +10,6 @@ from isis_sdk._effects import AsyncVerification
 from isis_sdk._issuercore import prepare_discovery, resolve_settings
 from isis_sdk._keycache import AsyncKeyCache
 from isis_sdk.approval_client import ApprovalClient
-from isis_sdk.approval_model import ApprovalDecisionPolicy
 from isis_sdk.fetch import UrllibFetcher, try_fetch
 from isis_sdk.options import IssuerMetadata, IssuerOptions
 from isis_sdk.service import AsyncServiceClient
@@ -109,11 +108,17 @@ class AsyncIssuer:
         *,
         dpop_key: PrivateSigningKey,
         post_form: AsyncPostForm | None = None,
-        policy: ApprovalDecisionPolicy = "passkey_only",
+        require_passkey: bool = False,
     ) -> ApprovalClient:
-        """Use CIBA with the resource's persistent proof key, requiring passkeys by default."""
+        """Use CIBA with the resource's persistent proof key and optional passkey requirement."""
         authentication = ServiceAuthentication(
             self._metadata, self._verification.context.clock, client_id, auth, dpop_key=dpop_key
         )
         send = post_form or UrllibFetcher().post_form_async
-        return ApprovalClient(self._metadata, self._verification, authentication, send, policy)
+        return ApprovalClient(
+            self._metadata,
+            self._verification,
+            authentication,
+            send,
+            require_passkey=require_passkey,
+        )

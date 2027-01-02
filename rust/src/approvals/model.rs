@@ -204,16 +204,6 @@ pub enum DecisionMethod {
     EmailCode,
 }
 
-/// Controls which verified decision methods the resource client accepts.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum DecisionPolicy {
-    /// Accept only a passkey. This is the default.
-    #[default]
-    PasskeyOnly,
-    /// Also accept an issuer-verified TOTP or email code.
-    AllowCodes,
-}
-
 /// Poll disposition or a consume token with an independently verified CIBA identity response.
 pub enum PollReply {
     /// Issuer status code.

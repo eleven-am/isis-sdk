@@ -7,7 +7,6 @@ from isis_sdk.approval_client import ApprovalClient, ApprovalGrant
 from isis_sdk.approval_model import (
     ApprovalAcknowledgment,
     ApprovalBinding,
-    ApprovalDecisionPolicy,
     ApprovalEffect,
     ApprovalEffectResult,
     ApprovalExecution,
@@ -78,7 +77,6 @@ __all__ = [
     "ApprovalBinding",
     "ApprovalClient",
     "ApprovalConflict",
-    "ApprovalDecisionPolicy",
     "ApprovalEffect",
     "ApprovalEffectResult",
     "ApprovalError",

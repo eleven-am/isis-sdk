@@ -14,24 +14,42 @@ func TestApprovalDecisionMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 	var vectors []struct {
-		Name        string
-		Method      approvals.DecisionMethod
-		ACR         string
-		AMR         json.RawMessage
-		PasskeyOnly bool `json:"passkey_only"`
-		AllowCodes  bool `json:"allow_codes"`
+		Name           string
+		Method         approvals.DecisionMethod
+		ACR            string
+		AMR            json.RawMessage
+		RequirePasskey bool `json:"require_passkey"`
+		Default        bool `json:"default"`
 	}
 	if err := json.Unmarshal(raw, &vectors); err != nil {
 		t.Fatal(err)
 	}
 	for _, vector := range vectors {
 		t.Run(vector.Name, func(t *testing.T) {
-			if got := acceptsDecisionMethod(approvals.PasskeyOnly, vector.Method, vector.ACR, vector.AMR); got != vector.PasskeyOnly {
-				t.Errorf("passkey-only accepts = %v, want %v", got, vector.PasskeyOnly)
+			if got := acceptsDecisionMethod(ApprovalClientOptions{RequirePasskey: true}, vector.Method, vector.ACR, vector.AMR); got != vector.RequirePasskey {
+				t.Errorf("require_passkey accepts = %v, want %v", got, vector.RequirePasskey)
 			}
-			if got := acceptsDecisionMethod(approvals.AllowCodes, vector.Method, vector.ACR, vector.AMR); got != vector.AllowCodes {
-				t.Errorf("allow-codes accepts = %v, want %v", got, vector.AllowCodes)
+			if got := acceptsDecisionMethod(ApprovalClientOptions{}, vector.Method, vector.ACR, vector.AMR); got != vector.Default {
+				t.Errorf("default accepts = %v, want %v", got, vector.Default)
 			}
 		})
+	}
+}
+
+func TestApprovalDetailsAddsMinimumMethodOnlyWhenRequired(t *testing.T) {
+	for _, options := range []ApprovalClientOptions{{}, {RequirePasskey: true}} {
+		client := &ApprovalClient{options: options}
+		raw, err := json.Marshal(client.actionDetails(approvals.Record{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatal(err)
+		}
+		method, present := fields["minimum_method"]
+		if present != options.RequirePasskey || (present && method != "passkey") {
+			t.Fatalf("options %+v sent minimum_method = %v, present %t", options, method, present)
+		}
 	}
 }

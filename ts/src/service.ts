@@ -1,4 +1,4 @@
-import type { ApprovalDecisionPolicy } from './approvals/model.js';
+import type { ApprovalClientOptions } from './approvals/client.js';
 import { ApprovalClient } from './approvals/client.js';
 import { ApprovalInvalidState } from './approvals/protocol.js';
 import { APPLICATION_ORIGIN_SCOPE, readApplicationOrigin } from './application-origin.js';
@@ -157,11 +157,11 @@ export class ServiceClient {
     ]);
   }
 
-  /** Creates a DPoP-bound approval transport requiring passkeys unless allow_codes is selected. */
-  async approvals(policy: ApprovalDecisionPolicy = 'passkey_only'): Promise<ApprovalClient> {
+  /** Creates a DPoP-bound approval transport, optionally requiring passkeys. */
+  async approvals(options: ApprovalClientOptions = {}): Promise<ApprovalClient> {
     if (!this.#dpop)
       throw new ApprovalInvalidState('isis approvals: a persistent DPoP key is required');
-    return ApprovalClient.create(this.#issuer, this.#approvalAuth, this.#dpop, policy);
+    return ApprovalClient.create(this.#issuer, this.#approvalAuth, this.#dpop, options);
   }
 
   tokenSource(resource: string, ...scopes: string[]): TokenSource {

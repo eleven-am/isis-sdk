@@ -66,7 +66,6 @@ export { ApprovalGuard } from './approvals/guard.js';
 export type { ApprovalGuardOptions } from './approvals/guard.js';
 export type {
   ApprovalBinding,
-  ApprovalDecisionPolicy,
   ApprovalMethod,
   ApprovalEffectResult,
   ApprovalExecution,
@@ -79,7 +78,7 @@ export type {
   ApprovalTransport,
 } from './approvals/model.js';
 export { ApprovalClient } from './approvals/client.js';
-export type { ApprovalGrant } from './approvals/client.js';
+export type { ApprovalClientOptions, ApprovalGrant } from './approvals/client.js';
 
 export {
   ApprovalConflict,

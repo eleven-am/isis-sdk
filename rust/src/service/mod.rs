@@ -16,7 +16,7 @@ mod token_source;
 
 use std::sync::Arc;
 
-pub use approval_client::{ApprovalClient, ApprovalGrant};
+pub use approval_client::{ApprovalClient, ApprovalClientOptions, ApprovalGrant};
 pub use deletions::{AccountDeletion, DeletionsPage, HandleDeletionsError};
 pub use resource_client::ResourceClient;
 pub use streams::{IssuedStreamTicket, valid_stream_id, valid_stream_namespace};

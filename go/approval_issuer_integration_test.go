@@ -49,7 +49,7 @@ func TestApprovalGuardAgainstLocalIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := service.Approvals()
+	client, err := service.Approvals(ApprovalClientOptions{RequirePasskey: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ const authRequestId = '91f168a4-dfe6-46ce-9782-01f7f226fd7d';
 const executionId = '9668cdfa-c24c-45ea-a5a2-f20f536ff81b';
 const consumeValue = 'isis_approval_fixture';
 
-async function setup(policy: 'passkey_only' | 'allow_codes' = 'passkey_only') {
+async function setup(requirePasskey?: boolean) {
   const fake = await FakeIssuer.create();
   const validUntil = new Date(fake.now().getTime() + 60_000).toISOString();
   const proofKey = await generateKeyPair('ES256', { extractable: true });
@@ -72,6 +72,7 @@ async function setup(policy: 'passkey_only' | 'allow_codes' = 'passkey_only') {
               action_digest: digest,
               what: 'Open Shopping',
               why: 'Read one receipt',
+              ...(requirePasskey ? { minimum_method: 'passkey' } : {}),
             },
           ]);
           return control.requestRefusal
@@ -126,7 +127,7 @@ async function setup(policy: 'passkey_only' | 'allow_codes' = 'passkey_only') {
   );
   const client = await issuer
     .service({ clientId, auth: clientSecret('fixture'), dpopKey: proofKey })
-    .approvals(policy);
+    .approvals(requirePasskey === undefined ? undefined : { requirePasskey });
   const gate = issuer.gate(ORIGIN);
   const evidence = await fake.sign('isis-approval-evidence+jwt', {
     ...fake.standardClaims(clientId, 60),
@@ -235,8 +236,8 @@ type MethodVector = {
   method: string | null;
   acr: string;
   amr: string[] | null;
-  passkey_only: boolean;
-  allow_codes: boolean;
+  require_passkey: boolean;
+  default: boolean;
 };
 
 const methodVectors = JSON.parse(
@@ -247,8 +248,8 @@ const methodVectors = JSON.parse(
 ) as MethodVector[];
 
 it.each(methodVectors)('checks the signed decision method: $name', async (vector) => {
-  for (const policy of ['passkey_only', 'allow_codes'] as const) {
-    const { client, draft, control } = await setup(policy);
+  for (const requirePasskey of [false, true]) {
+    const { client, draft, control } = await setup(requirePasskey);
     Object.assign(control, { method: vector.method, acr: vector.acr, amr: vector.amr });
     const result = client.poll({
       ...draft,
@@ -257,10 +258,30 @@ it.each(methodVectors)('checks the signed decision method: $name', async (vector
       pollIntervalSeconds: 5,
       pollAfterMs: 0,
     });
-    if (vector[policy]) {
+    if (requirePasskey ? vector.require_passkey : vector.default) {
       await expect(result).resolves.toEqual({ consumeToken: consumeValue, method: vector.method });
     } else {
       await expect(result).rejects.toBeInstanceOf(ApprovalInvalidState);
     }
   }
+});
+
+it('accepts a verified code on the default client', async () => {
+  const { client, draft, control } = await setup();
+  Object.assign(control, { method: 'totp', acr: '0', amr: ['otp'] });
+  await expect(
+    client.poll({
+      ...draft,
+      stage: 'polling',
+      authRequestId,
+      pollIntervalSeconds: 5,
+      pollAfterMs: 0,
+    }),
+  ).resolves.toEqual({ consumeToken: consumeValue, method: 'totp' });
+});
+
+it('sends minimum_method only for an explicitly passkey-required request', async () => {
+  const { client, draft, grant, control } = await setup(true);
+  await client.request(draft, grant.evidence);
+  expect(control.requests).toBe(1);
 });

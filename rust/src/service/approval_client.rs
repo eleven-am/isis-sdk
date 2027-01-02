@@ -11,8 +11,8 @@ use crate::approvals::protocol::{
     TOKEN_PREFIX, epoch_ms, issuer_failure, retry_after,
 };
 use crate::approvals::{
-    Acknowledgment, ApprovalError, Binding, DecisionMethod, DecisionPolicy, Execution, PollReply,
-    Record, Stage, Transport, VerifiedBinding,
+    Acknowledgment, ApprovalError, Binding, DecisionMethod, Execution, PollReply, Record, Stage,
+    Transport, VerifiedBinding,
 };
 use crate::challenge::parse_challenge;
 use crate::endpoint::{Endpoint, EndpointResponse};
@@ -32,27 +32,29 @@ pub struct ApprovalGrant {
     pub evidence: String,
 }
 
+/// Assurance required for this resource client's approval requests.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ApprovalClientOptions {
+    /// Ask Isis for a passkey decision and refuse code approvals at poll.
+    pub require_passkey: bool,
+}
+
 /// CIBA transport bound to the confidential resource API client and a persistent DPoP key.
 pub struct ApprovalClient {
     issuer: Issuer,
     client_id: String,
     proof_key_id: String,
-    policy: DecisionPolicy,
+    options: ApprovalClientOptions,
     start: Endpoint,
     token: Endpoint,
     consume: Endpoint,
 }
 
 impl ServiceClient {
-    /// Create a passkey-only approval client for the resource's confidential credentials.
-    pub fn approvals(&self) -> Result<ApprovalClient, ApprovalError> {
-        self.approvals_with_policy(DecisionPolicy::PasskeyOnly)
-    }
-
-    /// Create an approval client with an explicit policy for accepting code-based decisions.
-    pub fn approvals_with_policy(
+    /// Create a DPoP-bound approval client. Default options accept any verified method.
+    pub fn approvals(
         &self,
-        policy: DecisionPolicy,
+        options: ApprovalClientOptions,
     ) -> Result<ApprovalClient, ApprovalError> {
         let issuer = &self.issuer;
         let root = issuer.url().trim_end_matches('/');
@@ -80,7 +82,7 @@ impl ServiceClient {
             issuer: issuer.clone(),
             client_id: self.endpoint.client_id().to_owned(),
             proof_key_id,
-            policy,
+            options,
             start: self.endpoint.approval_target(&start),
             token: self.endpoint.approval_target(&token),
             consume: self.endpoint.approval_target(&consume),
@@ -179,7 +181,7 @@ impl ApprovalClient {
         {
             return Err(ApprovalError::InvalidState);
         }
-        verified_method(self.policy, member(approval, "method")?, &id)
+        verified_method(self.options, member(approval, "method")?, &id)
     }
 }
 
@@ -207,6 +209,9 @@ impl Transport for ApprovalClient {
         });
         if let Some(preview) = &draft.intent.preview {
             details["preview"] = json!(preview);
+        }
+        if self.options.require_passkey {
+            details["minimum_method"] = json!("passkey");
         }
         let response = self
             .start
@@ -379,7 +384,7 @@ fn oauth_code(response: &EndpointResponse) -> String {
 }
 
 fn verified_method(
-    policy: DecisionPolicy,
+    options: ApprovalClientOptions,
     method: &str,
     claims: &Map<String, Value>,
 ) -> Result<DecisionMethod, ApprovalError> {
@@ -391,7 +396,7 @@ fn verified_method(
         .get("amr")
         .and_then(Value::as_array)
         .is_some_and(|amr| amr.len() == 1 && amr[0].as_str() == Some("otp"));
-    if policy == DecisionPolicy::AllowCodes && acr == "0" && code_only {
+    if !options.require_passkey && acr == "0" && code_only {
         return match method {
             "totp" => Ok(DecisionMethod::Totp),
             "email_code" => Ok(DecisionMethod::EmailCode),
@@ -405,7 +410,7 @@ fn verified_method(
 mod tests {
     use serde::Deserialize;
 
-    use super::{DecisionMethod, DecisionPolicy, Map, Value, verified_method};
+    use super::{ApprovalClientOptions, DecisionMethod, Map, Value, verified_method};
 
     #[derive(Deserialize)]
     struct MethodVector {
@@ -413,8 +418,8 @@ mod tests {
         method: Option<String>,
         acr: String,
         amr: Value,
-        passkey_only: bool,
-        allow_codes: bool,
+        require_passkey: bool,
+        default: bool,
     }
 
     #[test]
@@ -429,11 +434,16 @@ mod tests {
                 ("acr".to_owned(), Value::String(vector.acr)),
                 ("amr".to_owned(), vector.amr),
             ]);
-            for (policy, accepted) in [
-                (DecisionPolicy::PasskeyOnly, vector.passkey_only),
-                (DecisionPolicy::AllowCodes, vector.allow_codes),
+            for (options, accepted) in [
+                (
+                    ApprovalClientOptions {
+                        require_passkey: true,
+                    },
+                    vector.require_passkey,
+                ),
+                (ApprovalClientOptions::default(), vector.default),
             ] {
-                let actual = verified_method(policy, method, &claims).ok();
+                let actual = verified_method(options, method, &claims).ok();
                 let expected = if accepted {
                     Some(match method {
                         "passkey" => DecisionMethod::Passkey,
@@ -444,7 +454,7 @@ mod tests {
                 } else {
                     None
                 };
-                assert_eq!(actual, expected, "{} ({policy:?})", vector.name);
+                assert_eq!(actual, expected, "{} ({options:?})", vector.name);
             }
         }
     }

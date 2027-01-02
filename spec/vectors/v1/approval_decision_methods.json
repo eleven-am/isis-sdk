@@ -1,12 +1,12 @@
 [
-  {"name":"verified passkey","method":"passkey","acr":"phr","amr":["pop","mfa"],"passkey_only":true,"allow_codes":true},
-  {"name":"verified TOTP","method":"totp","acr":"0","amr":["otp"],"passkey_only":false,"allow_codes":true},
-  {"name":"verified email code","method":"email_code","acr":"0","amr":["otp"],"passkey_only":false,"allow_codes":true},
-  {"name":"missing method","method":null,"acr":"phr","amr":["pop","mfa"],"passkey_only":false,"allow_codes":false},
-  {"name":"unknown method","method":"password","acr":"0","amr":["otp"],"passkey_only":false,"allow_codes":false},
-  {"name":"passkey with code ACR","method":"passkey","acr":"0","amr":["otp"],"passkey_only":false,"allow_codes":false},
-  {"name":"code with passkey ACR","method":"totp","acr":"phr","amr":["otp"],"passkey_only":false,"allow_codes":false},
-  {"name":"code with wrong AMR","method":"email_code","acr":"0","amr":["pwd"],"passkey_only":false,"allow_codes":false},
-  {"name":"code with missing AMR","method":"totp","acr":"0","amr":null,"passkey_only":false,"allow_codes":false},
-  {"name":"code with extra AMR","method":"totp","acr":"0","amr":["otp","mfa"],"passkey_only":false,"allow_codes":false}
+  {"name":"verified passkey","method":"passkey","acr":"phr","amr":["pop","mfa"],"require_passkey":true,"default":true},
+  {"name":"verified TOTP","method":"totp","acr":"0","amr":["otp"],"require_passkey":false,"default":true},
+  {"name":"verified email code","method":"email_code","acr":"0","amr":["otp"],"require_passkey":false,"default":true},
+  {"name":"missing method","method":null,"acr":"phr","amr":["pop","mfa"],"require_passkey":false,"default":false},
+  {"name":"unknown method","method":"password","acr":"0","amr":["otp"],"require_passkey":false,"default":false},
+  {"name":"passkey with code ACR","method":"passkey","acr":"0","amr":["otp"],"require_passkey":false,"default":false},
+  {"name":"code with passkey ACR","method":"totp","acr":"phr","amr":["otp"],"require_passkey":false,"default":false},
+  {"name":"code with wrong AMR","method":"email_code","acr":"0","amr":["pwd"],"require_passkey":false,"default":false},
+  {"name":"code with missing AMR","method":"totp","acr":"0","amr":null,"require_passkey":false,"default":false},
+  {"name":"code with extra AMR","method":"totp","acr":"0","amr":["otp","mfa"],"require_passkey":false,"default":false}
 ]

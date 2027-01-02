@@ -32,7 +32,7 @@ from isis_sdk import (
 )
 from isis_sdk.aio import AsyncIssuer
 from isis_sdk.approval_client import _verified_method
-from isis_sdk.approval_model import ApprovalDecisionPolicy, ApprovalIssued
+from isis_sdk.approval_model import ApprovalIssued
 from isis_sdk.options import parse_discovery_document
 from isis_sdk.service_auth import ApprovalProof, ServiceAuthentication
 from isis_sdk.testing import FakeIssuer
@@ -105,7 +105,16 @@ def test_service_authentication_uses_exact_audience_and_public_thumbprint() -> N
 
 @pytest.mark.parametrize(
     "poll_case",
-    ["valid", "totp", "email_code", "bad_lifetime", "long_lifetime", "bad_auth_time", "bad_digest"],
+    [
+        "valid",
+        "require_passkey",
+        "totp",
+        "email_code",
+        "bad_lifetime",
+        "long_lifetime",
+        "bad_auth_time",
+        "bad_digest",
+    ],
 )
 def test_approval_client_wire(poll_case: str) -> None:
     async def run() -> None:
@@ -120,7 +129,7 @@ def test_approval_client_wire(poll_case: str) -> None:
         past = False
         code_method = poll_case in ("totp", "email_code")
         method = poll_case if code_method else "passkey"
-        policy: ApprovalDecisionPolicy = "allow_codes" if code_method else "passkey_only"
+        require_passkey = poll_case == "require_passkey"
 
         async def post(url: str, body: bytes, headers: Mapping[str, str]) -> FetchResponse:
             nonlocal retry
@@ -142,6 +151,7 @@ def test_approval_client_wire(poll_case: str) -> None:
                         "action_digest": digest,
                         "what": "Open",
                         "why": "Read",
+                        **({"minimum_method": "passkey"} if require_passkey else {}),
                     }
                 ]
                 return _reply(auth_req_id=_HANDLE, interval=5, expires_in=300)
@@ -198,7 +208,11 @@ def test_approval_client_wire(poll_case: str) -> None:
             return _reply(execution_id=_EXECUTION, expires_at=deadline.isoformat())
 
         client = issuer.approvals(
-            _CLIENT, ClientSecret("fixture"), dpop_key=key, post_form=post, policy=policy
+            _CLIENT,
+            ClientSecret("fixture"),
+            dpop_key=key,
+            post_form=post,
+            require_passkey=require_passkey,
         )
         evidence = fake.sign(
             "isis-approval-evidence+jwt",
@@ -248,7 +262,7 @@ def test_approval_client_wire(poll_case: str) -> None:
         ack = await client.request(record, grant.evidence)
         assert ack.auth_request_id == _HANDLE
         record = replace(record, stage="polling", auth_request_id=ack.auth_request_id)
-        if poll_case != "valid" and not code_method:
+        if poll_case not in ("valid", "require_passkey") and not code_method:
             with pytest.raises(ApprovalInvalidState, match="invalid approval"):
                 await client.poll(record)
             return
@@ -279,13 +293,16 @@ _METHOD_VECTORS = json.loads(
 
 
 @pytest.mark.parametrize("vector", _METHOD_VECTORS, ids=lambda vector: vector["name"])
-@pytest.mark.parametrize("policy", ["passkey_only", "allow_codes"])
+@pytest.mark.parametrize("require_passkey", [False, True])
 def test_accepts_only_decision_methods_allowed_by_the_policy(
-    vector: dict[str, Any], policy: ApprovalDecisionPolicy
+    vector: dict[str, Any], require_passkey: bool
 ) -> None:
     claims = {"acr": vector["acr"], "amr": vector["amr"]}
-    if vector[policy]:
-        assert _verified_method(claims, vector["method"], policy) == vector["method"]
+    if vector["require_passkey" if require_passkey else "default"]:
+        assert (
+            _verified_method(claims, vector["method"], require_passkey=require_passkey)
+            == vector["method"]
+        )
     else:
         with pytest.raises(ApprovalInvalidState):
-            _verified_method(claims, vector["method"], policy)
+            _verified_method(claims, vector["method"], require_passkey=require_passkey)

@@ -10,9 +10,6 @@ export type ApprovalStage =
 /** Verified way the owner approved the request. */
 export type ApprovalMethod = 'passkey' | 'totp' | 'email_code';
 
-/** Passkey-only is the default. Opt in to accept an issuer-verified TOTP or email code too. */
-export type ApprovalDecisionPolicy = 'passkey_only' | 'allow_codes';
-
 /** The exact original grant established by an admitted call. */
 export interface ApprovalBinding {
   readonly issuer: string;

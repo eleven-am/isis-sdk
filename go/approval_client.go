@@ -25,30 +25,24 @@ const (
 	cibaGrant            = "urn:openid:params:grant-type:ciba"
 )
 
+// ApprovalClientOptions controls the required assurance for this client's requests.
+type ApprovalClientOptions struct {
+	// RequirePasskey asks Isis for a passkey decision and refuses code approvals at poll.
+	RequirePasskey bool
+}
+
 // ApprovalClient uses one confidential resource client and persistent DPoP key at all three endpoints.
 type ApprovalClient struct {
 	issuer                *Issuer
 	clientID              string
 	thumbprint            string
-	policy                approvals.DecisionPolicy
+	options               ApprovalClientOptions
 	start, token, consume endpoint
 }
 
-// Approvals binds the CIBA approval profile to this service client's existing credentials.
-// It defaults to PasskeyOnly. Pass AllowCodes to also accept a verified TOTP or email code.
-// The service client must use the registered resource API client and a persistent DPoP key.
-func (service *ServiceClient) Approvals(policies ...approvals.DecisionPolicy) (*ApprovalClient, error) {
-	policy := approvals.PasskeyOnly
-	switch len(policies) {
-	case 0:
-	case 1:
-		policy = policies[0]
-	default:
-		return nil, approvals.ErrInvalidState
-	}
-	if policy != approvals.PasskeyOnly && policy != approvals.AllowCodes {
-		return nil, approvals.ErrInvalidState
-	}
+// Approvals binds CIBA to the existing confidential resource API client and a persistent DPoP key.
+// With zero-value options it accepts any supported verified decision method.
+func (service *ServiceClient) Approvals(options ApprovalClientOptions) (*ApprovalClient, error) {
 	issuer := service.issuer
 	root := strings.TrimSuffix(issuer.url, "/")
 	if issuer.profile.isStandard() || service.prover == nil ||
@@ -63,7 +57,7 @@ func (service *ServiceClient) Approvals(policies ...approvals.DecisionPolicy) (*
 	start.url, start.assertionAudience = root+approvalStartPath, root+approvalStartPath
 	consume.url, consume.assertionAudience = root+approvalConsumePath, root+approvalConsumePath
 	return &ApprovalClient{issuer: issuer, clientID: service.endpoint.clientID,
-		thumbprint: service.prover.thumbprint, policy: policy, start: start, token: targets, consume: consume}, nil
+		thumbprint: service.prover.thumbprint, options: options, start: start, token: targets, consume: consume}, nil
 }
 
 // ApprovalNow reads the issuer clock used to check approval artifacts.
@@ -120,13 +114,14 @@ func (client *ApprovalClient) verifyEvidence(ctx context.Context, raw string) (a
 }
 
 type approvalDetails struct {
-	Type        string `json:"type"`
-	ActionType  string `json:"action_type"`
-	OperationID string `json:"operation_id"`
-	Digest      string `json:"action_digest"`
-	What        string `json:"what"`
-	Why         string `json:"why"`
-	Preview     string `json:"preview,omitempty"`
+	Type          string                   `json:"type"`
+	ActionType    string                   `json:"action_type"`
+	OperationID   string                   `json:"operation_id"`
+	Digest        string                   `json:"action_digest"`
+	What          string                   `json:"what"`
+	Why           string                   `json:"why"`
+	Preview       string                   `json:"preview,omitempty"`
+	MinimumMethod approvals.DecisionMethod `json:"minimum_method,omitempty"`
 }
 
 // Request presents original-call evidence and the frozen display contents to the approval endpoint.
@@ -135,8 +130,7 @@ func (client *ApprovalClient) Request(ctx context.Context, record approvals.Reco
 	if err != nil || binding != record.Intent.Initiator || record.ProofKeyID != client.thumbprint {
 		return approvals.Acknowledgment{}, approvals.ErrUnavailable
 	}
-	details, err := json.Marshal([]approvalDetails{{Type: approvalDetailsType, ActionType: record.ActionType,
-		OperationID: record.Intent.OperationID, Digest: record.Digest, What: record.Intent.What, Why: record.Intent.Why, Preview: record.Intent.Preview}})
+	details, err := json.Marshal([]approvalDetails{client.actionDetails(record)})
 	if err != nil {
 		return approvals.Acknowledgment{}, approvals.ErrInvalidState
 	}
@@ -157,6 +151,15 @@ func (client *ApprovalClient) Request(ctx context.Context, record approvals.Reco
 		return approvals.Acknowledgment{}, approvals.ErrInvalidState
 	}
 	return approvals.Acknowledgment{AuthRequestID: ack.ID, ExpiresIn: time.Duration(ack.Expiry) * time.Second, Interval: time.Duration(ack.Interval) * time.Second}, nil
+}
+
+func (client *ApprovalClient) actionDetails(record approvals.Record) approvalDetails {
+	details := approvalDetails{Type: approvalDetailsType, ActionType: record.ActionType,
+		OperationID: record.Intent.OperationID, Digest: record.Digest, What: record.Intent.What, Why: record.Intent.Why, Preview: record.Intent.Preview}
+	if client.options.RequirePasskey {
+		details.MinimumMethod = approvals.Passkey
+	}
+	return details
 }
 
 // Poll checks CIBA status and verifies the returned identity token before admitting a consume token.
@@ -216,19 +219,19 @@ func (client *ApprovalClient) verifyApprovalToken(ctx context.Context, raw strin
 	}
 	if json.Unmarshal(fields[client.issuer.url+"/claims/action-approval"], &binding) != nil ||
 		binding.ID != record.AuthRequestID || binding.Digest != record.Digest || binding.Decision != approvalDecision ||
-		!acceptsDecisionMethod(client.policy, binding.Method, claims.ACR, claims.AMR) {
+		!acceptsDecisionMethod(client.options, binding.Method, claims.ACR, claims.AMR) {
 		return "", approvals.ErrInvalidState
 	}
 	return binding.Method, nil
 }
 
-func acceptsDecisionMethod(policy approvals.DecisionPolicy, method approvals.DecisionMethod, acr string, amr json.RawMessage) bool {
+func acceptsDecisionMethod(options ApprovalClientOptions, method approvals.DecisionMethod, acr string, amr json.RawMessage) bool {
 	switch method {
 	case approvals.Passkey:
 		return acr == approvalPasskeyACR
 	case approvals.TOTP, approvals.EmailCode:
 		var methods []string
-		return policy == approvals.AllowCodes && acr == "0" &&
+		return !options.RequirePasskey && acr == "0" &&
 			json.Unmarshal(amr, &methods) == nil && slices.Equal(methods, []string{"otp"})
 	default:
 		return false

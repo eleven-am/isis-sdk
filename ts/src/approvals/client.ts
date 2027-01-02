@@ -24,7 +24,6 @@ import {
 } from './protocol.js';
 import type {
   ApprovalBinding,
-  ApprovalDecisionPolicy,
   ApprovalMethod,
   ApprovalExecution,
   ApprovalRecord,
@@ -47,6 +46,11 @@ export interface ApprovalGrant {
   readonly evidence: string;
 }
 
+/** Optionally require a passkey. Otherwise accept any supported verified method. */
+export interface ApprovalClientOptions {
+  readonly requirePasskey?: boolean;
+}
+
 /** One confidential CIBA transport bound to the same persistent DPoP key for all requests. */
 export class ApprovalClient implements ApprovalTransport {
   readonly proofKeyId: string;
@@ -54,20 +58,20 @@ export class ApprovalClient implements ApprovalTransport {
   readonly #credential: Credential;
   readonly #dpop: oauth.DPoPHandle;
   readonly #root: string;
-  readonly #policy: ApprovalDecisionPolicy;
+  readonly #requirePasskey: boolean;
 
   private constructor(
     issuer: Issuer,
     credential: Credential,
     dpop: oauth.DPoPHandle,
     proofKeyId: string,
-    policy: ApprovalDecisionPolicy,
+    requirePasskey: boolean,
   ) {
     this.#issuer = issuer;
     this.#credential = credential;
     this.#dpop = dpop;
     this.proofKeyId = proofKeyId;
-    this.#policy = policy;
+    this.#requirePasskey = requirePasskey;
     this.#root = issuer.url.replace(/\/$/u, '');
   }
 
@@ -76,11 +80,10 @@ export class ApprovalClient implements ApprovalTransport {
     issuer: Issuer,
     credential: Credential,
     dpop: oauth.DPoPHandle,
-    policy: ApprovalDecisionPolicy = 'passkey_only',
+    options: ApprovalClientOptions = {},
   ): Promise<ApprovalClient> {
     const root = issuer.url.replace(/\/$/u, '');
     if (
-      !isDecisionPolicy(policy) ||
       issuer.profile.name !== 'isis' ||
       issuer.metadata.backchannel_authentication_endpoint !== root + startPath ||
       issuer.metadata.token_endpoint !== root + tokenPath ||
@@ -88,7 +91,13 @@ export class ApprovalClient implements ApprovalTransport {
     ) {
       throw invalidApproval();
     }
-    return new ApprovalClient(issuer, credential, dpop, await dpop.calculateThumbprint(), policy);
+    return new ApprovalClient(
+      issuer,
+      credential,
+      dpop,
+      await dpop.calculateThumbprint(),
+      passkeyOption(options.requirePasskey),
+    );
   }
 
   /** Extracts approval evidence only from a successfully verified Isis gate request. */
@@ -139,6 +148,7 @@ export class ApprovalClient implements ApprovalTransport {
       what: record.intent.what,
       why: record.intent.why,
       preview: record.intent.preview,
+      minimum_method: this.#requirePasskey ? 'passkey' : undefined,
     };
     const endpoint = this.#root + startPath;
     const reply = await this.#post(record, () =>
@@ -211,7 +221,10 @@ export class ApprovalClient implements ApprovalTransport {
       approval.decision !== approvedDecision
     )
       throw invalidApproval();
-    return { consumeToken: token, method: verifiedMethod(id, approval.method, this.#policy) };
+    return {
+      consumeToken: token,
+      method: verifiedMethod(id, approval.method, this.#requirePasskey),
+    };
   }
 
   /** Advances the approval once, retrying a lost response using its same operation nonce. */
@@ -317,18 +330,16 @@ function invalidApproval() {
   return new ApprovalInvalidState('isis approvals: invalid approval response or binding');
 }
 
-function isDecisionPolicy(value: unknown): value is ApprovalDecisionPolicy {
-  return value === 'passkey_only' || value === 'allow_codes';
+function passkeyOption(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw invalidApproval();
+  return value;
 }
 
-function verifiedMethod(
-  claims: Claims,
-  method: unknown,
-  policy: ApprovalDecisionPolicy,
-): ApprovalMethod {
+function verifiedMethod(claims: Claims, method: unknown, requirePasskey: boolean): ApprovalMethod {
   if (method === 'passkey' && claims.acr === passkeyACR) return method;
   if (
-    policy === 'allow_codes' &&
+    !requirePasskey &&
     (method === 'totp' || method === 'email_code') &&
     claims.acr === '0' &&
     Array.isArray(claims.amr) &&

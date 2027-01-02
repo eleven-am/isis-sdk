@@ -13,7 +13,6 @@ from isis_sdk._verify import VerifiedToken, verify_token
 from isis_sdk.approval_model import (
     ApprovalAcknowledgment,
     ApprovalBinding,
-    ApprovalDecisionPolicy,
     ApprovalExecution,
     ApprovalIssued,
     ApprovalMethod,
@@ -62,18 +61,19 @@ class ApprovalClient:
         verification: AsyncVerification,
         auth: ServiceAuthentication,
         post: AsyncPostForm,
-        policy: ApprovalDecisionPolicy = "passkey_only",
+        *,
+        require_passkey: bool = False,
     ) -> None:
         self._root = metadata.issuer.rstrip("/")
         if (
-            policy not in ("passkey_only", "allow_codes")
+            not isinstance(require_passkey, bool)
             or not auth.proof_key_id
             or metadata.backchannel_authentication_endpoint != self._root + _START
             or metadata.token_endpoint != self._root + TOKEN_PATH
             or "poll" not in metadata.backchannel_token_delivery_modes
         ):
             raise _invalid()
-        self._policy = policy
+        self._require_passkey = require_passkey
         self._verification = verification
         self._auth = auth
         self._post = post
@@ -128,6 +128,8 @@ class ApprovalClient:
         }
         if draft.intent.preview is not None:
             details["preview"] = draft.intent.preview
+        if self._require_passkey:
+            details["minimum_method"] = "passkey"
         self._check_client(draft)
         reply = await self._send(
             _START,
@@ -184,7 +186,9 @@ class ApprovalClient:
             or approval.get("decision") != APPROVED_DECISION
         ):
             raise _invalid()
-        method = _verified_method(identity.payload, approval.get("method"), self._policy)
+        method = _verified_method(
+            identity.payload, approval.get("method"), require_passkey=self._require_passkey
+        )
         return ApprovalIssued(token, method)
 
     async def consume(self, request: ApprovalRecord) -> ApprovalExecution:
@@ -287,11 +291,11 @@ def _integer(value: object) -> int:
 
 
 def _verified_method(
-    claims: Mapping[str, object], method: object, policy: ApprovalDecisionPolicy
+    claims: Mapping[str, object], method: object, *, require_passkey: bool
 ) -> ApprovalMethod:
     if method == "passkey" and claims.get("acr") == PASSKEY_ACR:
         return "passkey"
-    if policy == "allow_codes" and claims.get("acr") == "0" and claims.get("amr") == ["otp"]:
+    if not require_passkey and claims.get("acr") == "0" and claims.get("amr") == ["otp"]:
         if method == "totp":
             return "totp"
         if method == "email_code":

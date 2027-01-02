@@ -12,8 +12,8 @@ use isis_sdk::approvals::{
     DecisionMethod, Intent, PollReply, PollState, Record, Stage, Transport, action_digest,
 };
 use isis_sdk::{
-    ClientAuth, HttpClient, HttpError, Issuer, IssuerOptions, ReqwestClient, ServiceConfig,
-    SigningKey,
+    ApprovalClientOptions, ClientAuth, HttpClient, HttpError, Issuer, IssuerOptions, ReqwestClient,
+    ServiceConfig, SigningKey,
 };
 use serde::Deserialize;
 
@@ -95,7 +95,11 @@ async fn approval_client_against_local_isis() {
                 .dpop_key(SigningKey::generate_es256().unwrap()),
         )
         .unwrap();
-    let client = service.approvals().unwrap();
+    let client = service
+        .approvals(ApprovalClientOptions {
+            require_passkey: true,
+        })
+        .unwrap();
     let assertion = fixture_call(&http, &peer, "/fixture/assertion").await;
     let (parts, _) = Request::post(format!("{}/mcp", fixture.origin))
         .header("X-Isis-Assertion", assertion.as_ref())
