@@ -14,7 +14,7 @@ type and version, an intent store, and the function that performs the action.
 ## Decision assurance
 
 By default the client accepts any supported verified decision: `passkey`
-with `acr: "phr"`, or `totp` or `email_code` with `acr: "0"` and exactly
+with `acr: "phr"` and exactly `amr: ["pop", "mfa"]`, or `totp` or `email_code` with `acr: "0"` and exactly
 `amr: ["otp"]` in the same signed ID token.
 
 To require a passkey for an action, configure the approval client used by its

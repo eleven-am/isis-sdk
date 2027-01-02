@@ -226,13 +226,15 @@ func (client *ApprovalClient) verifyApprovalToken(ctx context.Context, raw strin
 }
 
 func acceptsDecisionMethod(options ApprovalClientOptions, method approvals.DecisionMethod, acr string, amr json.RawMessage) bool {
+	var methods []string
+	if json.Unmarshal(amr, &methods) != nil {
+		return false
+	}
 	switch method {
 	case approvals.Passkey:
-		return acr == approvalPasskeyACR
+		return acr == approvalPasskeyACR && slices.Equal(methods, []string{"pop", "mfa"})
 	case approvals.TOTP, approvals.EmailCode:
-		var methods []string
-		return !options.RequirePasskey && acr == "0" &&
-			json.Unmarshal(amr, &methods) == nil && slices.Equal(methods, []string{"otp"})
+		return !options.RequirePasskey && acr == "0" && slices.Equal(methods, []string{"otp"})
 	default:
 		return false
 	}

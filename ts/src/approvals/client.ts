@@ -337,14 +337,23 @@ function passkeyOption(value: unknown): boolean {
 }
 
 function verifiedMethod(claims: Claims, method: unknown, requirePasskey: boolean): ApprovalMethod {
-  if (method === 'passkey' && claims.acr === passkeyACR) return method;
+  const { amr } = claims;
+  if (!Array.isArray(amr)) throw invalidApproval();
+  if (
+    method === 'passkey' &&
+    claims.acr === passkeyACR &&
+    amr.length === 2 &&
+    amr[0] === 'pop' &&
+    amr[1] === 'mfa'
+  ) {
+    return method;
+  }
   if (
     !requirePasskey &&
     (method === 'totp' || method === 'email_code') &&
     claims.acr === '0' &&
-    Array.isArray(claims.amr) &&
-    claims.amr.length === 1 &&
-    claims.amr[0] === 'otp'
+    amr.length === 1 &&
+    amr[0] === 'otp'
   ) {
     return method;
   }

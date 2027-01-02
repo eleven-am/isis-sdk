@@ -389,13 +389,15 @@ fn verified_method(
     claims: &Map<String, Value>,
 ) -> Result<DecisionMethod, ApprovalError> {
     let acr = member(claims, "acr")?;
-    if method == "passkey" && acr == PASSKEY_ACR {
+    let amr = claims.get("amr").and_then(Value::as_array);
+    let passkey = amr.is_some_and(|values| {
+        values.len() == 2 && values[0].as_str() == Some("pop") && values[1].as_str() == Some("mfa")
+    });
+    if method == "passkey" && acr == PASSKEY_ACR && passkey {
         return Ok(DecisionMethod::Passkey);
     }
-    let code_only = claims
-        .get("amr")
-        .and_then(Value::as_array)
-        .is_some_and(|amr| amr.len() == 1 && amr[0].as_str() == Some("otp"));
+    let code_only =
+        amr.is_some_and(|values| values.len() == 1 && values[0].as_str() == Some("otp"));
     if !options.require_passkey && acr == "0" && code_only {
         return match method {
             "totp" => Ok(DecisionMethod::Totp),

@@ -293,7 +293,11 @@ def _integer(value: object) -> int:
 def _verified_method(
     claims: Mapping[str, object], method: object, *, require_passkey: bool
 ) -> ApprovalMethod:
-    if method == "passkey" and claims.get("acr") == PASSKEY_ACR:
+    if (
+        method == "passkey"
+        and claims.get("acr") == PASSKEY_ACR
+        and claims.get("amr") == ["pop", "mfa"]
+    ):
         return "passkey"
     if not require_passkey and claims.get("acr") == "0" and claims.get("amr") == ["otp"]:
         if method == "totp":
